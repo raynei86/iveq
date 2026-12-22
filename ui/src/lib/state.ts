@@ -1,6 +1,6 @@
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import type { AppError, ErrorCode, EventEnvelope, JobView } from "../bindings";
+import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState } from "../bindings";
 import { call, connect } from "../ipc/client";
 
 export const client = new QueryClient({
@@ -49,6 +49,10 @@ export function handle({ seq, event: e }: EventEnvelope) {
     case "job.usage": refresh("book"); break;
     case "chunk.changed": refresh("book", "uncertain", "chapter"); break;
     case "paragraph.changed": refresh("chapter"); break;
+    case "local.changed":
+      client.setQueryData<LocalState>(["local"], (s) => s && { ...s, setup: e.setup });
+      if (["ready", "stopped", "failed"].includes(e.setup.step)) refresh("local", "providers", "stages", "estimate");
+      break;
     case "questions.changed": refresh("questions", "book"); break;
   }
 }
@@ -68,6 +72,7 @@ export const useUncertain = (book: string) =>
   useQuery({ queryKey: ["uncertain", book], queryFn: () => call("uncertain_list", {}) });
 export const useProviders = () => useQuery({ queryKey: ["providers"], queryFn: () => call("provider_list", {}) });
 export const useStages = () => useQuery({ queryKey: ["stages"], queryFn: () => call("stage_settings_get", {}) });
+export const useLocal = () => useQuery({ queryKey: ["local"], queryFn: () => call("local_state", { check: false }) });
 export const useEstimate = (book: string) =>
   useQuery({ queryKey: ["estimate", book], queryFn: () => call("cost_estimate", {}) });
 

@@ -41,8 +41,8 @@ label { display: block; font-weight: 600; }
 .tick small { display: block; }
 fieldset { border: 0; min-width: 0; }
 legend { padding: 0; font-weight: 600; margin-bottom: .4rem; }
-form, fieldset, .start, aside, .drawer-body, .question { display: grid; gap: 1rem; justify-items: start; }
-label:has(textarea), aside form, form > label:not(.tick), form > fieldset, .start > * { width: 100%; }
+form, fieldset, .stack, .start, aside, .drawer-body, .question { display: grid; gap: 1rem; justify-items: start; }
+label:has(textarea), aside form, form > label:not(.tick), form > fieldset, .stack, .stack > fieldset, .start > * { width: 100%; }
 fieldset { gap: .35rem; }
 .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .problem { color: var(--red); }
@@ -65,6 +65,10 @@ fieldset { gap: .35rem; }
 .choice { display: flex; gap: .75rem; align-items: center; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); font-weight: 400; cursor: pointer; }
 .choice:has(:checked) { border-color: var(--indigo); background: var(--wash); }
 .choice small { display: block; }
+.model { display: flex; align-items: center; gap: .5rem; }
+.model .choice { flex: 1; }
+.tag { margin-left: .5rem; font-style: normal; font-size: .8rem; font-weight: 600; color: var(--indigo); }
+progress { width: 100%; height: 6px; accent-color: var(--indigo); }
 .chapters { list-style: none; width: 100%; max-height: 22rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); }
 .chapters label { display: flex; gap: .7rem; align-items: center; padding: .5rem .8rem; font-weight: 400; }
 .chapters span { flex: 1; overflow-wrap: anywhere; }

@@ -11,7 +11,7 @@
     "types": "cargo test -q -p iveq-types export_bindings && node scripts/bindings-index.mjs",
     "tauri": "tauri",
     "build:bridge": "vite build --mode bridge --outDir ../target/ui-bridge",
-    "test:e2e": "pnpm build:bridge && cargo build -q -p iveq-app --example dev-bridge && node e2e/reader.mjs"
+    "test:e2e": "pnpm build:bridge && cargo build -q -p iveq-app --example dev-bridge --example fake-engine && node e2e/reader.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

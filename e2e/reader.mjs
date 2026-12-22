@@ -15,6 +15,8 @@ const novel = join(dir, "novel.txt");
 writeFileSync(novel, [1, 2, 3, 4].map((c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 24 }, (_, p) =>
   `　黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n`).join("")).join(""));
 
+writeFileSync(join(dir, "novel.gguf"), "GGUF stand-in");
+
 const bridge = spawn("target/debug/examples/dev-bridge", [PORT, join(dir, "data"), "target/ui-bridge", novel, join(dir, "saved"), 60].map(String), { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((ok, no) => { bridge.stdout.on("data", (d) => String(d).includes("provider") && ok()); bridge.on("exit", no); });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? ["/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync) });
@@ -137,6 +139,28 @@ try {
   await page.getByText("Rain Gate").waitFor();
   await see("Finished");
   await shot("shelf");
+  // A model on this computer: recommended, stopped, continued, then an own file.
+  await button("Translation service").click();
+  await page.getByText("On this computer", { exact: true }).click();
+  await shot("local-intro");
+  await button("Check this computer").click();
+  await see("NVIDIA GeForce RTX 3060");
+  if (!(await page.getByRole("radio", { name: /Test Medium.*Recommended/ }).isChecked())) throw new Error("the recommended model is not selected");
+  await shot("local-choose");
+  await page.getByRole("button", { name: /^Download .* and use it/ }).click();
+  await see("Downloading,");
+  await shot("local-download");
+  await button("Stop").click();
+  await button("Continue the download").click();
+  await see("Test Medium is ready.");
+  await shot("local-ready");
+  await button("Use a model file I already have (.gguf)").click();
+  await page.getByRole("radio", { name: /novel/ }).waitFor();
+  await button("Use this model").click();
+  await see("novel is ready.");
+  await shot("local-own");
+  await button("Continue").click();
+  await see("Your books");
   if (problems.length) throw new Error(`page errors:\n${problems.join("\n")}`);
   console.log("reader journey passed");
 } catch (e) {

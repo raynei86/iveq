@@ -10,7 +10,7 @@ const PAUSED: Record<PauseReason, string> = {
   questions_after_chapter_one: "The first chapter is ready to read. Answer the questions so names stay right, then continue.",
   term_review_after_chapter_one: "The first chapter is ready. Review the new terms, then continue.",
   key_problem: "Your API key was not accepted.",
-  provider_unreachable: "The service could not be reached. Check your internet connection, then continue.",
+  provider_unreachable: "The translation service stopped answering. Check your internet connection, or your local model, then continue.",
   no_credit: "Your account is out of credit, or it reached a spending limit you set with the service.",
   spending_limit: "Your spending limit for this book was reached.",
   repeated_failures: "The model keeps making mistakes it cannot fix. Another model may do better.",
