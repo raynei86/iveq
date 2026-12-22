@@ -2,16 +2,20 @@
 //!
 //! IVEQ_API_KEY=... cargo run --release -p iveq-llm --example token_survival -- MODEL [MODEL...]
 //! IVEQ_BASE_URL overrides the default (OpenCode, pay-as-you-go).
+//! Suffixes on a model name: "+stored" sends [[TAG_01]] markers instead of <t1>;
+//! "+thinking" turns on DeepSeek's thinking mode. IVEQ_ROUNDS sets the sample size.
 //! The key is read from the environment and never printed.
 
-use iveq_llm::translate::*;
+use iveq_llm::{translate::*, wire::Wire};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     time::{Duration, Instant},
 };
 
-const ROUNDS: usize = 3;
+fn rounds() -> usize {
+    std::env::var("IVEQ_ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(3)
+}
 
 /// Original sentences written for this test: light to heavy markup in each language.
 const SAMPLES: &[(&str, &[&str])] = &[
@@ -90,7 +94,7 @@ fn run(http: &reqwest::blocking::Client, base: &str, key: &str, model: &str) {
             .collect();
         let (mut good, mut damaged, mut missing) = (0, 0, 0);
         let start = Instant::now();
-        for _ in 0..ROUNDS {
+        for _ in 0..rounds() {
             let reply = match ask(http, base, key, model, mode, &sent) {
                 Err((400 | 422, _)) if mode == "json_schema" => {
                     mode = "json_mode";
@@ -131,8 +135,8 @@ fn run(http: &reqwest::blocking::Client, base: &str, key: &str, model: &str) {
         }
         println!(
             "{model:<28}{lang:<10}{mode:<12}{:>6}{good:>9}{damaged:>9}{missing:>9}{:>8.1}",
-            sent.len() * ROUNDS,
-            start.elapsed().as_secs_f32() / ROUNDS as f32
+            sent.len() * rounds(),
+            start.elapsed().as_secs_f32() / rounds() as f32
         );
     }
     println!("{model:<28}used {inp} input and {out} output tokens");
@@ -155,15 +159,24 @@ fn ask(
         }
         _ => json!({"type": "json_object"}),
     };
-    let body = json!({
-        "model": model,
+    let name = model.split('+').next().unwrap();
+    let on = |flag: &str| model.split('+').skip(1).any(|f| f == flag);
+    let wire = if on("stored") { Wire::Stored } else { Wire::Xml };
+    let system = wire.encode(RULES);
+    let encoded: Vec<_> =
+        sent.iter().map(|p| SourceParagraph { id: p.id.clone(), text: wire.encode(&p.text) }).collect();
+    let mut body = json!({
+        "model": name,
         "messages": [
-            {"role": "system", "content": RULES},
-            {"role": "user", "content": json!({"translate": sent}).to_string()},
+            {"role": "system", "content": system},
+            {"role": "user", "content": json!({"translate": encoded}).to_string()},
         ],
         "response_format": format,
         "max_tokens": 8000,
     });
+    if base.contains("api.deepseek.com") {
+        body["thinking"] = json!({"type": if on("thinking") { "enabled" } else { "disabled" }});
+    }
     let mut req = http.post(format!("{}/chat/completions", base.trim_end_matches('/'))).json(&body);
     if !key.is_empty() {
         req = req.bearer_auth(key)
@@ -174,5 +187,8 @@ fn ask(
     if status != 200 {
         return Err((status, text));
     }
-    serde_json::from_str(&text).map_err(|e| (status, e.to_string()))
+    let mut v: Value = serde_json::from_str(&text).map_err(|e| (status, e.to_string()))?;
+    let content = &mut v["choices"][0]["message"]["content"];
+    *content = wire.decode(content.as_str().unwrap_or("")).into();
+    Ok(v)
 }
