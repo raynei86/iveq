@@ -1,6 +1,6 @@
 # iveq: Design Brief, ADRs and Build Plan
 
-Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Windows. The original brief is a tentative outline, and its choices are tested and changed on evidence; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
+Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Windows, M3 built on the `editor-view` branch for the release after 0.2.0. The original brief is a tentative outline, and its choices are tested and changed on evidence; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
 
 ## 0. Summary and decisions
 
@@ -60,7 +60,7 @@ Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Window
 - **Crash recovery:** at startup, `translating` becomes `pending` and `running` jobs become `interrupted`. At most the in-flight request per stage is paid for twice.
 
 ### ADR-05: Frontend and state sync
-- React 19, TypeScript, Vite, TanStack Query (backend data). **Changed in M2:** plain CSS instead of Tailwind and React state instead of Zustand, because the Reader view needed neither. TanStack Virtual comes with the Editor view if long lists need it.
+- React 19, TypeScript, Vite, TanStack Query (backend data). **Changed in M2:** plain CSS instead of Tailwind and React state instead of Zustand, because the Reader view needed neither. The Editor view did not need TanStack Virtual either: `content-visibility` lets the browser skip rows that are out of sight.
 - **Rust is the source of truth.** The UI reads by command, and typed events tell it what to refetch.
 - Events travel over one Tauri `Channel`, not the global event system. Tauri documents channels as ordered. Global events can be handled out of order and lack fine-grained capability control.
 - Every event carries a sequence number. On a gap or reload the UI refetches a snapshot.
@@ -388,9 +388,11 @@ CREATE TABLE library (
 - `translated` or `qa_flagged_llm` → `approved`, by human action only.
 - `approved_via` records how: `reviewed`, `bulk`, or `reader_accepted` (the single export confirmation in Reader view). The app never presents `reader_accepted` text as reviewed.
 - **Uncertain passage** (Reader view) means a paragraph with an open major issue. It is a label for readers, not a new status.
-- **Clean**, for bulk approval, means `translated`, critic passed, not stale, and no open issues or comments. The button shows the count and asks for confirmation first.
+- **Clean**, for bulk approval, means `translated`, critic passed, not stale, and no open issues or comments. Titles and contents labels are never reviewed for meaning, so for them passing the other checks is enough. The panel shows the counts, says that clean is no proof of a right translation, and adds a note when a local model did the checks. It asks for no further confirmation.
+- Editing never approves. "Save and approve" is one shortcut for two separate decisions.
 - `qa_failed_deterministic` must pass the deterministic checks again after a human edit before it can be approved.
-- Any edit to an `approved` chunk returns it to `translated`. Comment-to-retry returns a chunk to `pending`.
+- Any edit to an `approved` chunk, or a comment on it, returns it to `translated`. While a chunk is translated again it keeps its status and text until the new text is saved, so a failure loses nothing.
+- Remarks on a chunk approved as `reviewed` stay stored but no longer count as uncertain. They come back if the approval is taken back.
 
 ### 2.5 Lorebook JSON
 ```json
@@ -432,14 +434,14 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`
 
 **Review**
-- `chapter_tree(filter)`, `chunk_get(chunkId) -> ChunkView`
+- `chapter_tree() -> ChapterNode[]` (with titles; the window filters), `chapter_view(chapterId) -> ChunkView[]`
 - `tokens_validate(paragraphId, text) -> TokenIssue[]`
 - `paragraph_save(paragraphId, text, expectedRevision) -> ParagraphView`
 - `paragraph_unlock(paragraphId)`, `paragraph_history(paragraphId)`, `paragraph_restore(versionId)`
 - `issue_accept(issueId)`, `issue_dismiss(issueId)`
-- `comment_add(paragraphId, body)`, `comment_update(id, body)`, `comment_delete(id)`
-- `chunk_retry_with_comments(chunkId) -> jobId`
-- `chunk_approve(chunkIds)`, `chunk_unapprove(chunkId)`, `chunk_approve_clean(scope) -> count`
+- `comment_add(paragraphId, category, body)`, `comment_update(id, body)`, `comment_delete(id)`
+- `chunk_retry(chunkIds) -> count` (changed passages), `chunk_retry_stop()`
+- `chunk_approve(chunkIds)`, `chunk_unapprove(chunkId)`, `chunk_approve_clean(chapterId?) -> count`
 
 **Reader view**
 - `reader_chapter(chapterId) -> {title, paragraphs[]}` (clean English, with source on request)
@@ -555,8 +557,9 @@ Output schema:
 ### 3.8 Comments and locks in retry prompts
 - Locked paragraphs appear only under `locked_read_only`, never in `translate`. The database trigger backs this up.
 - Each comment sits beside its paragraph, with the previous translation: `{"id":"ch01_p012","text":"...","previous":"...","reviewer_comments":["Too formal"]}`.
-- Paragraphs without comments may change too, for flow. The user can choose "only commented paragraphs".
-- A comment on a locked paragraph asks: unlock and retry, or keep the edit?
+- **As built:** only paragraphs with a comment, a failed check or an outdated term are translated again. Changing the others would mean reviewing them again. Without any of these, the whole chunk is redone.
+- This runs beside a translation job, one request from the user at a time, and can be stopped.
+- A comment on a locked paragraph stays open after a retry and offers to unlock it.
 
 ### 3.9 Extractor contract (pre-scan and post-chapter)
 ```json
@@ -595,7 +598,7 @@ Output schema:
 ### 3.12 Reader view automation
 - **Automatic fix:** each chunk with major issues gets one retry of the flagged paragraphs, with the critique in the prompt. The result must pass the deterministic checks, then goes to the critic again.
 - The new text is kept only if it has fewer major issues. Otherwise the earlier text stays. Anything still flagged becomes an uncertain passage.
-- The job records which policy applied when it started. Switching views mid-run never changes a running job.
+- The job records which policy applied when it started. Switching views mid-run never changes a running job. A paused job continues under the view that is open then.
 - **Questions:** code builds them from pending lorebook entries using fixed templates, with the extractor's proposal as the best guess. At most 10 after chapter 1 and 3 per later chapter, most frequent terms first.
 - Answering approves the entry, so it is still a human decision. Unanswered questions stay pending and are used only as hints.
 - **"Something's off" notes** map to fixes: wrong name → rename; wrong speaker, confusing or too stiff → re-translate that paragraph with the note. If the same complaint recurs, the app offers a style brief change.
@@ -699,6 +702,7 @@ Output schema:
 **M3: Editor view**
 - Side-by-side workspace, token editing, QA highlights, comments, lorebook queue, summaries, bulk approval, cost display.
 - *Done when:* every action in 2.6 works in the UI, and a 2,000-chapter book scrolls smoothly.
+- *Measured* in Chromium with 82,000 passages: opens in 0.84 s, scrolls at 60 frames per second, and every action takes at most 0.21 s. A browser test goes from import to EPUB by keyboard alone. *Not verified:* typing with Asian keyboards on Windows, and speed in the Windows and Linux windows.
 
 **M4: Release hardening**
 - Windows installer and install guide, updater, accessibility pass, failure injection. No OS signing or notarization in v1.

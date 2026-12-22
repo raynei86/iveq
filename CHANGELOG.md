@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Editor view
+
+- **Check a translation closely.** The Editor view shows the original beside the English. Switch between Reader and Editor at any time.
+- Correct the text directly, use or dismiss suggested fixes, or comment and have just that passage translated again.
+- Approve parts one by one, or all clean parts at once. Your own text is never overwritten, and nothing is approved without you.
+- Keep a glossary: review the terms iveq finds, add your own, and import or export them.
+- Correct the summaries the model reads before later chapters.
+- Everything works from the keyboard. Press ? on a passage to see how.
+
+### Local models
+
 - **Models on your own computer, without Ollama.** iveq checks your graphics card and memory, recommends a model, downloads it and runs it. Nothing else needs to be installed.
 - Choose any model from the list, or use a `.gguf` model file you already have.
 - Downloads can be stopped and continued, and are checked before use.
