@@ -87,6 +87,7 @@ crates/ingest     parsers, tokenizer, validator, export
 crates/store      SQLite, migrations, repositories
 crates/llm        provider adapters, retries, cost
 crates/pipeline   chunking, context, prompts, QA, coordinator
+crates/local      engine and models that run on this computer
 crates/app        every command the window can call, keys, library
 src-tauri         window, file dialogs, packaging
 ui                React app
@@ -416,6 +417,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `provider_set_key(id, key, storage)`, `provider_delete_key(id)`
 - `provider_test(id, model) -> {ok, latencyMs, capabilities, error?}`
 - `provider_models(id) -> ModelInfo[]` (names, live prices, and which ones iveq can use)
+- `local_state(check) -> LocalState`, `local_pick_file() -> LocalModel?`, `local_setup(modelId)`, `local_cancel()`, `local_remove(modelId)`; progress arrives as `local.changed`
 - `stage_settings_get()`, `stage_settings_set(stage, settings)`
 - `cost_estimate() -> {perChapter, total, low, high, assumptions}`
 
@@ -530,7 +532,14 @@ Output schema:
 - **OpenCode** serves every text model through one OpenAI-style address, `https://opencode.ai/inference/openai/v1`, so one adapter covers them all. Its public model list includes prices, context size and structured-output support. Models marked free are hidden, with the reason shown.
 - **DeepSeek** turns thinking on by default and then silently ignores `temperature`. We send thinking disabled for the translator unless the user enables it.
 - **DeepSeek** JSON mode can return only whitespace with a normal finish. Treat that as a retryable empty response.
-- **Ollama** defaults to a 4k context below 24 GiB of VRAM, too small for our normal prompt. We use its native API to set context size, and treat reported input far below our estimate as truncation.
+- **Models on this computer** (after 0.1.0): iveq runs llama.cpp itself, in `crates/local`. The user said Ollama is not necessary.
+  - *Why:* its Vulkan build is a 31 MB download for NVIDIA, AMD and Intel graphics, against 2.1 GB for Ollama's installer, and leaves no background program behind.
+  - *Downloads:* engine and models are pinned by address, size and SHA-256. They continue after an interruption and get their final name only after the check.
+  - *Choice:* the engine reports the graphics memory. A model is recommended if it fits there with 16k tokens of context. Without a separate card, only the two small models are, and only within half of the computer's memory. Users may pick any model, or their own `.gguf` file, which only the file dialog can name. It is never copied or deleted.
+  - *Running:* one process, listening on 127.0.0.1 at a random port with a random key. It ends with the app, even after a crash (not on macOS), and unloads the model after 10 idle minutes.
+  - *Thinking* is off for local models because it multiplies the time.
+  - *Not verified:* the models were chosen from published sizes and licences. Their translation quality, the memory limits and real speed still have to be measured.
+- **Ollama** stays available for people who already use it. It defaults to a 4k context below 24 GiB of VRAM, too small for our normal prompt. We use its native API to set context size, and treat reported input far below our estimate as truncation.
 
 ### 3.7 Retry and escalation
 - **Network errors, 5xx, 429:** back off, up to 6 tries. These do not count toward `retry_count`.

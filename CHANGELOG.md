@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Models on your own computer, without Ollama.** iveq checks your graphics card and memory, recommends a model, downloads it and runs it. Nothing else needs to be installed.
+- Choose any model from the list, or use a `.gguf` model file you already have.
+- Downloads can be stopped and continued, and are checked before use.
+- After setup, iveq estimates how long a novel will take on your computer.
+
 ## 0.1.0 - 2026-12-22
 
 The first release: an early test version with the Reader view.
