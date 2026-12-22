@@ -30,6 +30,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Reader journey in a browser
+        if: runner.os == 'Linux'
+        run: pnpm test:e2e
       - name: Generated types are current
         shell: bash
         run: pnpm types && git diff --exit-code -- ui/src/bindings

@@ -1,0 +1,97 @@
+import { QueryClient, useQuery } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+import type { AppError, ErrorCode, EventEnvelope, JobView } from "../bindings";
+import { call, connect } from "../ipc/client";
+
+export const client = new QueryClient({
+  // The backend says when something changes, so nothing is refetched on a timer.
+  defaultOptions: { queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false } },
+});
+
+/** What is running right now. Everything else is read from the backend on demand. */
+interface Live { job: JobView | null; retryAt: string | null }
+let live: Live = { job: null, retryAt: null };
+const listeners = new Set<() => void>();
+function setLive(next: Partial<Live>) {
+  live = { ...live, ...next };
+  listeners.forEach((l) => l());
+}
+export const useLive = () =>
+  useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => live);
+
+const waiting = new Set<string>();
+/** Many events arrive in bursts; each kind of data is refreshed once per burst. */
+function refresh(...keys: string[]) {
+  if (waiting.size === 0) {
+    setTimeout(() => {
+      for (const k of waiting) void client.invalidateQueries({ queryKey: [k] });
+      waiting.clear();
+    }, 150);
+  }
+  keys.forEach((k) => waiting.add(k));
+}
+
+let last = 0;
+export function handle({ seq, event: e }: EventEnvelope) {
+  // A gap means something was missed, so read everything again.
+  if (last && seq !== last + 1) void client.invalidateQueries();
+  last = seq;
+  switch (e.type) {
+    case "job.state":
+      setLive({ job: e.job.state === "running" ? e.job : null, retryAt: null });
+      refresh("book", "books", "chapter", "estimate", "uncertain", "questions");
+      break;
+    case "job.progress":
+      if (live.job) setLive({ job: { ...live.job, done: e.done, total: e.total }, retryAt: null });
+      refresh("book", "chapter");
+      break;
+    case "job.backoff": setLive({ retryAt: e.resumeAt }); break;
+    case "job.usage": refresh("book"); break;
+    case "chunk.changed": refresh("book", "uncertain", "chapter"); break;
+    case "paragraph.changed": refresh("chapter"); break;
+    case "questions.changed": refresh("questions", "book"); break;
+  }
+}
+
+export function start() {
+  connect(handle, (s) => { last = s.seq; setLive({ job: s.jobs[0] ?? null }); });
+}
+
+export const useBooks = () => useQuery({ queryKey: ["books"], queryFn: () => call("library_list", {}) });
+export const useBook = (projectId: string) =>
+  useQuery({ queryKey: ["book", projectId], queryFn: () => call("project_open", { projectId }) });
+export const useChapter = (book: string, chapterId: string | null) =>
+  useQuery({ queryKey: ["chapter", book, chapterId], enabled: !!chapterId, placeholderData: undefined, queryFn: () => call("reader_chapter", { chapterId: chapterId! }) });
+export const useQuestions = (book: string) =>
+  useQuery({ queryKey: ["questions", book], queryFn: () => call("question_list", { state: "open" }) });
+export const useUncertain = (book: string) =>
+  useQuery({ queryKey: ["uncertain", book], queryFn: () => call("uncertain_list", {}) });
+export const useProviders = () => useQuery({ queryKey: ["providers"], queryFn: () => call("provider_list", {}) });
+export const useStages = () => useQuery({ queryKey: ["stages"], queryFn: () => call("stage_settings_get", {}) });
+export const useEstimate = (book: string) =>
+  useQuery({ queryKey: ["estimate", book], queryFn: () => call("cost_estimate", {}) });
+
+const MESSAGES: Partial<Record<ErrorCode, string>> = {
+  key_missing: "Enter your API key first.",
+  key_invalid: "The service did not accept this API key. Check that you copied all of it.",
+  no_credit: "Your account is out of credit, or it reached a spending limit you set there. Add credit or raise the limit, then try again.",
+  rate_limited: "The service is busy. Wait a minute, then try again.",
+  provider_unreachable: "The service could not be reached. Check your internet connection.",
+  provider_refusal: "The model declined to translate this passage. Another model may accept it.",
+  key_store_unavailable: "This computer's password store is not available. You can keep the key until you close iveq instead.",
+  drm_protected: "This book is copy-protected, so iveq cannot open it.",
+  unsafe_archive: "This file looks damaged or unsafe, so iveq did not open it.",
+  project_too_new: "This book was made with a newer version of iveq. Update iveq to open it.",
+  disk_full: "Your disk is full. Free some space, then try again.",
+};
+export function explain(error: unknown): string {
+  const e = error as Partial<AppError> | undefined;
+  return (e?.code && MESSAGES[e.code]) || e?.message || "Something went wrong. Please try again.";
+}
+
+export function money(micros: number): string {
+  const dollars = micros / 1e6;
+  if (dollars > 0 && dollars < 0.01) return "less than $0.01";
+  return `$${dollars.toFixed(2)}`;
+}
+export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;

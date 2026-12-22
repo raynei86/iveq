@@ -1,0 +1,60 @@
+import { useState } from "react";
+import type { ProjectOverview } from "../bindings";
+import { call } from "../ipc/client";
+import { client, count, money, useEstimate, useStages } from "../lib/state";
+import { Problem, useAction } from "./basics";
+
+const TONES = [
+  { name: "Natural", about: "Reads like a modern English novel", tone: "Natural, vivid modern fiction. Match the register of each speaker." },
+  { name: "Light and casual", about: "Good for light novels and web novels", tone: "Light, casual and quick to read, with lively, contemporary dialogue. Keep jokes funny." },
+  { name: "Literary", about: "Closer to the original's rhythm", tone: "Literary and precise. Keep the rhythm, imagery and restraint of the original rather than smoothing it out." },
+] as const;
+
+export const EMPTY_SCOPE = { chapterIds: [], chunkIds: [], onlyParagraphIds: [], waitForOffPeak: false };
+
+export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () => void }) {
+  const estimate = useEstimate(book.id);
+  const stages = useStages();
+  const [tone, setTone] = useState(0);
+  const [limit, setLimit] = useState("");
+  const act = useAction();
+  const needsSetup = stages.isSuccess && stages.data.length === 0;
+  const begin = () => act.run(async () => {
+    const brief = await call("style_brief_get", {});
+    await call("style_brief_set", { brief: { ...brief, tone: TONES[tone]!.tone } });
+    const dollars = Number.parseFloat(limit);
+    const spendingLimitMicros = dollars > 0 ? Math.round(dollars * 1e6) : null;
+    await call("job_start", { kind: "translate", scope: { ...EMPTY_SCOPE, spendingLimitMicros } });
+    await client.invalidateQueries({ queryKey: ["book"] });
+  });
+  const e = estimate.data;
+  return (
+    <section className="start">
+      <h2>Translate this book</h2>
+      <p>{count(book.chapters.length, "section")}. iveq translates the first chapter, then stops to ask you about names. After that it carries on by itself.</p>
+      <fieldset>
+        <legend>How should it read?</legend>
+        <div className="choices">
+          {TONES.map((t, i) => (
+            <label key={t.name} className="choice">
+              <input type="radio" name="tone" checked={tone === i} onChange={() => setTone(i)} />
+              <span><strong>{t.name}</strong><small>{t.about}</small></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {needsSetup ? (
+        <><p>First, choose the AI service that does the translating.</p><button className="main" onClick={setup}>Set up a service</button></>
+      ) : (
+        <form onSubmit={(ev) => { ev.preventDefault(); void begin(); }}>
+          {e && <p className="cost"><strong>{e.highMicros === 0 && e.assumptions.length === 1 ? "Free" : e.highMicros === 0 ? "Cost unknown" : `About ${money(e.lowMicros)} to ${money(e.highMicros)}`}</strong> <small>{e.assumptions.join(" ")}</small></p>}
+          <label>Stop at this amount <span className="hint">in US dollars, optional</span>
+            <input type="number" inputMode="decimal" min="0.01" step="0.01" value={limit} onChange={(ev) => setLimit(ev.target.value)} placeholder="No limit" /></label>
+          <Problem>{act.error}</Problem>
+          <button className="main" disabled={act.busy}>{act.busy ? "Starting…" : "Start translating"}</button>
+          <p className="hint">This is a machine translation. iveq checks it and marks passages it is unsure of, but some mistakes may go unnoticed.</p>
+        </form>
+      )}
+    </section>
+  );
+}

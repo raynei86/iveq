@@ -1,0 +1,145 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import type { ModelInfo, ProviderConfig, ProviderKind } from "../bindings";
+import { call } from "../ipc/client";
+import { client, explain, useProviders, useStages } from "../lib/state";
+import { Problem, useAction } from "../parts/basics";
+
+interface Service { kind: ProviderKind; name: string; about: string; url: string; link?: "opencode_keys" | "deepseek_keys" | "ollama_download"; linkText?: string }
+const SERVICES: Service[] = [
+  { kind: "opencode", name: "OpenCode", about: "One account for many models. Pay only for what you use.", url: "https://opencode.ai/inference/openai/v1", link: "opencode_keys", linkText: "Get a key from OpenCode" },
+  { kind: "deepseek", name: "DeepSeek", about: "Low prices. Costs double during Chinese office hours.", url: "https://api.deepseek.com", link: "deepseek_keys", linkText: "Get a key from DeepSeek" },
+  { kind: "ollama", name: "On this computer", about: "Free and private with Ollama. Needs a strong graphics card.", url: "http://localhost:11434", link: "ollama_download", linkText: "Download Ollama" },
+  { kind: "openai_compatible", name: "Another service", about: "Anything that works like the OpenAI API.", url: "" },
+];
+
+/** What a 225,000-character novel would cost, from the use measured in real runs. */
+export function novelPrice(m: ModelInfo, careful: boolean): string {
+  if (m.inputPrice === null || m.outputPrice === null) return "price unknown";
+  const dollars = 0.225 * (6.4 * m.inputPrice + (careful ? 7 : 2) * m.outputPrice);
+  if (dollars === 0) return "free";
+  return `about $${dollars < 1 ? dollars.toFixed(1) : Math.round(dollars)} a novel`;
+}
+
+export function Setup({ back }: { back: () => void }) {
+  const providers = useProviders();
+  const stages = useStages();
+  if (!providers.data || !stages.data) return null;
+  return <Form providers={providers.data} current={stages.data} back={back} />;
+}
+
+function Form({ providers, current, back }: { providers: ProviderConfig[]; current: { stage: string; providerId: string; model: string; thinking: boolean }[]; back: () => void }) {
+  const used = current.find((s) => s.stage === "translator");
+  const critic = current.find((s) => s.stage === "critic");
+  const [kind, setKind] = useState<ProviderKind | null>(providers.find((p) => p.id === used?.providerId)?.kind ?? null);
+  const service = SERVICES.find((s) => s.kind === kind);
+  const saved = providers.find((p) => p.kind === kind);
+  const [url, setUrl] = useState(saved?.baseUrl ?? "");
+  const [key, setKey] = useState("");
+  const [forget, setForget] = useState(false);
+  const [model, setModel] = useState(used?.model ?? "");
+  const [careful, setCareful] = useState(critic?.thinking ?? true);
+  const [done, setDone] = useState(false);
+  const connect = useAction();
+  const finish = useAction();
+  const local = kind === "ollama";
+  const ready = !!saved && (saved.hasKey || local || kind === "openai_compatible");
+  const models = useQuery({
+    queryKey: ["models", saved?.id, saved?.baseUrl, saved?.hasKey], enabled: ready,
+    queryFn: () => call("provider_models", { id: saved!.id }),
+  });
+
+  const choose = (k: ProviderKind) => {
+    setKind(k); setKey(""); setDone(false); setModel(""); connect.setError(null); finish.setError(null);
+    setUrl(providers.find((p) => p.kind === k)?.baseUrl ?? "");
+  };
+  const save = () => connect.run(async () => {
+    setDone(false);
+    const config: ProviderConfig = {
+      id: saved?.id ?? "", name: service!.name, kind: kind!, baseUrl: kind === "openai_compatible" ? url : service!.url,
+      hasKey: false, maxConcurrency: 3,
+    };
+    const p = await call("provider_save", { config });
+    try {
+      if (key) await call("provider_set_key", { id: p.id, key, storage: forget ? "session" : "os_store" });
+      setKey("");
+    } catch (e) {
+      if ((e as { code?: string }).code === "key_store_unavailable") setForget(true);
+      throw e;
+    } finally {
+      await client.invalidateQueries({ queryKey: ["providers"] });
+      // A new key can turn a refused model list into a working one.
+      void client.invalidateQueries({ queryKey: ["models"] });
+    }
+  });
+  const list = models.data?.filter((m) => m.usable) ?? [];
+  const picked = list.find((m) => m.id === model) ?? list.find((m) => m.recommended) ?? list[0];
+  const test = () => finish.run(async () => {
+    const r = await call("provider_test", { id: saved!.id, model: picked!.id });
+    if (!r.ok) throw r.error;
+    for (const stage of ["translator", "extractor", "critic"] as const) {
+      await call("stage_settings_set", { settings: { stage, providerId: saved!.id, model: picked!.id, temperature: null, thinking: stage === "critic" && careful } });
+    }
+    await client.invalidateQueries({ queryKey: ["stages"] });
+    await client.invalidateQueries({ queryKey: ["estimate"] });
+    setDone(true);
+  });
+
+  return (
+    <main className="page narrow">
+      <header className="page-head"><h1>Translation service</h1><button onClick={back}>Back</button></header>
+      <p>iveq sends the text of your book to an AI service, which translates it. You pay that service directly.</p>
+      <fieldset>
+        <legend>Choose a service</legend>
+        <div className="choices">
+          {SERVICES.map((s) => (
+            <label key={s.kind} className="choice">
+              <input type="radio" name="service" checked={kind === s.kind} onChange={() => choose(s.kind)} />
+              <span><strong>{s.name}</strong><small>{s.about}</small></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {service && (
+        <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          {kind === "openai_compatible" && (
+            <label>Address<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/v1" required /></label>
+          )}
+          {!local && <>
+            <label>API key <span className="hint">a password that lets iveq use your account</span>
+              <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)}
+                placeholder={saved?.hasKey ? "A key is saved. Enter a new one to replace it." : ""} required={!saved?.hasKey && kind !== "openai_compatible"} /></label>
+            <label className="tick"><input type="checkbox" checked={forget} onChange={(e) => setForget(e.target.checked)} />
+              <span>Forget the key when I close iveq</span></label>
+          </>}
+          <Problem>{connect.error}</Problem>
+          <div className="row">
+            <button className={ready && !key ? "" : "main"} disabled={connect.busy}>{connect.busy ? "Saving…" : local ? "Connect" : "Save key"}</button>
+            {service.link && <button type="button" className="link" onClick={() => void call("link_open", { link: service.link! })}>{service.linkText}</button>}
+          </div>
+        </form>
+      )}
+      {ready && (
+        <form onSubmit={(e) => { e.preventDefault(); void test(); }}>
+          {models.isLoading && <p>Loading models…</p>}
+          <Problem>{models.error && explain(models.error)}</Problem>
+          {models.isSuccess && list.length === 0 && <p className="note">{local ? "Ollama has no models yet. Download one in Ollama first." : "This service offers no models iveq can use."}</p>}
+          {picked && <>
+            <label>Model
+              <select value={picked.id} onChange={(e) => { setModel(e.target.value); setDone(false); }}>
+                {list.map((m) => <option key={m.id} value={m.id}>{m.name}{m.recommended ? " (recommended)" : ""}, {novelPrice(m, careful)}</option>)}
+              </select></label>
+            <label className="tick"><input type="checkbox" checked={careful} onChange={(e) => { setCareful(e.target.checked); setDone(false); }} />
+              <span>Check the translation carefully <small>Finds more mistakes, but makes up most of the cost.</small></span></label>
+            <Problem>{finish.error}</Problem>
+            {done ? (
+              <div className="row"><p className="good" role="status">It works. You are ready to translate.</p><button type="button" className="main" onClick={back}>Continue</button></div>
+            ) : (
+              <button className="main" disabled={finish.busy || connect.busy || key !== ""}>{finish.busy ? "Testing…" : "Test and use this"}</button>
+            )}
+          </>}
+        </form>
+      )}
+    </main>
+  );
+}

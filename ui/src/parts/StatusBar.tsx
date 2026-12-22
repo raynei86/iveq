@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import type { PauseReason, ProjectOverview } from "../bindings";
+import { call } from "../ipc/client";
+import { count, money, useLive } from "../lib/state";
+import { Problem, useAction } from "./basics";
+import { EMPTY_SCOPE } from "./StartPanel";
+
+const PAUSED: Record<PauseReason, string> = {
+  user: "Paused. Everything finished so far is saved.",
+  questions_after_chapter_one: "The first chapter is ready to read. Answer the questions so names stay right, then continue.",
+  term_review_after_chapter_one: "The first chapter is ready. Review the new terms, then continue.",
+  key_problem: "Your API key was not accepted.",
+  provider_unreachable: "The service could not be reached. Check your internet connection, then continue.",
+  no_credit: "Your account is out of credit, or it reached a spending limit you set with the service.",
+  spending_limit: "Your spending limit for this book was reached.",
+  repeated_failures: "The model keeps making mistakes it cannot fix. Another model may do better.",
+  waiting_for_off_peak: "Waiting for cheaper hours.",
+  storage: "iveq could not save to your disk. Free some space, then continue.",
+};
+
+function Countdown({ until }: { until: string }) {
+  const left = () => Math.max(0, Math.round((Date.parse(until) - Date.now()) / 1000));
+  const [s, setS] = useState(left);
+  useEffect(() => { const t = setInterval(() => setS(left()), 1000); return () => clearInterval(t); });
+  return <>The service is busy. Trying again in {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</>;
+}
+
+export function StatusBar({ book: b, started, openQuestions, setup }: { book: ProjectOverview; started: boolean; openQuestions: () => void; setup: () => void }) {
+  const { job, retryAt } = useLive();
+  const act = useAction();
+  const [limit, setLimit] = useState("");
+  const resume = () => act.run(() => call("job_resume", {}));
+  const chunks = b.chapters.flatMap((c) => c.chunks);
+  const done = chunks.filter((k) => k.status !== "pending" && k.status !== "translating").length;
+  const spent = b.spentMicros > 0 && <small>{money(b.spentMicros)} so far (estimated)</small>;
+
+  if (job) {
+    return (
+      <section className="status" aria-label="Progress">
+        <progress max={Math.max(chunks.length, 1)} value={done} />
+        <p role="status">{retryAt ? <Countdown until={retryAt} /> : `Translating, ${Math.floor((100 * done) / Math.max(chunks.length, 1))}% done`} {spent}</p>
+        <button disabled={act.busy} onClick={() => void act.run(() => call("job_pause", { id: job.id }))}>{act.busy ? "Pausing…" : "Pause"}</button>
+      </section>
+    );
+  }
+  if (!started && !b.resumableJob) return null;
+  const go = <button className="main" disabled={act.busy} onClick={() => void resume()}>Continue</button>;
+  const paused = b.resumableJob;
+  let text: string;
+  let actions = go;
+  if (paused) {
+    const why = paused.pauseReason;
+    text = paused.state === "interrupted" || !why ? "The last run stopped unexpectedly. Everything finished so far is saved." : PAUSED[why];
+    if (why === "questions_after_chapter_one" && b.openQuestions > 0) {
+      actions = <><button className="main" onClick={openQuestions}>Answer {count(b.openQuestions, "question")}</button><button disabled={act.busy} onClick={() => void resume()}>Continue without answering</button></>;
+    } else if (why === "key_problem" || why === "repeated_failures" || why === "no_credit") {
+      actions = <><button onClick={setup}>{why === "key_problem" ? "Check the key" : "Change service or model"}</button><button className="main" disabled={act.busy} onClick={() => void resume()}>Try again</button></>;
+    } else if (why === "spending_limit") {
+      const raise = () => act.run(() => call("job_start", { kind: "translate", scope: { ...EMPTY_SCOPE, spendingLimitMicros: Number(limit) > 0 ? Math.round(Number(limit) * 1e6) : null } }));
+      actions = <form className="row" onSubmit={(e) => { e.preventDefault(); void raise(); }}>
+        <label>New limit in dollars <input type="number" min="0.01" step="0.01" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="No limit" /></label>
+        <button className="main" disabled={act.busy}>Continue</button></form>;
+    }
+  } else if (b.failedChunks > 0) {
+    text = `${count(b.failedChunks, "part")} of the book could not be translated.`;
+    actions = <><button onClick={setup}>Try another model</button><button className="main" disabled={act.busy} onClick={() => void resume()}>Try again</button></>;
+  } else if (b.staleChunks > 0) {
+    text = `Your answers affect ${count(b.staleChunks, "part")} that ${b.staleChunks === 1 ? "is" : "are"} already translated.`;
+    actions = <button className="main" disabled={act.busy} onClick={() => void resume()}>Update the text</button>;
+  } else if (done < chunks.length) {
+    text = "Some of this book is not translated yet.";
+  } else {
+    return <section className="status done"><p>Finished. {spent}</p></section>;
+  }
+  return (
+    <section className="status" aria-label="Progress">
+      <p role="status">{text} {spent}</p>
+      <div className="row">{actions}</div>
+      <Problem>{act.error}</Problem>
+    </section>
+  );
+}

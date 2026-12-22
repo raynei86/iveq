@@ -1,7 +1,0 @@
-:root { font: 16px/1.6 system-ui, sans-serif; color-scheme: light dark; }
-main { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
-.editor { border: 1px solid GrayText; border-radius: 6px; font-family: Georgia, serif; font-size: 1.1rem; }
-.cm-editor .cm-content { font-family: inherit; }
-.tok { background: #23395b; color: #fff; border-radius: 4px; padding: 0 .3em; margin: 0 1px; font: 600 .72em system-ui, sans-serif; }
-.bad { color: #c0392b; } .good { color: #2e7d4f; }
-pre, code { white-space: pre-wrap; font-size: .85rem; }

@@ -9,12 +9,15 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "types": "cargo test -q -p iveq-types export_bindings && node scripts/bindings-index.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "build:bridge": "vite build --mode bridge --outDir ../target/ui-bridge",
+    "test:e2e": "pnpm build:bridge && cargo build -q -p iveq-app --example dev-bridge && node e2e/reader.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
+    "@tanstack/react-query": "^5.108.9",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -25,6 +28,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.3.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

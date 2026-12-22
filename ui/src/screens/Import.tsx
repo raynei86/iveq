@@ -1,0 +1,57 @@
+import { useState } from "react";
+import type { Place } from "../App";
+import type { IngestPreview, SourceLang } from "../bindings";
+import { call } from "../ipc/client";
+import { client, count } from "../lib/state";
+import { Problem, useAction } from "../parts/basics";
+
+export function Import({ preview: p, go }: { preview: IngestPreview; go: (p: Place) => void }) {
+  const [title, setTitle] = useState(p.title);
+  const [lang, setLang] = useState<SourceLang | "">(p.guessedLang ?? "");
+  const [skip, setSkip] = useState<ReadonlySet<number>>(new Set());
+  const act = useAction();
+  const toggle = (n: number) => setSkip((s) => { const t = new Set(s); if (!t.delete(n)) t.add(n); return t; });
+  const save = () => act.run(async () => {
+    const options = {
+      title, sourceLang: lang as SourceLang,
+      chapterRules: { headingPattern: null, blankLineParagraphs: null, excludedChapters: [...skip] },
+    };
+    const id = await call("ingest_commit", { previewId: p.previewId, options });
+    await client.invalidateQueries({ queryKey: ["books"] });
+    go({ at: "book", id });
+  });
+  const chosen = p.chapters.length - skip.size;
+  return (
+    <main className="page narrow">
+      <header className="page-head"><h1>Check the book</h1></header>
+      <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <label>Title <span className="hint">as you want it on your shelf</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} required /></label>
+        <label>Original language
+          <select value={lang} onChange={(e) => setLang(e.target.value as SourceLang)} required>
+            <option value="" disabled>Choose a language</option>
+            <option value="ja">Japanese</option><option value="zh">Chinese</option><option value="ko">Korean</option>
+          </select></label>
+        {p.warnings.map((w) => <p className="note" key={w}>{w}</p>)}
+        <fieldset>
+          <legend>Chapters</legend>
+          <p className="hint">Untick anything you don't need, such as adverts. It stays in the original language.</p>
+          <ol className="chapters">
+            {p.chapters.map((c, i) => (
+              <li key={i}><label>
+                <input type="checkbox" checked={!skip.has(i)} onChange={() => toggle(i)} />
+                <span>{c.title || "Untitled section"}</span>
+                <small>{count(c.characters, "character")}</small>
+              </label></li>
+            ))}
+          </ol>
+        </fieldset>
+        <Problem>{act.error}</Problem>
+        <div className="row">
+          <button className="main" disabled={act.busy || chosen === 0}>{act.busy ? "Adding…" : "Add to my books"}</button>
+          <button type="button" onClick={() => go({ at: "library" })}>Cancel</button>
+        </div>
+      </form>
+    </main>
+  );
+}
