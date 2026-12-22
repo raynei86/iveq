@@ -39,16 +39,18 @@ export function handle({ seq, event: e }: EventEnvelope) {
   switch (e.type) {
     case "job.state":
       setLive({ job: e.job.state === "running" ? e.job : null, retryAt: null });
-      refresh("book", "books", "chapter", "estimate", "uncertain", "questions");
+      refresh("book", "books", "chapter", "estimate", "uncertain", "questions", "tree", "rows");
       break;
     case "job.progress":
       if (live.job) setLive({ job: { ...live.job, done: e.done, total: e.total }, retryAt: null });
-      refresh("book", "chapter");
+      refresh("book", "chapter", "tree", "rows");
       break;
     case "job.backoff": setLive({ retryAt: e.resumeAt }); break;
     case "job.usage": refresh("book"); break;
-    case "chunk.changed": refresh("book", "uncertain", "chapter"); break;
-    case "paragraph.changed": refresh("chapter"); break;
+    case "chunk.changed": refresh("book", "uncertain", "chapter", "tree", "rows"); break;
+    case "paragraph.changed": refresh("chapter", "rows"); break;
+    case "lore.changed": refresh("terms", "tree", "book", "rows"); break;
+    case "summary.changed": refresh("summary"); break;
     case "local.changed":
       client.setQueryData<LocalState>(["local"], (s) => s && { ...s, setup: e.setup });
       if (["ready", "stopped", "failed"].includes(e.setup.step)) refresh("local", "providers", "stages", "estimate");
@@ -66,6 +68,11 @@ export const useBook = (projectId: string) =>
   useQuery({ queryKey: ["book", projectId], queryFn: () => call("project_open", { projectId }) });
 export const useChapter = (book: string, chapterId: string | null) =>
   useQuery({ queryKey: ["chapter", book, chapterId], enabled: !!chapterId, placeholderData: undefined, queryFn: () => call("reader_chapter", { chapterId: chapterId! }) });
+/** Editor view: every chapter with its parts, and the rows of one chapter. */
+export const useTree = (book: string) =>
+  useQuery({ queryKey: ["tree", book], queryFn: () => call("chapter_tree", {}) });
+export const useRows = (book: string, chapterId: string) =>
+  useQuery({ queryKey: ["rows", book, chapterId], queryFn: () => call("chapter_view", { chapterId }) });
 export const useQuestions = (book: string) =>
   useQuery({ queryKey: ["questions", book], queryFn: () => call("question_list", { state: "open" }) });
 export const useUncertain = (book: string) =>
@@ -87,6 +94,8 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   drm_protected: "This book is copy-protected, so iveq cannot open it.",
   unsafe_archive: "This file looks damaged or unsafe, so iveq did not open it.",
   project_too_new: "This book was made with a newer version of iveq. Update iveq to open it.",
+  revision_conflict: "This was changed in the meantime.",
+  tokens_invalid: "Some formatting is missing or damaged.",
   disk_full: "Your disk is full. Free some space, then try again.",
 };
 export function explain(error: unknown): string {

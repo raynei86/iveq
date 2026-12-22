@@ -1,36 +1,19 @@
 // Drives the real UI and the real app core in Chromium, from an empty shelf to an
 // EPUB. Usage: node e2e/reader.mjs [SCREENSHOT_DIR]
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { session } from "./session.mjs";
 
 const PORT = Number(process.env.IVEQ_PORT ?? 18950);
-const dir = mkdtempSync(join(tmpdir(), "iveq-e2e-"));
-const shots = process.argv[2];
-if (shots) mkdirSync(shots, { recursive: true });
-mkdirSync(join(dir, "saved"));
-const novel = join(dir, "novel.txt");
-writeFileSync(novel, [1, 2, 3, 4].map((c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 24 }, (_, p) =>
-  `　黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n`).join("")).join(""));
-
+const { dir, page, shot, see, run } = await session({
+  port: PORT, name: "novel.txt",
+  content: [1, 2, 3, 4].map((c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 24 }, (_, p) =>
+    `　黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n`).join("")).join(""),
+});
 writeFileSync(join(dir, "novel.gguf"), "GGUF stand-in");
-
-const bridge = spawn("target/debug/examples/dev-bridge", [PORT, join(dir, "data"), "target/ui-bridge", novel, join(dir, "saved"), 60].map(String), { stdio: ["ignore", "pipe", "inherit"] });
-await new Promise((ok, no) => { bridge.stdout.on("data", (d) => String(d).includes("provider") && ok()); bridge.on("exit", no); });
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? ["/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync) });
-const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.setDefaultTimeout(15000);
-const problems = [];
-page.on("pageerror", (e) => problems.push(String(e)));
-page.on("console", (m) => { if (m.type() === "error" && !/status of 40[04]/.test(m.text())) problems.push(m.text()); });
-let n = 0;
-const shot = async (name) => { if (shots) await page.screenshot({ path: join(shots, `${String(++n).padStart(2, "0")}-${name}.png`) }); };
 const button = (name, exact = true) => page.getByRole("button", { name, exact });
-const see = (text) => page.getByText(text).first().waitFor();
 
-try {
+await run(async () => {
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await see("Read Japanese, Chinese and Korean novels in English");
   await shot("empty-shelf");
@@ -161,14 +144,5 @@ try {
   await shot("local-own");
   await button("Continue").click();
   await see("Your books");
-  if (problems.length) throw new Error(`page errors:\n${problems.join("\n")}`);
   console.log("reader journey passed");
-} catch (e) {
-  await shot("failure");
-  console.error(problems.join("\n"));
-  throw e;
-} finally {
-  await browser.close();
-  bridge.kill();
-  rmSync(dir, { recursive: true, force: true });
-}
+});

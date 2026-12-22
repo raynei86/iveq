@@ -125,3 +125,56 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .card span { font-family: var(--book); }
 @media (max-width: 800px) { .reader { grid-template-columns: 12rem minmax(0, 1fr); } article { padding-inline: 1.25rem; } }
 @media (prefers-reduced-motion: reduce) { .content { scroll-behavior: auto; } }
+
+.grow { flex: 1; }
+.small button { padding: .2rem .6rem; font-size: .875rem; }
+.switch { display: flex; }
+.switch button { border-radius: 0; }
+.switch button:first-child { border-radius: 6px 0 0 6px; }
+.switch button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.switch [aria-pressed=true] { background: var(--wash); border-color: var(--indigo); font-weight: 600; z-index: 1; }
+.skip { position: absolute; left: .75rem; padding: .4rem .8rem; background: var(--sheet); color: var(--indigo); translate: 0 -200%; }
+.skip:focus { translate: 0; z-index: 3; }
+.editor nav select { margin-bottom: .75rem; }
+.editor nav li { content-visibility: auto; contain-intrinsic-size: auto 2.6rem; }
+.editor .tools { justify-content: flex-start; }
+.workspace { max-width: 84rem; margin: 0 auto; padding: 0 1.25rem 5rem; }
+.part > header { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; padding: 1.5rem 0 .6rem; border-bottom: 1px solid var(--line); }
+.part > header h2 { font-size: 1.05rem; }
+.state { font-size: .875rem; color: var(--soft); }
+.approved .state { color: var(--green); }
+.qa_flagged_llm .state, .qa_failed_deterministic .state { color: var(--amber); }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.75rem; padding: .7rem .75rem; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 7rem; scroll-margin: 4.5rem 0; }
+.pair.active { background: var(--paper); }
+.pair.flagged { box-shadow: inset 3px 0 var(--amber); }
+.pair:focus-visible { outline-offset: -2px; }
+.pair p { overflow-wrap: anywhere; }
+.source { line-height: 1.85; }
+.target { display: grid; gap: .6rem; align-content: start; }
+.target > p { font: 1.08rem/1.65 var(--book); cursor: text; min-height: 1.6em; }
+.pair.heading .source, .pair.heading .target > p { font-weight: 600; }
+.tok { padding: 0 .3em; border-radius: 4px; background: var(--wash); color: var(--indigo); font: .75em/1.5 "Segoe UI", system-ui, sans-serif; white-space: nowrap; }
+.edit { display: grid; gap: .5rem; scroll-margin: 5rem 0 1rem; }
+.field .cm-editor { border: 1px solid var(--indigo); border-radius: 6px; background: var(--sheet); }
+.field .cm-editor.cm-focused { outline: 1px solid var(--indigo); }
+.field .cm-scroller { font: 1.08rem/1.65 var(--book); overflow: visible; }
+.field .cm-content { caret-color: var(--ink); padding: .4rem .3rem; }
+.field .cm-cursor { border-left-color: var(--ink); }
+.remark { display: grid; gap: .4rem; padding-left: .8rem; border-left: 2px solid var(--line); font-size: .95rem; }
+.remark.major { border-color: var(--amber); }
+.remark.comment { border-color: var(--indigo); }
+.notice { display: grid; gap: .5rem; padding: .7rem .9rem; border-radius: 6px; background: var(--wash); }
+.versions { display: grid; gap: .9rem; justify-items: start; }
+.marks { color: var(--indigo); }
+.drawer.wide { width: min(44rem, 100vw); }
+.drawer input[type=search] { flex: 1; min-width: 12rem; width: auto; margin: 0; }
+.drawer .row > select { width: auto; margin: 0; }
+.terms { list-style: none; width: 100%; display: grid; }
+.terms li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; align-items: center; padding: .7rem 0; border-top: 1px solid var(--line); }
+.terms li > div:first-child { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.terms small { display: block; }
+.keys { margin: 0; display: grid; gap: .4rem; width: 100%; }
+.keys div { display: grid; grid-template-columns: 7rem 1fr; }
+.keys dd { margin: 0; }
+kbd { font: inherit; font-size: .875rem; padding: .1rem .45rem; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
+@media (max-width: 1000px) { .pair { grid-template-columns: 1fr; gap: .5rem; } .source { color: var(--soft); } }

@@ -1,0 +1,154 @@
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
+import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
+import { call } from "../ipc/client";
+import { client, count, explain, useProviders, useStages, useTree } from "../lib/state";
+import { Drawer, Problem, useAction } from "../parts/basics";
+import { Export } from "../parts/Export";
+import { StartPanel } from "../parts/StartPanel";
+import { StatusBar } from "../parts/StatusBar";
+import { ViewSwitch } from "../parts/ViewSwitch";
+import { Chapter } from "./Chapter";
+import { Glossary } from "./Glossary";
+import { type Filter, matches, summary } from "./logic";
+
+const FILTERS: Record<Filter, string> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
+type Panel = "glossary" | "summary" | "approve" | "export" | "keys" | null;
+const name = (c: ChapterNode) => (c.ordinal === 0 ? "Titles and contents" : c.englishTitle ?? c.title ?? `Section ${c.ordinal}`);
+
+export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
+  const tree = useTree(b.id);
+  const [place, setPlace] = useState<{ chapter: string; target: string | null; n: number } | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [panel, setPanel] = useState<Panel>(null);
+  const [retrying, setRetrying] = useState<string[]>([]);
+  const again = useAction();
+  const show = useCallback((chapter: string, target: string | null = null) => {
+    setPlace((p) => ({ chapter, target, n: (p?.n ?? 0) + 1 }));
+    setPanel(null);
+  }, []);
+  const retry = (ids: string[]) => void again.run(async () => {
+    setRetrying(ids);
+    try {
+      const n = await call("chunk_retry", { chunkIds: ids });
+      if (n === 0) again.setError("Nothing changed. The model gave no better text, or you wrote these passages yourself.");
+    } finally {
+      setRetrying([]);
+      await Promise.all(["rows", "tree", "book"].map((k) => client.invalidateQueries({ queryKey: [k] })));
+    }
+  });
+
+  if (tree.error) return <main className="page narrow"><Problem>{explain(tree.error)}</Problem><button onClick={back}>Back to your books</button></main>;
+  if (!tree.data) return <main className="page"><p>Opening…</p></main>;
+  const all = tree.data;
+  const chunks = all.flatMap((c) => c.chunks);
+  const started = chunks.some((k) => k.status !== "pending");
+  const chapter = place?.chapter ?? (all.find((c) => c.ordinal > 0) ?? all[0])?.id;
+  const shown = all.filter((c) => c.id === chapter || matches(c, filter));
+  return (
+    <div className="reader editor">
+      <nav aria-label="Chapters">
+        <a className="skip" href="#text" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>(".pair.active")?.focus(); }}>Skip to the text</a>
+        <button className="quiet" onClick={back}>Your books</button>
+        <h1>{b.title}</h1>
+        <select aria-label="Show chapters" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+          {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{FILTERS[f]} ({all.filter((c) => matches(c, f)).length.toLocaleString("en")})</option>)}
+        </select>
+        <ol>
+          {shown.map((c) => (
+            <li key={c.id}>
+              <button aria-current={c.id === chapter ? "page" : undefined} className={summary(c) === "not yet" ? "waiting" : ""} onClick={() => show(c.id)}>
+                <span>{name(c)}</span><small>{summary(c)}</small>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <div className="content">
+        <div className="tools">
+          <ViewSwitch view="editor" />
+          <span className="grow" />
+          <button onClick={() => setPanel("glossary")}>Glossary{b.pendingLore > 0 && ` (${b.pendingLore} to review)`}</button>
+          <button onClick={() => setPanel("summary")}>Summary</button>
+          {started && <button onClick={() => setPanel("approve")}>Approve clean parts</button>}
+          {started && <button onClick={() => setPanel("export")}>Save as EPUB</button>}
+          <button onClick={() => setPanel("keys")}>Shortcuts</button>
+        </div>
+        {started && <StatusBar book={b} started setup={setup} openQuestions={() => setPanel("glossary")} editor={{ chunks, retry, retrying: retrying.length }} />}
+        <Problem>{again.error}</Problem>
+        {!started && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
+          : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place?.target ?? null} tree={all} retrying={retrying} show={show} retry={retry} help={() => setPanel("keys")} />}
+      </div>
+      {panel === "glossary" && <Glossary book={b.id} pending={b.pendingLore} close={() => setPanel(null)} show={show} retry={retry} />}
+      {panel === "summary" && chapter && <Summary chapter={chapter} title={name(all.find((c) => c.id === chapter)!)} close={() => setPanel(null)} />}
+      {panel === "approve" && chapter && <ApproveClean tree={all} chapter={chapter} close={() => setPanel(null)} />}
+      {panel === "export" && <Export editor={show} close={() => setPanel(null)} />}
+      {panel === "keys" && <Keys close={() => setPanel(null)} />}
+    </div>
+  );
+}
+
+function ApproveClean({ tree, chapter, close }: { tree: ChapterNode[]; chapter: string; close: () => void }) {
+  const [done, setDone] = useState<number | null>(null);
+  const act = useAction();
+  const stages = useStages(), providers = useProviders();
+  const critic = stages.data?.find((s) => s.stage === "critic");
+  const local = ["local", "ollama"].includes(providers.data?.find((p) => p.id === critic?.providerId)?.kind ?? "");
+  const clean = (c: ChapterNode[]) => c.reduce((n, x) => n + x.chunks.filter((k) => k.clean).length, 0);
+  const here = clean(tree.filter((c) => c.id === chapter)), everywhere = clean(tree);
+  const approve = (chapterId: string | null) => act.run(async () => {
+    setDone(await call("chunk_approve_clean", { chapterId }));
+    await Promise.all(["rows", "tree", "book"].map((k) => client.invalidateQueries({ queryKey: [k] })));
+  });
+  return (
+    <Drawer title="Approve clean parts" onClose={close}>
+      <p>A part is clean when it passed every automatic check and has no open problem, comment or outdated term. That is no proof that the translation is right.</p>
+      {local && <p className="note">A model on this computer did the checks. Small models miss many mistakes.</p>}
+      <Problem>{act.error}</Problem>
+      {done !== null ? <><p className="good" role="status">Approved {count(done, "part")}.</p><button className="main" onClick={close}>Done</button></>
+        : everywhere === 0 ? <p>There are no clean parts waiting for approval.</p>
+          : <div className="row">
+            {here > 0 && <button className="main" disabled={act.busy} onClick={() => void approve(chapter)}>Approve {here} in this chapter</button>}
+            <button disabled={act.busy} onClick={() => void approve(null)}>Approve {everywhere.toLocaleString("en")} in the whole book</button>
+          </div>}
+    </Drawer>
+  );
+}
+
+function Summary({ chapter, title, close }: { chapter: string; title: string; close: () => void }) {
+  const q = useQuery({ queryKey: ["summary", chapter], queryFn: () => call("summary_get", { chapterId: chapter }) });
+  return (
+    <Drawer wide title={`Summary: ${title}`} onClose={close}>
+      <p className="hint">The model reads these before it translates later chapters. Correct anything that is wrong. Your version is never overwritten.</p>
+      <Problem>{q.error && explain(q.error)}</Problem>
+      {q.data && !q.data.chapterDigest && !q.data.storySoFar && <p>iveq writes a summary once this chapter is translated.</p>}
+      {q.data?.chapterDigest != null && <SummaryText key={`d${chapter}`} chapter={chapter} kind="chapter_digest" label="This chapter" start={q.data.chapterDigest} />}
+      {q.data?.storySoFar != null && <SummaryText key={`s${chapter}`} chapter={chapter} kind="story_so_far" label="The story so far" start={q.data.storySoFar} />}
+    </Drawer>
+  );
+}
+
+function SummaryText({ chapter, kind, label, start }: { chapter: string; kind: SummaryKind; label: string; start: string }) {
+  const [body, setBody] = useState(start);
+  const [saved, setSaved] = useState(start);
+  const act = useAction();
+  const save = () => act.run(async () => { await call("summary_set", { chapterId: chapter, kind, body }); setSaved(body); });
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <label>{label}<textarea rows={8} required maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+      <Problem>{act.error}</Problem>
+      <div className="row"><button className="main" disabled={act.busy || body === saved}>Save</button>{saved !== start && body === saved && <span className="good" role="status">Saved</span>}</div>
+    </form>
+  );
+}
+
+const KEYS: [string, string][] = [
+  ["↑ ↓", "Move between passages"], ["Enter", "Edit the passage"], ["N", "Next problem"], ["C", "Comment"], ["A", "Approve this part and go on"],
+  ["R", "Translate this part again"], ["[ ]", "Previous or next chapter"], ["?", "Show this list"],
+];
+const EDITING: [string, string][] = [["Enter", "Save"], ["Ctrl+Enter", "Save and approve this part"], ["Esc", "Stop editing and keep a draft"], ["Ctrl+Z", "Undo"]];
+
+function Keys({ close }: { close: () => void }) {
+  const table = (rows: [string, string][]) => <dl className="keys">{rows.map(([k, what]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{what}</dd></div>)}</dl>;
+  return <Drawer title="Keyboard shortcuts" onClose={close}><h3>On a passage</h3>{table(KEYS)}<h3>While editing</h3>{table(EDITING)}<p className="hint">On a Mac, use Command instead of Ctrl.</p></Drawer>;
+}

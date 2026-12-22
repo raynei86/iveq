@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { PauseReason, ProjectOverview } from "../bindings";
+import type { ChunkNode, PauseReason, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { count, money, useLive } from "../lib/state";
 import { Problem, useAction } from "./basics";
@@ -25,15 +25,27 @@ function Countdown({ until }: { until: string }) {
   return <>The service is busy. Trying again in {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</>;
 }
 
-export function StatusBar({ book: b, started, openQuestions, setup }: { book: ProjectOverview; started: boolean; openQuestions: () => void; setup: () => void }) {
+/** In the Editor view nothing is redone by itself, so it says which parts and how. */
+interface Editor { chunks: ChunkNode[]; retry: (ids: string[]) => void; retrying: number }
+interface Props { book: ProjectOverview; started: boolean; openQuestions: () => void; setup: () => void; editor?: Editor }
+
+export function StatusBar({ book: b, started, openQuestions, setup, editor }: Props) {
   const { job, retryAt } = useLive();
   const act = useAction();
   const [limit, setLimit] = useState("");
   const resume = () => act.run(() => call("job_resume", {}));
-  const chunks = b.chapters.flatMap((c) => c.chunks);
+  const chunks = editor?.chunks ?? b.chapters.flatMap((c) => c.chunks);
   const done = chunks.filter((k) => k.status !== "pending" && k.status !== "translating").length;
   const spent = b.spentMicros > 0 && <small>{money(b.spentMicros)} so far (estimated)</small>;
 
+  if (editor && editor.retrying > 0) {
+    return (
+      <section className="status" aria-label="Progress">
+        <p role="status">Translating {count(editor.retrying, "part")} again…</p>
+        <button onClick={() => void call("chunk_retry_stop", {})}>Stop</button>
+      </section>
+    );
+  }
   if (job) {
     return (
       <section className="status" aria-label="Progress">
@@ -51,7 +63,10 @@ export function StatusBar({ book: b, started, openQuestions, setup }: { book: Pr
   if (paused) {
     const why = paused.pauseReason;
     text = paused.state === "interrupted" || !why ? "The last run stopped unexpectedly. Everything finished so far is saved." : PAUSED[why];
-    if (why === "questions_after_chapter_one" && b.openQuestions > 0) {
+    const names = why === "questions_after_chapter_one" || why === "term_review_after_chapter_one";
+    if (names && editor && b.pendingLore > 0) {
+      actions = <><button className="main" onClick={openQuestions}>Review {count(b.pendingLore, "term")}</button><button disabled={act.busy} onClick={() => void resume()}>Continue without reviewing</button></>;
+    } else if (names && !editor && b.openQuestions > 0) {
       actions = <><button className="main" onClick={openQuestions}>Answer {count(b.openQuestions, "question")}</button><button disabled={act.busy} onClick={() => void resume()}>Continue without answering</button></>;
     } else if (why === "key_problem" || why === "repeated_failures" || why === "no_credit") {
       actions = <><button onClick={setup}>{why === "key_problem" ? "Check the key" : "Change service or model"}</button><button className="main" disabled={act.busy} onClick={() => void resume()}>Try again</button></>;
@@ -61,10 +76,20 @@ export function StatusBar({ book: b, started, openQuestions, setup }: { book: Pr
         <label>New limit in dollars <input type="number" min="0.01" step="0.01" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="No limit" /></label>
         <button className="main" disabled={act.busy}>Continue</button></form>;
     }
-  } else if (b.failedChunks > 0) {
+  } else if (editor && done === chunks.length) {
+    const failed = chunks.filter((k) => k.status === "qa_failed_deterministic").map((k) => k.id);
+    const old = chunks.filter((k) => k.stale).map((k) => k.id);
+    const approved = chunks.filter((k) => k.status === "approved").length;
+    if (failed.length === 0 && old.length === 0) {
+      return <section className="status done"><p>{approved === chunks.length ? "Every part is approved." : `${approved.toLocaleString("en")} of ${count(chunks.length, "part")} approved.`} {spent}</p></section>;
+    }
+    text = [failed.length > 0 && `${count(failed.length, "part")} could not be translated.`, old.length > 0 && `The glossary changed after ${count(old.length, "part was", "parts were")} translated.`].filter(Boolean).join(" ");
+    const ids = [...new Set([...failed, ...old])];
+    actions = <button className="main" onClick={() => editor.retry(ids)}>Translate {ids.length === 1 ? "it" : `these ${ids.length}`} again</button>;
+  } else if (b.failedChunks > 0 && !editor) {
     text = `${count(b.failedChunks, "part")} of the book could not be translated.`;
     actions = <><button onClick={setup}>Try another model</button><button className="main" disabled={act.busy} onClick={() => void resume()}>Try again</button></>;
-  } else if (b.staleChunks > 0) {
+  } else if (b.staleChunks > 0 && !editor) {
     text = `Your answers affect ${count(b.staleChunks, "part")} that ${b.staleChunks === 1 ? "is" : "are"} already translated.`;
     actions = <button className="main" disabled={act.busy} onClick={() => void resume()}>Update the text</button>;
   } else if (done < chunks.length) {

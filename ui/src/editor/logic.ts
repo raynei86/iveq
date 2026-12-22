@@ -1,0 +1,71 @@
+import type { ChapterNode, ChunkNode, ChunkView, ParagraphView, TokenIssue } from "../bindings";
+import { findTokens } from "./tokens";
+
+export type Filter = "all" | "problems" | "unapproved";
+
+/** Something in this part needs a person: a remark, a failed check, or an outdated term. */
+export const hasProblem = (k: ChunkNode) =>
+  k.status === "qa_failed_deterministic" || k.status === "qa_flagged_llm" || k.stale && k.status !== "pending" || k.openIssues > 0 && k.status !== "approved";
+const isDone = (k: ChunkNode) => k.status !== "pending" && k.status !== "translating";
+
+export function matches(c: ChapterNode, f: Filter): boolean {
+  if (f === "problems") return c.chunks.some(hasProblem);
+  return f === "all" || c.chunks.length === 0 || c.chunks.some((k) => k.status !== "approved");
+}
+
+/** A few words beside a chapter's name. */
+export function summary(c: ChapterNode): string {
+  const problems = c.chunks.filter(hasProblem).length;
+  if (c.chunks.length === 0 || !c.chunks.some(isDone)) return "not yet";
+  if (problems > 0) return problems === 1 ? "1 to check" : `${problems} to check`;
+  if (c.chunks.every((k) => k.status === "approved")) return "approved";
+  return c.chunks.every(isDone) ? "" : "in progress";
+}
+
+export const needsPerson = (k: ChunkView, p: ParagraphView) =>
+  k.status !== "approved" && (p.issues.length > 0 || p.comments.length > 0 || p.translatedText === null && k.status === "qa_failed_deterministic");
+
+/** The next row with something open, after `from` in this chapter. */
+export function nextRow(parts: ChunkView[], from: string | null): string | null {
+  const all = parts.flatMap((k) => k.paragraphs.map((p) => ({ id: p.id, open: needsPerson(k, p) })));
+  const at = all.findIndex((r) => r.id === from);
+  return all.slice(at + 1).find((r) => r.open)?.id ?? null;
+}
+
+/** The next chapter with a problem, going round to the start of the book. */
+export function nextChapter(tree: ChapterNode[], from: string): string | null {
+  const at = tree.findIndex((c) => c.id === from);
+  return [...tree.slice(at + 1), ...tree.slice(0, Math.max(at, 0))].find((c) => c.chunks.some(hasProblem))?.id ?? null;
+}
+
+const open = (id: string) => `[[TAG_${id}]]`, close = (id: string) => `[[/TAG_${id}]]`, single = (id: string) => `[[TAG_${id}/]]`;
+
+/** Takes every trace of one badge out of the text. */
+export const withoutToken = (text: string, id: string) =>
+  [open(id), close(id), single(id)].reduce((t, k) => t.split(k).join(""), text);
+
+/** One problem at a time, with what a click can do about it. */
+export function repairs(issues: TokenIssue[], text: string): { token: string; fix: "insert" | "remove" }[] {
+  const out = new Map<string, "insert" | "remove">();
+  for (const i of issues) {
+    const present = findTokens(text).some((t) => t.id === i.token);
+    out.set(i.token, i.problem === "missing" && !present ? "insert" : "remove");
+  }
+  return [...out].map(([token, fix]) => ({ token, fix }));
+}
+
+/** Puts a missing badge at the cursor, around the selection if it has two halves. */
+export function insertion(id: string, paired: boolean, selected: string): string {
+  return paired ? open(id) + selected + close(id) : selected + single(id);
+}
+
+/** Half-finished edits outlive the window. */
+interface Draft { text: string; revision: number }
+const key = (book: string, paragraph: string) => `draft:${book}:${paragraph}`;
+export const drafts = {
+  get(book: string, paragraph: string): Draft | null {
+    try { return JSON.parse(localStorage.getItem(key(book, paragraph)) ?? "null") as Draft | null; } catch { return null; }
+  },
+  set(book: string, paragraph: string, d: Draft) { try { localStorage.setItem(key(book, paragraph), JSON.stringify(d)); } catch { /* full or unavailable */ } },
+  drop(book: string, paragraph: string) { try { localStorage.removeItem(key(book, paragraph)); } catch { /* unavailable */ } },
+};

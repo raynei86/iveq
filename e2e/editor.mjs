@@ -1,0 +1,158 @@
+// Takes a book from import to an approved EPUB in the Editor view without touching
+// the mouse. Usage: node e2e/editor.mjs [SCREENSHOT_DIR]
+import { readFileSync } from "node:fs";
+import { session } from "./session.mjs";
+
+const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 10;
+const chapter = (c) => `<h1>第${c}章　雨の夜</h1>` + Array.from({ length: 14 }, (_, p) =>
+  `<p>黒崎は<em>第${c}の門</em>の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。</p>`).join("");
+const { page, shot, see, run, call, url } = await session({
+  port: PORT, name: "novel.html", content: `<html><head><title>雨の本</title></head><body>${[1, 2, 3].map(chapter).join("")}</body></html>`,
+});
+const key = (k) => page.keyboard.press(k);
+const focused = () => page.evaluate(() => {
+  const e = document.activeElement;
+  const label = e.getAttribute("aria-label") ?? (e.labels?.[0]?.textContent || e.textContent);
+  return { id: e.id, text: label.trim().slice(0, 200) };
+});
+/** Presses Tab until something with this name has the focus. */
+async function reach(name, by = "Tab") {
+  for (let i = 0; i < 120; i++) {
+    const { text } = await focused();
+    if (name instanceof RegExp ? name.test(text) : text === name) return;
+    await key(by);
+  }
+  await shot("unreachable");
+  throw new Error(`cannot reach "${name}" with the keyboard`);
+}
+const press = async (name) => { await reach(name); await key("Enter"); };
+const parts = async () => (await call("chapter_tree")).flatMap((c) => c.chunks);
+const until = async (what, test) => {
+  for (let i = 0; i < 100; i++) { if (await test()) return; await page.waitForTimeout(100); }
+  throw new Error(`waited in vain for ${what}`);
+};
+const approveClean = async () => {
+  await press("Approve clean parts");
+  await see("That is no proof");
+  await press(/in the whole book/);
+  await see(/^Approved \d+ part/);
+  await press("Done");
+  await until("clean parts to be approved", async () => (await parts()).every((k) => !k.clean));
+};
+
+await run(async () => {
+  const p = await call("provider_save", { config: { id: "", name: "Test", kind: "openai_compatible", baseUrl: `http://127.0.0.1:${PORT + 1}/v1`, hasKey: false, maxConcurrency: 2 } });
+  await call("provider_set_key", { id: p.id, key: "good", storage: "session" });
+  for (const stage of ["translator", "extractor", "critic"]) await call("stage_settings_set", { settings: { stage, providerId: p.id, model: "mock-model", temperature: null, thinking: false } });
+
+  await page.goto(url);
+  await see("Read Japanese, Chinese and Korean novels in English");
+  await press("Add a book");
+  await see("Check the book");
+  await press("Add to my books");
+  await see("How should it read?");
+  await press("Editor");
+  await page.getByLabel("Show chapters").waitFor();
+  await press("Start translating");
+
+  // Terms are reviewed after the first chapter.
+  await page.getByRole("button", { name: /^Review \d+ term/ }).waitFor();
+  await shot("first-chapter");
+  await press(/^Review \d+ term/);
+  await see("Approved terms are used in every translation");
+  await shot("glossary");
+  await press("Approve");
+  await see("No terms match.");
+  await press("Add a term");
+  await reach(/^Original/);
+  await page.keyboard.type("朽木");
+  await reach(/^English/);
+  await page.keyboard.type("Kuchiki");
+  await key("Enter");
+  await see(/mentions? this term/);
+  await shot("term-saved");
+  await press("Later");
+  await key("Escape");
+  await press("Continue");
+  await until("the end of the run", async () => (await call("job_list")).length === 0 && (await parts()).every((k) => !["pending", "translating"].includes(k.status)));
+
+  // Edit a passage: a badge that was deleted has to come back before saving.
+  await press("Skip to the text");
+  await key("ArrowDown");
+  await key("ArrowDown");
+  const { id } = await focused();
+  const row = page.locator(`#${id}`);
+  await key("Enter");
+  await key("Control+a");
+  await page.keyboard.type("He waited at the gate.");
+  await see(/The “italic” badge is missing/);
+  await shot("missing-badge");
+  const save = await row.getByRole("button", { name: "Discard" }).boundingBox();
+  if (save.y + save.height > 760) throw new Error("the buttons for editing are out of sight");
+  await key("Enter");
+  if (await row.getByText("Your text").count()) throw new Error("text without its formatting was saved");
+  await press("Insert it here");
+  await page.getByText(/badge is missing/).waitFor({ state: "detached" });
+  // Leaving keeps the draft, also when the page is closed.
+  await key("Escape");
+  await row.getByText("unsaved draft").waitFor();
+  await page.reload();
+  await see("Your books");
+  await press(/^novel/);
+  await row.getByText("unsaved draft").waitFor();
+  await press("Skip to the text");
+  await key("ArrowDown");
+  await key("ArrowDown");
+  await key("Enter");
+  await reach("English text");
+  await key("Enter");
+  await row.getByText("Your text").waitFor();
+  await shot("edited");
+  if ((await focused()).id !== id) throw new Error("the focus did not return to the passage");
+  const before = (await parts()).filter((k) => k.status === "approved").length;
+  if (before !== 0) throw new Error("editing approved something");
+
+  // A comment, then another try that leaves the edited text alone.
+  await key("ArrowDown");
+  const other = page.locator(`#${(await focused()).id}`);
+  await key("c");
+  await page.keyboard.type("Shorter, please.");
+  await key("Control+Enter");
+  await other.getByText("Your comment.").waitFor();
+  await key("Escape");
+  await until("the row to have the focus", async () => (await focused()).id.startsWith("ch"));
+  await shot("comment");
+  await key("r");
+  await other.getByText("Your comment.").waitFor({ state: "detached" });
+  await other.locator(".target > p", { hasText: "Revised." }).waitFor();
+  if (!/waited at the gate/.test(await row.locator(".target").textContent())) throw new Error("the edited text was replaced");
+
+  // Everything clean at once, the rest one problem after another.
+  await approveClean();
+  await press("Save as EPUB");
+  await see("not ready");
+  await shot("export-blocked");
+  await key("Escape");
+  const open = (k) => k.status !== "approved" && (k.openIssues > 0 || k.stale || k.status.startsWith("qa_"));
+  for (let i = 0; i < 40 && (await parts()).some(open); i++) {
+    const before = JSON.stringify(await parts());
+    await press("Skip to the text");
+    await key("n");
+    await page.waitForTimeout(150);
+    const row = page.locator(`#${(await focused()).id}`);
+    if (await row.getByRole("button", { name: /Use this text|It is fine as it is/ }).count()) await press(/^(Use this text|It is fine as it is)$/);
+    else await key("a");
+    await until("the problem to be settled", async () => JSON.stringify(await parts()) !== before || i > 30);
+  }
+  await approveClean();
+  await shot("all-approved");
+  const left = (await parts()).filter((k) => k.status !== "approved");
+  if (left.length) throw new Error(`not approved: ${JSON.stringify(left)}`);
+  await see("Every part is approved.");
+  await press("Save as EPUB");
+  await press("Save the book");
+  await see("Saved to");
+  const file = (await page.getByText("Saved to").innerText()).replace("Saved to ", "");
+  if (readFileSync(file).subarray(0, 2).toString() !== "PK") throw new Error("not an EPUB");
+  console.log("editor journey passed");
+});

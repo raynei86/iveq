@@ -3,6 +3,7 @@ import type { Place } from "../App";
 import type { ChapterNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { client, count, explain, useBook, useChapter, useLive } from "../lib/state";
+import { Workspace } from "../editor/Workspace";
 import { Problem, useAction } from "../parts/basics";
 import { Export } from "../parts/Export";
 import { Passage } from "../parts/Passage";
@@ -10,6 +11,7 @@ import { Questions } from "../parts/Questions";
 import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
 import { Uncertain } from "../parts/Uncertain";
+import { ViewSwitch } from "../parts/ViewSwitch";
 
 export type Panel = "questions" | "uncertain" | "export" | null;
 const finished = (c: ChapterNode) => c.chunks.length > 0 && c.chunks.every((k) => k.status !== "pending" && k.status !== "translating");
@@ -29,6 +31,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
   if (book.error) return <main className="page narrow"><Problem>{explain(book.error)}</Problem><button onClick={back}>Back to your books</button></main>;
   if (!book.data) return <main className="page"><p>Opening…</p></main>;
   const b = book.data;
+  if (b.view === "editor") return <Workspace book={b} back={back} setup={setup} />;
   const started = b.chapters.some((c) => c.chunks.some((k) => k.status !== "pending"));
   const open = chapter ?? (started ? (b.chapters.find((c) => c.chunks.some((k) => k.status !== "pending"))?.id ?? null) : null);
 
@@ -66,9 +69,11 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
 function Tools({ b, setPanel, started }: { b: ProjectOverview; setPanel: (p: Panel) => void; started: boolean }) {
   const uncertain = b.chapters.reduce((n, c) => n + c.chunks.reduce((m, k) => m + k.openIssues, 0), 0);
   const act = useAction();
-  if (!started) return null;
+  const view = <><ViewSwitch view="reader" /><span className="grow" /></>;
+  if (!started) return <div className="tools">{view}</div>;
   return (
     <div className="tools">
+      {view}
       {b.openQuestions > 0 && <button onClick={() => setPanel("questions")}>{count(b.openQuestions, "question")}</button>}
       {uncertain > 0 && <button onClick={() => setPanel("uncertain")}>Uncertain passages</button>}
       <button onClick={() => void act.run(() => call("project_save_copy", {}))} title="A file you can open in iveq on another computer">Save a copy</button>
