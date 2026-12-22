@@ -47,9 +47,12 @@ async fn main() {
     let delay = a.get(5).map_or(0, |d| d.parse().unwrap());
     let provider = support::provider(port + 1, Duration::from_millis(delay)).await;
     let desk = Desk { open: PathBuf::from(&a[3]), save: PathBuf::from(&a[4]) };
-    let app =
-        App::with_catalog(PathBuf::from(&a[1]), Keys::session_only(), desk, support::local_catalog(port + 2).await)
-            .unwrap();
+    // IVEQ_REAL_MODELS=1 uses the real engine and models instead of the stand-ins.
+    let catalog = match std::env::var_os("IVEQ_REAL_MODELS") {
+        Some(_) => iveq_app::catalog::Catalog::official(),
+        None => support::local_catalog(port + 2).await,
+    };
+    let app = App::with_catalog(PathBuf::from(&a[1]), Keys::session_only(), desk, catalog).unwrap();
     let ui = Arc::new(PathBuf::from(&a[2]));
     let (events, _) = tokio::sync::broadcast::channel::<String>(4096);
     let snapshot = Arc::new(Mutex::new(()));
