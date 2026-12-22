@@ -1,0 +1,248 @@
+//! Everything that crosses the IPC boundary. TypeScript versions are generated
+//! into `ui/src/bindings` by `cargo test -p iveq-types`.
+
+use crate::*;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+macro_rules! dto {
+    ($($(#[$m:meta])* $name:ident { $($(#[$f:meta])* $field:ident : $ty:ty),* $(,)? })+) => {$(
+        $(#[$m])*
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+        #[serde(rename_all = "camelCase")]
+        #[ts(export)]
+        pub struct $name { $($(#[$f])* pub $field: $ty),* }
+    )+};
+}
+
+dto! {
+    AppError { code: ErrorCode, message: String, retryable: bool, details: Option<serde_json::Value> }
+
+    // Library and ingest
+    ProjectCard { id: String, title: String, source_lang: SourceLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String> }
+    ProjectOverview { id: String, title: String, source_lang: SourceLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView> }
+    ChapterNode { id: String, ordinal: u32, title: Option<String>, chunks: Vec<ChunkNode> }
+    ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool }
+    IngestPreview { preview_id: String, title: String, format: SourceFormat, guessed_lang: Option<SourceLang>, encoding: String, chapters: Vec<DetectedChapter>, warnings: Vec<String> }
+    DetectedChapter { title: Option<String>, paragraphs: u32, characters: u32, include: bool }
+    IngestOptions { title: String, source_lang: SourceLang, chapter_rules: ChapterRules }
+    // Heading pattern applies to TXT imports only.
+    ChapterRules { heading_pattern: Option<String>, blank_line_paragraphs: bool, excluded_chapters: Vec<u32> }
+
+    // Providers
+    ProviderConfig { id: String, name: String, kind: ProviderKind, base_url: String, has_key: bool, max_concurrency: u32 }
+    ProviderTest { ok: bool, latency_ms: u32, structured_output: Option<StructuredOutput>, context_tokens: Option<u32>, error: Option<AppError> }
+    // Prices are USD per million tokens. `peak_factor` covers time-of-day pricing.
+    ModelInfo { id: String, name: String, input_price: Option<f64>, cached_price: Option<f64>, output_price: Option<f64>, peak_factor: Option<f64>, context_tokens: Option<u32>, usable: bool, unusable_reason: Option<String> }
+    StageSettings { stage: Stage, provider_id: String, model: String, temperature: Option<f32>, thinking: bool }
+    CostEstimate { #[ts(type = "number")] per_chapter_micros: i64, #[ts(type = "number")] low_micros: i64, #[ts(type = "number")] high_micros: i64, assumptions: Vec<String> }
+
+    // Context
+    StyleBrief { point_of_view: Option<String>, tense: Option<String>, tone: String, honorifics: String, extra_rules: Vec<String>, examples: Vec<StyleExample> }
+    StyleExample { source: String, translation: String }
+    LoreEntry { id: String, #[serde(rename = "type")] entry_type: LoreType, source_term: String, target_term: Option<String>, aliases: Vec<String>, pronouns: Option<String>, speech_style: Option<String>, notes: Option<String>, match_mode: MatchMode, status: LoreStatus, supersedes_id: Option<String>, origin: LoreOrigin, evidence_paragraph_id: Option<String>, revision: u32 }
+    LoreFilter { status: Option<LoreStatus>, entry_type: Option<LoreType>, query: Option<String>, page: u32 }
+    LorePage { entries: Vec<LoreEntry>, total: u32 }
+    LoreImportPreview { preview_id: String, entries: Vec<LoreEntry>, conflicts: u32, warnings: Vec<String> }
+    SummaryView { chapter_id: String, chapter_digest: Option<String>, story_so_far: Option<String>, human_edited: bool }
+
+    // Jobs
+    JobScope { chapter_ids: Vec<String>, chunk_ids: Vec<String>, only_paragraph_ids: Vec<String>, wait_for_off_peak: bool, #[ts(type = "number | null")] spending_limit_micros: Option<i64> }
+    // `policy` is fixed when the job starts; switching views does not change it.
+    JobView { id: String, kind: JobKind, state: JobState, policy: ViewMode, done: u32, total: u32, pause_reason: Option<PauseReason>, error_code: Option<ErrorCode> }
+
+    // Editor view
+    ChunkView { id: String, chapter_id: String, status: ChunkStatus, critic_state: CriticState, stale_reason: Option<String>, last_error: Option<ErrorCode>, paragraphs: Vec<ParagraphView> }
+    ParagraphView { id: String, kind: ParagraphKind, source_text: String, translated_text: Option<String>, tokens: Vec<TokenBadge>, human_edited: bool, revision: u32, issues: Vec<QaIssue>, comments: Vec<ReviewComment> }
+    TokenBadge { token: String, label: String, paired: bool }
+    QaIssue { id: u32, paragraph_id: Option<String>, category: String, severity: Severity, explanation: String, suggested_revision: Option<String>, can_accept: bool, resolution: IssueResolution }
+    ReviewComment { id: u32, paragraph_id: String, category: NoteCategory, body: String, state: CommentState }
+    ParagraphVersion { id: u32, text: String, origin: TextOrigin, created_at: String }
+
+    // Reader view
+    ReaderChapter { id: String, title: String, paragraphs: Vec<ReaderParagraph>, previous_id: Option<String>, next_id: Option<String> }
+    ReaderParagraph { id: String, kind: ParagraphKind, text: Option<String>, source: String, uncertain: bool, locked: bool }
+    ReaderQuestion { id: u32, chapter_id: String, kind: QuestionKind, term: String, prompt: String, options: Vec<String>, best_guess: String, state: QuestionState, answer: Option<String> }
+    UncertainPassage { paragraph_id: String, chapter_id: String, text: String, reason: String }
+    RenamePreview { preview_id: String, from: String, to: String, matches: Vec<RenameMatch>, locked_skipped: u32 }
+    RenameMatch { paragraph_id: String, before: String, after: String }
+
+    // Export and app
+    ExportCheck { blockers: Vec<ExportProblem>, warnings: Vec<ExportProblem>, uncertain: u32 }
+    ExportProblem { chunk_id: Option<String>, message: String, allows_draft: bool }
+    ExportOptions { allow_draft: bool, accept_as_reader: bool, layout_override: bool }
+    UpdateInfo { version: String, notes: String, can_self_install: bool }
+    Snapshot { seq: u32, open_project: Option<ProjectOverview>, jobs: Vec<JobView>, update: Option<UpdateInfo> }
+    EventEnvelope { seq: u32, project_id: Option<String>, event: AppEvent }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PauseReason {
+    User,
+    QuestionsAfterChapterOne,
+    TermReviewAfterChapterOne,
+    KeyProblem,
+    NoCredit,
+    SpendingLimit,
+    RepeatedFailures,
+    WaitingForOffPeak,
+    Storage,
+}
+
+/// What the app will do about a "Something's off" note.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "fix", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[ts(export)]
+pub enum NoteOutcome {
+    Rename {
+        entry_id: Option<String>,
+        current: String,
+    },
+    Retranslate {
+        job_id: String,
+    },
+    OfferStyleChange {
+        suggestion: String,
+    },
+    /// The paragraph is locked by a human edit; ask before replacing it.
+    NeedsUnlock {
+        paragraph_id: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+#[ts(export)]
+pub enum AppEvent {
+    #[serde(rename = "job.state")]
+    JobState { job: JobView },
+    #[serde(rename = "job.progress")]
+    JobProgress { job_id: String, done: u32, total: u32, current_chunk_id: Option<String> },
+    #[serde(rename = "job.backoff")]
+    JobBackoff { job_id: String, provider_id: String, resume_at: String, reason: ErrorCode },
+    #[serde(rename = "job.usage")]
+    JobUsage {
+        job_id: String,
+        #[ts(type = "number")]
+        input_tokens: u64,
+        #[ts(type = "number")]
+        cached_tokens: u64,
+        #[ts(type = "number")]
+        output_tokens: u64,
+        #[ts(type = "number")]
+        cost_micros: i64,
+        estimated: bool,
+    },
+    #[serde(rename = "chunk.changed")]
+    ChunkChanged { chunk_id: String, status: ChunkStatus, critic_state: CriticState, open_issues: u32 },
+    #[serde(rename = "paragraph.changed")]
+    ParagraphChanged { paragraph_id: String, revision: u32 },
+    #[serde(rename = "questions.changed")]
+    QuestionsChanged { open_count: u32 },
+    #[serde(rename = "lore.changed")]
+    LoreChanged { pending_count: u32 },
+    #[serde(rename = "summary.changed")]
+    SummaryChanged { chapter_id: String },
+    #[serde(rename = "update.available")]
+    UpdateAvailable { update: UpdateInfo },
+}
+
+/// Every IPC command. `ui/src/ipc/commands.ts` declares the argument and result
+/// types; the test below keeps the two lists identical.
+pub const COMMANDS: &[&str] = &[
+    "library_list",
+    "project_open",
+    "project_close",
+    "project_delete",
+    "project_save_copy",
+    "project_open_copy",
+    "ingest_pick_file",
+    "ingest_commit",
+    "provider_list",
+    "provider_save",
+    "provider_delete",
+    "provider_set_key",
+    "provider_delete_key",
+    "provider_test",
+    "provider_models",
+    "stage_settings_get",
+    "stage_settings_set",
+    "cost_estimate",
+    "style_brief_get",
+    "style_brief_set",
+    "lore_list",
+    "lore_upsert",
+    "lore_review",
+    "lore_delete",
+    "lore_impact",
+    "lore_import",
+    "lore_import_commit",
+    "lore_export",
+    "summary_get",
+    "summary_set",
+    "job_start",
+    "job_pause",
+    "job_resume",
+    "job_cancel",
+    "job_list",
+    "chapter_tree",
+    "chunk_get",
+    "tokens_validate",
+    "paragraph_save",
+    "paragraph_unlock",
+    "paragraph_history",
+    "paragraph_restore",
+    "issue_accept",
+    "issue_dismiss",
+    "comment_add",
+    "comment_update",
+    "comment_delete",
+    "chunk_retry_with_comments",
+    "chunk_approve",
+    "chunk_unapprove",
+    "chunk_approve_clean",
+    "reader_chapter",
+    "reader_note",
+    "question_list",
+    "question_answer",
+    "question_dismiss",
+    "rename_preview",
+    "rename_apply",
+    "rename_undo",
+    "uncertain_list",
+    "view_set",
+    "export_check",
+    "export_run",
+    "update_check",
+    "update_install",
+    "app_subscribe",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typescript_command_list_matches() {
+        let ts = include_str!("../../../ui/src/ipc/commands.ts");
+        let mut found: Vec<&str> = ts
+            .lines()
+            .filter_map(|l| l.strip_prefix("  ")?.split_once(": {"))
+            .map(|(name, _)| name)
+            .filter(|n| n.contains('_'))
+            .collect();
+        let mut want = COMMANDS.to_vec();
+        found.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(found, want);
+    }
+
+    #[test]
+    fn events_have_the_documented_shape() {
+        let e = EventEnvelope { seq: 1, project_id: None, event: AppEvent::QuestionsChanged { open_count: 2 } };
+        let v = serde_json::to_value(e).unwrap();
+        assert_eq!(v["event"], serde_json::json!({"type": "questions.changed", "openCount": 2}));
+    }
+}

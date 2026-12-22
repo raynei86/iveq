@@ -1,0 +1,81 @@
+import type * as T from "../bindings";
+
+/** Every backend command: `args` is sent, `result` comes back. Kept in step with
+ *  COMMANDS in crates/types/src/dto.rs by a Rust test. */
+export interface Commands {
+  library_list: { args: {}; result: T.ProjectCard[] };
+  project_open: { args: { projectId: string }; result: T.ProjectOverview };
+  project_close: { args: {}; result: null };
+  project_delete: { args: { projectId: string }; result: null };
+  project_save_copy: { args: {}; result: string | null };
+  project_open_copy: { args: {}; result: string | null };
+  ingest_pick_file: { args: {}; result: T.IngestPreview | null };
+  ingest_commit: { args: { previewId: string; options: T.IngestOptions }; result: string };
+
+  provider_list: { args: {}; result: T.ProviderConfig[] };
+  provider_save: { args: { config: T.ProviderConfig }; result: T.ProviderConfig };
+  provider_delete: { args: { id: string }; result: null };
+  provider_set_key: { args: { id: string; key: string; storage: T.KeyStorage }; result: null };
+  provider_delete_key: { args: { id: string }; result: null };
+  provider_test: { args: { id: string; model: string }; result: T.ProviderTest };
+  provider_models: { args: { id: string }; result: T.ModelInfo[] };
+  stage_settings_get: { args: {}; result: T.StageSettings[] };
+  stage_settings_set: { args: { settings: T.StageSettings }; result: null };
+  cost_estimate: { args: { scope: T.JobScope }; result: T.CostEstimate };
+
+  style_brief_get: { args: {}; result: T.StyleBrief };
+  style_brief_set: { args: { brief: T.StyleBrief }; result: null };
+  lore_list: { args: { filter: T.LoreFilter }; result: T.LorePage };
+  lore_upsert: { args: { entry: T.LoreEntry; expectedRevision: number }; result: T.LoreEntry };
+  lore_review: { args: { ids: string[]; decision: "approve" | "reject" }; result: null };
+  lore_delete: { args: { id: string }; result: null };
+  lore_impact: { args: { id: string }; result: string[] };
+  lore_import: { args: {}; result: T.LoreImportPreview | null };
+  lore_import_commit: { args: { previewId: string; approveAll: boolean }; result: number };
+  lore_export: { args: {}; result: string | null };
+  summary_get: { args: { chapterId: string }; result: T.SummaryView };
+  summary_set: { args: { chapterId: string; kind: T.SummaryKind; body: string }; result: null };
+
+  job_start: { args: { kind: T.JobKind; scope: T.JobScope }; result: string };
+  job_pause: { args: { id: string }; result: null };
+  job_resume: { args: { id: string }; result: null };
+  job_cancel: { args: { id: string }; result: null };
+  job_list: { args: {}; result: T.JobView[] };
+
+  chapter_tree: { args: { filter: "all" | "flagged" | "unapproved" }; result: T.ChapterNode[] };
+  chunk_get: { args: { chunkId: string }; result: T.ChunkView };
+  tokens_validate: { args: { paragraphId: string; text: string }; result: T.TokenIssue[] };
+  paragraph_save: { args: { paragraphId: string; text: string; expectedRevision: number }; result: T.ParagraphView };
+  paragraph_unlock: { args: { paragraphId: string }; result: null };
+  paragraph_history: { args: { paragraphId: string }; result: T.ParagraphVersion[] };
+  paragraph_restore: { args: { versionId: number }; result: T.ParagraphView };
+  issue_accept: { args: { issueId: number }; result: T.ParagraphView };
+  issue_dismiss: { args: { issueId: number }; result: null };
+  comment_add: { args: { paragraphId: string; category: T.NoteCategory; body: string }; result: T.ReviewComment };
+  comment_update: { args: { id: number; body: string }; result: null };
+  comment_delete: { args: { id: number }; result: null };
+  chunk_retry_with_comments: { args: { chunkId: string }; result: string };
+  chunk_approve: { args: { chunkIds: string[] }; result: null };
+  chunk_unapprove: { args: { chunkId: string }; result: null };
+  chunk_approve_clean: { args: { chapterId: string | null }; result: number };
+
+  reader_chapter: { args: { chapterId: string }; result: T.ReaderChapter };
+  reader_note: { args: { paragraphId: string; category: T.NoteCategory; body: string | null }; result: T.NoteOutcome };
+  question_list: { args: { state: T.QuestionState | null }; result: T.ReaderQuestion[] };
+  question_answer: { args: { id: number; answer: string }; result: null };
+  question_dismiss: { args: { id: number }; result: null };
+  rename_preview: { args: { entryId: string; newTarget: string }; result: T.RenamePreview };
+  rename_apply: { args: { previewId: string }; result: string };
+  rename_undo: { args: { renameId: string }; result: null };
+  uncertain_list: { args: {}; result: T.UncertainPassage[] };
+  view_set: { args: { view: T.ViewMode }; result: null };
+
+  export_check: { args: {}; result: T.ExportCheck };
+  export_run: { args: { options: T.ExportOptions }; result: string | null };
+  update_check: { args: {}; result: T.UpdateInfo | null };
+  update_install: { args: {}; result: null };
+  app_subscribe: { args: { channel: unknown }; result: T.Snapshot };
+}
+
+export type CommandName = keyof Commands;
+export type Invoke = <C extends CommandName>(name: C, args: Commands[C]["args"]) => Promise<Commands[C]["result"]>;
