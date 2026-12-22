@@ -1,4 +1,6 @@
-//! LLM contracts. The HTTP client and provider adapters arrive in M1.
+//! LLM contracts, provider access and cost.
 
+pub mod client;
+pub mod cost;
 pub mod translate;
 pub mod wire;
