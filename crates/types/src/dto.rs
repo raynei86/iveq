@@ -20,20 +20,20 @@ dto! {
 
     // Library and ingest
     ProjectCard { id: String, title: String, source_lang: SourceLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String> }
-    ProjectOverview { id: String, title: String, source_lang: SourceLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView> }
-    ChapterNode { id: String, ordinal: u32, title: Option<String>, chunks: Vec<ChunkNode> }
+    ProjectOverview { id: String, title: String, source_lang: SourceLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32 }
+    ChapterNode { id: String, ordinal: u32, title: Option<String>, english_title: Option<String>, chunks: Vec<ChunkNode> }
     ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool }
     IngestPreview { preview_id: String, title: String, format: SourceFormat, guessed_lang: Option<SourceLang>, encoding: String, chapters: Vec<DetectedChapter>, warnings: Vec<String> }
     DetectedChapter { title: Option<String>, paragraphs: u32, characters: u32, include: bool }
     IngestOptions { title: String, source_lang: SourceLang, chapter_rules: ChapterRules }
     // Heading pattern applies to TXT imports only.
-    ChapterRules { heading_pattern: Option<String>, blank_line_paragraphs: bool, excluded_chapters: Vec<u32> }
+    ChapterRules { heading_pattern: Option<String>, blank_line_paragraphs: Option<bool>, excluded_chapters: Vec<u32> }
 
     // Providers
     ProviderConfig { id: String, name: String, kind: ProviderKind, base_url: String, has_key: bool, max_concurrency: u32 }
     ProviderTest { ok: bool, latency_ms: u32, structured_output: Option<StructuredOutput>, context_tokens: Option<u32>, error: Option<AppError> }
     // Prices are USD per million tokens. `peak_factor` covers time-of-day pricing.
-    ModelInfo { id: String, name: String, input_price: Option<f64>, cached_price: Option<f64>, output_price: Option<f64>, peak_factor: Option<f64>, context_tokens: Option<u32>, usable: bool, unusable_reason: Option<String> }
+    ModelInfo { id: String, name: String, input_price: Option<f64>, cached_price: Option<f64>, output_price: Option<f64>, peak_factor: Option<f64>, context_tokens: Option<u32>, usable: bool, unusable_reason: Option<String>, recommended: bool }
     StageSettings { stage: Stage, provider_id: String, model: String, temperature: Option<f32>, thinking: bool }
     CostEstimate { #[ts(type = "number")] per_chapter_micros: i64, #[ts(type = "number")] low_micros: i64, #[ts(type = "number")] high_micros: i64, assumptions: Vec<String> }
 
@@ -62,8 +62,10 @@ dto! {
     // Reader view
     ReaderChapter { id: String, title: String, paragraphs: Vec<ReaderParagraph>, previous_id: Option<String>, next_id: Option<String> }
     ReaderParagraph { id: String, kind: ParagraphKind, text: Option<String>, source: String, uncertain: bool, locked: bool }
-    ReaderQuestion { id: u32, chapter_id: String, kind: QuestionKind, term: String, prompt: String, options: Vec<String>, best_guess: String, state: QuestionState, answer: Option<String> }
+    ReaderQuestion { id: u32, chapter_id: String, kind: QuestionKind, term: String, source_term: String, prompt: String, example: Option<String>, options: Vec<String>, best_guess: String, state: QuestionState, answer: Option<String> }
     UncertainPassage { paragraph_id: String, chapter_id: String, text: String, reason: String }
+    // A name that appears in the passage a reader is unhappy with.
+    NameChoice { entry_id: String, current: String, source: String }
     RenamePreview { preview_id: String, from: String, to: String, matches: Vec<RenameMatch>, locked_skipped: u32 }
     RenameMatch { paragraph_id: String, before: String, after: String }
 
@@ -97,20 +99,12 @@ pub enum PauseReason {
 #[serde(tag = "fix", rename_all = "snake_case", rename_all_fields = "camelCase")]
 #[ts(export)]
 pub enum NoteOutcome {
-    Rename {
-        entry_id: Option<String>,
-        current: String,
-    },
-    Retranslate {
-        job_id: String,
-    },
-    OfferStyleChange {
-        suggestion: String,
-    },
+    /// The reader picks which name and how it should be written.
+    Rename { candidates: Vec<NameChoice> },
+    /// Already done. `previous_version` restores the old text.
+    Retranslated { paragraph: ReaderParagraph, changed: bool, previous_version: Option<u32>, suggest_tone: bool },
     /// The paragraph is locked by a human edit; ask before replacing it.
-    NeedsUnlock {
-        paragraph_id: String,
-    },
+    NeedsUnlock { paragraph_id: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -218,6 +212,8 @@ pub const COMMANDS: &[&str] = &[
     "export_run",
     "update_check",
     "update_install",
+    "export_reveal",
+    "link_open",
     "app_subscribe",
 ];
 

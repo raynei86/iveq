@@ -21,7 +21,7 @@ export interface Commands {
   provider_models: { args: { id: string }; result: T.ModelInfo[] };
   stage_settings_get: { args: {}; result: T.StageSettings[] };
   stage_settings_set: { args: { settings: T.StageSettings }; result: null };
-  cost_estimate: { args: { scope: T.JobScope }; result: T.CostEstimate };
+  cost_estimate: { args: {}; result: T.CostEstimate };
 
   style_brief_get: { args: {}; result: T.StyleBrief };
   style_brief_set: { args: { brief: T.StyleBrief }; result: null };
@@ -38,7 +38,7 @@ export interface Commands {
 
   job_start: { args: { kind: T.JobKind; scope: T.JobScope }; result: string };
   job_pause: { args: { id: string }; result: null };
-  job_resume: { args: { id: string }; result: null };
+  job_resume: { args: {}; result: null };
   job_cancel: { args: { id: string }; result: null };
   job_list: { args: {}; result: T.JobView[] };
 
@@ -62,9 +62,9 @@ export interface Commands {
   reader_chapter: { args: { chapterId: string }; result: T.ReaderChapter };
   reader_note: { args: { paragraphId: string; category: T.NoteCategory; body: string | null }; result: T.NoteOutcome };
   question_list: { args: { state: T.QuestionState | null }; result: T.ReaderQuestion[] };
-  question_answer: { args: { id: number; answer: string }; result: null };
+  question_answer: { args: { id: number; answer: string }; result: T.RenamePreview | null };
   question_dismiss: { args: { id: number }; result: null };
-  rename_preview: { args: { entryId: string; newTarget: string }; result: T.RenamePreview };
+  rename_preview: { args: { entryId: string | null; from: string; to: string }; result: T.RenamePreview };
   rename_apply: { args: { previewId: string }; result: string };
   rename_undo: { args: { renameId: string }; result: null };
   uncertain_list: { args: {}; result: T.UncertainPassage[] };
@@ -72,6 +72,8 @@ export interface Commands {
 
   export_check: { args: {}; result: T.ExportCheck };
   export_run: { args: { options: T.ExportOptions }; result: string | null };
+  export_reveal: { args: {}; result: null };
+  link_open: { args: { link: "opencode_keys" | "deepseek_keys" | "ollama_download" }; result: null };
   update_check: { args: {}; result: T.UpdateInfo | null };
   update_install: { args: {}; result: null };
   app_subscribe: { args: { channel: unknown }; result: T.Snapshot };

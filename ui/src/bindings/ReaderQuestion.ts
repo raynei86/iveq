@@ -2,4 +2,4 @@
 import type { QuestionKind } from "./QuestionKind";
 import type { QuestionState } from "./QuestionState";
 
-export type ReaderQuestion = { id: number, chapterId: string, kind: QuestionKind, term: string, prompt: string, options: Array<string>, bestGuess: string, state: QuestionState, answer: string | null, };
+export type ReaderQuestion = { id: number, chapterId: string, kind: QuestionKind, term: string, sourceTerm: string, prompt: string, example: string | null, options: Array<string>, bestGuess: string, state: QuestionState, answer: string | null, };

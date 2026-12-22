@@ -33,6 +33,7 @@ export type * from "./LoreStatus";
 export type * from "./LoreType";
 export type * from "./MatchMode";
 export type * from "./ModelInfo";
+export type * from "./NameChoice";
 export type * from "./NoteCategory";
 export type * from "./NoteOutcome";
 export type * from "./ParagraphKind";
