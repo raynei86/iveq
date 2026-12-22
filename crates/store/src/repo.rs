@@ -9,7 +9,7 @@ use std::ops::Range;
 type Result<T> = std::result::Result<T, StoreError>;
 
 pub fn now() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    format!("{:.3}", jiff::Timestamp::now())
 }
 
 fn parse<T: std::str::FromStr<Err = String>>(s: &str) -> rusqlite::Result<T> {
@@ -646,8 +646,7 @@ pub fn review_lore(tx: &Transaction, id: &str, approve: bool) -> Result<()> {
     let replaces: Option<String> =
         tx.query_row("SELECT supersedes_id FROM lorebook_entries WHERE id=?1", [id], |r| r.get(0))?;
     // Text already translated with this term, or with the one it replaces, may now be wrong.
-    for used in [Some(id.to_string()).filter(|_| !approve), replaces.clone().filter(|_| approve)].into_iter().flatten()
-    {
+    for used in [(!approve).then(|| id.to_string()), replaces.clone().filter(|_| approve)].into_iter().flatten() {
         tx.execute(
             "UPDATE chunks SET stale_reason='lore_changed' WHERE status<>'pending'
              AND EXISTS (SELECT 1 FROM json_each(injected_lore_ids) WHERE value=?1)",

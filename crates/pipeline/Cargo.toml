@@ -2,6 +2,7 @@
 name = "iveq-pipeline"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
@@ -16,7 +17,7 @@ tokio.workspace = true
 tokio-util.workspace = true
 aho-corasick.workspace = true
 unicode-normalization.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

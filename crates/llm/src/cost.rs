@@ -1,7 +1,7 @@
 //! Token use and price. All amounts are millionths of a US dollar.
 
-use chrono::{DateTime, Datelike, Timelike, Utc, Weekday};
 use iveq_types::ProviderKind;
+use jiff::{Timestamp, civil::Weekday, tz::TimeZone};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Usage {
@@ -23,7 +23,7 @@ pub struct Price {
 }
 
 impl Price {
-    pub fn cost_micros(&self, u: &Usage, at: DateTime<Utc>) -> i64 {
+    pub fn cost_micros(&self, u: &Usage, at: Timestamp) -> i64 {
         let fresh = u.input.saturating_sub(u.cached) as f64;
         let base = fresh * self.input + u.cached as f64 * self.cached + u.output as f64 * self.output;
         let factor = if is_deepseek_peak(at) { self.deepseek_peak } else { 1.0 };
@@ -33,8 +33,9 @@ impl Price {
 
 /// 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday. Chinese public holidays are
 /// off-peak too, but are not modelled, so estimates err on the high side.
-pub fn is_deepseek_peak(at: DateTime<Utc>) -> bool {
-    !matches!(at.weekday(), Weekday::Sat | Weekday::Sun) && matches!(at.hour(), 1..4 | 6..10)
+pub fn is_deepseek_peak(at: Timestamp) -> bool {
+    let at = at.to_zoned_datetime(TimeZone::UTC);
+    !matches!(at.weekday(), Weekday::Saturday | Weekday::Sunday) && matches!(at.hour(), 1..4 | 6..10)
 }
 
 /// Built-in prices, checked 2026-12-22. `None` means the cost is unknown.
@@ -56,7 +57,7 @@ mod tests {
     fn cached_input_and_peak_hours_change_the_cost() {
         let p = known_price(ProviderKind::Deepseek, "deepseek-flash").unwrap();
         let u = Usage { input: 1_000_000, cached: 500_000, output: 100_000, estimated: false };
-        let at = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+        let at = |s: &str| s.parse::<Timestamp>().unwrap();
         assert_eq!(p.cost_micros(&u, at("2026-12-22T12:00:00Z")), 136_500);
         assert_eq!(p.cost_micros(&u, at("2026-12-22T02:00:00Z")), 273_000);
         assert_eq!(p.cost_micros(&u, at("2026-12-26T02:00:00Z")), 136_500); // Saturday

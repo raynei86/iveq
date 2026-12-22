@@ -111,7 +111,7 @@ pub(crate) struct Run {
 /// Unique across restarts, so a late result can never match a newer attempt.
 pub(crate) fn new_id(prefix: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let nanos = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    let nanos = jiff::Timestamp::now().as_nanosecond();
     format!("{prefix}_{nanos:x}_{}", NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
@@ -326,15 +326,15 @@ impl Engine {
     async fn wait(&self, run: &Run, attempt: u32, asked: Option<Duration>, reason: ErrorCode) -> Result<(), Stop> {
         let mut delay = self.settings.backoff * 2u32.pow(attempt - 1);
         // Spread requests out so parallel ones do not all return together.
-        delay += delay.mul_f64(f64::from(chrono::Utc::now().timestamp_subsec_micros() % 1000) / 4000.0);
+        delay += delay.mul_f64(f64::from(jiff::Timestamp::now().subsec_microsecond() % 1000) / 4000.0);
         if let Some(a) = asked {
             delay = delay.max(a.min(Duration::from_secs(300)));
         }
-        let at = chrono::Utc::now() + delay;
+        let at = jiff::Timestamp::now() + delay;
         self.emit(AppEvent::JobBackoff {
             job_id: run.job.clone().unwrap_or_default(),
             provider_id: String::new(),
-            resume_at: at.to_rfc3339(),
+            resume_at: at.to_string(),
             reason,
         });
         tokio::select! {
@@ -354,7 +354,7 @@ impl Engine {
     ) -> Result<(), Stop> {
         let ok = result.as_ref().ok();
         let usage = ok.map(|r| r.usage).unwrap_or_default();
-        let cost = with.price.map(|p| p.cost_micros(&usage, chrono::Utc::now()));
+        let cost = with.price.map(|p| p.cost_micros(&usage, jiff::Timestamp::now()));
         let call = repo::Call {
             job_id: run.job.clone(),
             chunk_id: chunk.map(Into::into),
