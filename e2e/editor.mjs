@@ -87,8 +87,11 @@ await run(async () => {
   await page.keyboard.type("He waited at the gate.");
   await see(/The “italic” badge is missing/);
   await shot("missing-badge");
-  const save = await row.getByRole("button", { name: "Discard" }).boundingBox();
-  if (save.y + save.height > 760) throw new Error("the buttons for editing are out of sight");
+  // The page scrolls with an animation.
+  await until("the buttons for editing to come into sight", async () => {
+    const box = await row.getByRole("button", { name: "Discard" }).boundingBox();
+    return box.y + box.height <= 760;
+  });
   await key("Enter");
   if (await row.getByText("Your text").count()) throw new Error("text without its formatting was saved");
   await press("Insert it here");
