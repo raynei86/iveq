@@ -1,0 +1,355 @@
+//! Providers, model choices, cost, and running the translation.
+
+use crate::{App, Fail, Running, keys::name_for, new_id};
+use iveq_llm::{
+    client::{Chat, ChatRequest, HttpChat},
+    cost::Price,
+    models,
+    translate::{SourceParagraph, check_reply, reply_schema},
+};
+use iveq_pipeline::{Engine, Outcome, Settings, StageModel, chunk::estimate_tokens, prompt};
+use iveq_store::{Store, library::Provider, repo};
+use iveq_types::*;
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
+
+const STAGES: [Stage; 3] = [Stage::Translator, Stage::Extractor, Stage::Critic];
+
+impl App {
+    fn provider(&self, id: &str) -> Result<Provider, Fail> {
+        let found = self.s.library.providers()?.into_iter().find(|p| p.id == id);
+        found.ok_or_else(|| Fail::new(ErrorCode::NotFound, "This provider was removed."))
+    }
+
+    async fn key(&self, p: &Provider) -> Option<String> {
+        p.key_ref.as_ref()?;
+        let (app, name) = (self.clone(), name_for(&p.id, &p.base_url));
+        // Credential stores may wait for the person to unlock them.
+        tokio::task::spawn_blocking(move || app.s.keys.get(&name)).await.ok()?
+    }
+
+    fn view(p: &Provider) -> ProviderConfig {
+        ProviderConfig {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            kind: p.kind,
+            base_url: p.base_url.clone(),
+            has_key: p.key_ref.as_deref() == Some(&name_for(&p.id, &p.base_url)),
+            max_concurrency: p.max_concurrency,
+        }
+    }
+
+    pub(crate) fn provider_list(&self) -> Result<Vec<ProviderConfig>, Fail> {
+        Ok(self.s.library.providers()?.iter().map(Self::view).collect())
+    }
+
+    pub(crate) fn provider_save(&self, c: ProviderConfig) -> Result<ProviderConfig, Fail> {
+        // Refuses unsafe addresses before anything is stored.
+        HttpChat::new(c.kind, &c.base_url, None)?;
+        let old = self.s.library.providers()?.into_iter().find(|p| p.id == c.id);
+        let id = if c.id.is_empty() { new_id("provider") } else { c.id };
+        let name = name_for(&id, &c.base_url);
+        let p = Provider {
+            key_ref: old.and_then(|o| o.key_ref).filter(|k| *k == name),
+            id,
+            name: c.name,
+            kind: c.kind,
+            base_url: c.base_url.trim().trim_end_matches('/').into(),
+            max_concurrency: c.max_concurrency.clamp(1, 8),
+        };
+        self.s.library.save_provider(&p)?;
+        self.s.models.lock().unwrap().remove(&p.id);
+        Ok(Self::view(&p))
+    }
+
+    pub(crate) async fn provider_delete(&self, id: String) -> Result<(), Fail> {
+        self.provider_delete_key(id.clone()).await?;
+        Ok(self.s.library.delete_provider(&id)?)
+    }
+
+    pub(crate) async fn provider_set_key(&self, id: String, key: String, storage: KeyStorage) -> Result<(), Fail> {
+        let mut p = self.provider(&id)?;
+        let key = key.trim().to_string();
+        if key.is_empty() || key.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return Err(Fail::new(ErrorCode::KeyInvalid, "This does not look like an API key."));
+        }
+        let name = name_for(&p.id, &p.base_url);
+        let (app, n) = (self.clone(), name.clone());
+        tokio::task::spawn_blocking(move || app.s.keys.set(&n, &key, storage)).await.expect("no panic")?;
+        p.key_ref = Some(name);
+        Ok(self.s.library.save_provider(&p)?)
+    }
+
+    pub(crate) async fn provider_delete_key(&self, id: String) -> Result<(), Fail> {
+        let mut p = self.provider(&id)?;
+        if let Some(name) = p.key_ref.take() {
+            let app = self.clone();
+            tokio::task::spawn_blocking(move || app.s.keys.delete(&name)).await.expect("no panic")?;
+            self.s.library.save_provider(&p)?;
+        }
+        Ok(())
+    }
+
+    async fn chat(&self, p: &Provider) -> Result<HttpChat, Fail> {
+        let key = self.key(p).await;
+        if key.is_none() && matches!(p.kind, ProviderKind::Opencode | ProviderKind::Deepseek) {
+            return Err(Fail::new(ErrorCode::KeyMissing, "Please enter your API key."));
+        }
+        Ok(HttpChat::new(p.kind, &p.base_url, key)?)
+    }
+
+    pub(crate) async fn provider_models(&self, id: String) -> Result<Vec<ModelInfo>, Fail> {
+        let p = self.provider(&id)?;
+        let key = self.key(&p).await;
+        let list = models::list(p.kind, &p.base_url, key.as_deref()).await?;
+        self.s.models.lock().unwrap().insert(id, list.clone());
+        Ok(list)
+    }
+
+    /// Translates one short sentence, which proves key, credit and model at once.
+    pub(crate) async fn provider_test(&self, id: String, model: String) -> Result<ProviderTest, Fail> {
+        let p = self.provider(&id)?;
+        let failed = |f: Fail| ProviderTest {
+            ok: false,
+            latency_ms: 0,
+            structured_output: None,
+            context_tokens: None,
+            error: Some(f.0),
+        };
+        let chat = match self.chat(&p).await {
+            Ok(c) => c,
+            Err(f) => return Ok(failed(f)),
+        };
+        let sent = [SourceParagraph { id: "ch01_p001".into(), text: "雨が静かに降っていた。".into() }];
+        let request = ChatRequest {
+            model,
+            system: iveq_llm::translate::RULES.into(),
+            user: serde_json::json!({"translate": sent}).to_string(),
+            temperature: None,
+            thinking: false,
+            max_tokens: 300,
+            estimated_input: 0,
+            schema_name: "translation",
+            schema: reply_schema(),
+        };
+        Ok(match chat.chat(&request).await {
+            Err(e) => failed(e.into()),
+            Ok(r) => match check_reply(&sent, &r.text) {
+                Ok(c) if c.good.len() == 1 => ProviderTest {
+                    ok: true,
+                    latency_ms: r.latency_ms as u32,
+                    structured_output: Some(chat.reply_format()),
+                    context_tokens: None,
+                    error: None,
+                },
+                _ => failed(Fail::new(ErrorCode::InvalidInput, "This model did not follow the instructions.")),
+            },
+        })
+    }
+
+    pub(crate) fn stage_settings(&self) -> Result<Vec<StageSettings>, Fail> {
+        let mut out = Vec::new();
+        for s in STAGES {
+            out.extend(self.s.library.stage(s)?.map(|x| x.0));
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn stage_settings_set(&self, s: StageSettings) -> Result<(), Fail> {
+        let models = self.s.models.lock().unwrap();
+        let info = models.get(&s.provider_id).and_then(|l| l.iter().find(|m| m.id == s.model));
+        let local = self.provider(&s.provider_id)?.kind == ProviderKind::Ollama;
+        let price = match info {
+            _ if local => Some([0.0, 0.0, 0.0, 1.0]),
+            Some(m) => m
+                .input_price
+                .zip(m.output_price)
+                .map(|(i, o)| [i, m.cached_price.unwrap_or(i), o, m.peak_factor.unwrap_or(1.0)]),
+            // Keep the price we knew when only another setting changes.
+            None => self.s.library.stage(s.stage)?.filter(|x| x.0.model == s.model).and_then(|x| x.1.price),
+        };
+        Ok(self.s.library.save_stage(&s, price)?)
+    }
+
+    async fn stage_model(&self, stage: Stage) -> Result<StageModel, Fail> {
+        let none = || Fail::new(ErrorCode::KeyMissing, "Please choose who does the translating first.");
+        let (s, extra) = self.s.library.stage(stage)?.ok_or_else(none)?;
+        let p = self.provider(&s.provider_id)?;
+        let price = extra.price.map(|[input, cached, output, peak]| Price {
+            input,
+            cached,
+            output,
+            // Only DeepSeek's own hours are known; elsewhere the base price is used.
+            deepseek_peak: if p.kind == ProviderKind::Deepseek { peak } else { 1.0 },
+        });
+        let chat: Arc<dyn Chat> = Arc::new(self.chat(&p).await?);
+        Ok(StageModel { chat, model: s.model, thinking: s.thinking, temperature: s.temperature, price })
+    }
+
+    pub(crate) async fn engine_settings(&self, store: &Store) -> Result<Settings, Fail> {
+        let mut settings = Settings::new(self.stage_model(Stage::Translator).await?);
+        settings.extractor = self.stage_model(Stage::Extractor).await?;
+        settings.critic = match self.s.library.stage(Stage::Critic)? {
+            Some(_) => Some(self.stage_model(Stage::Critic).await?),
+            None => None,
+        };
+        let book = store.read(repo::settings)?;
+        settings.policy = book.view.unwrap_or(ViewMode::Reader);
+        settings.spending_limit_micros = book.spending_limit_micros;
+        Ok(settings)
+    }
+
+    /// Ratios measured on real runs in three languages (docs/spikes/m2-live.md).
+    pub(crate) fn cost_estimate(&self) -> Result<CostEstimate, Fail> {
+        let book = self.current()?;
+        let (mut left, mut chapters) = (0u64, std::collections::BTreeSet::new());
+        for p in book.store.read(repo::all_paragraphs)? {
+            if p.translated.is_none() {
+                left += u64::from(estimate_tokens(&p.source_text));
+                chapters.insert(p.id.split('_').next().unwrap_or_default().to_string());
+            }
+        }
+        let mut total = 0.0;
+        let mut peak = 1.0f64;
+        let mut assumptions = vec!["Estimated from the length of the book.".to_string()];
+        for (stage, input, output) in
+            [(Stage::Translator, 1.9, 0.75), (Stage::Extractor, 1.7, 0.25), (Stage::Critic, 2.8, 1.0)]
+        {
+            let Some((s, extra)) = self.s.library.stage(stage)? else { continue };
+            let Some([i, _, o, p]) = extra.price else {
+                assumptions.push("The price of this model is not known, so the real cost may differ.".into());
+                continue;
+            };
+            let thinking = if s.thinking { 5.0 } else { 0.0 };
+            total += left as f64 * (input * i + (output + thinking) * o);
+            peak = peak.max(p);
+        }
+        assumptions.dedup();
+        if peak > 1.0 {
+            assumptions.push("The higher amount applies when the provider charges more at busy hours.".into());
+        }
+        let count = chapters.len().max(1) as f64;
+        Ok(CostEstimate {
+            per_chapter_micros: (total / count) as i64,
+            low_micros: (total * 0.7) as i64,
+            high_micros: (total * 1.4 * peak) as i64,
+            assumptions,
+        })
+    }
+
+    pub(crate) fn style_get(&self) -> Result<StyleBrief, Fail> {
+        let info = self.current()?.store.read(repo::book)?;
+        Ok(info.style.unwrap_or_else(|| prompt::default_style(info.source_lang)))
+    }
+
+    pub(crate) async fn style_set(&self, brief: StyleBrief) -> Result<(), Fail> {
+        Ok(self.current()?.store.write(move |tx| repo::set_style(tx, &brief)).await?)
+    }
+
+    pub(crate) fn jobs(&self) -> Result<Vec<JobView>, Fail> {
+        Ok(self.s.running.lock().unwrap().iter().map(|r| r.view.clone()).collect())
+    }
+
+    pub(crate) async fn job_start(&self, kind: JobKind, scope: JobScope) -> Result<String, Fail> {
+        if kind != JobKind::Translate {
+            return Err(Fail::new(ErrorCode::InvalidInput, "This is not available in this version."));
+        }
+        let book = self.current()?;
+        let limit = scope.spending_limit_micros;
+        book.store
+            .write(move |tx| {
+                let mut s = repo::settings(tx)?;
+                s.spending_limit_micros = limit;
+                repo::save_settings(tx, &s)
+            })
+            .await?;
+        self.job_resume().await
+    }
+
+    /// Starts, continues, or tries failed passages again.
+    pub(crate) async fn job_resume(&self) -> Result<String, Fail> {
+        let book = self.current()?;
+        let settings = self.engine_settings(&book.store).await?;
+        let reader = settings.policy == ViewMode::Reader;
+        let (cancel, id) = (CancellationToken::new(), new_id("run"));
+        {
+            let mut running = self.s.running.lock().unwrap();
+            if running.is_some() {
+                return Err(Fail::new(ErrorCode::JobActive, "This book is already being translated."));
+            }
+            let (done, total) = book.store.read(repo::progress)?;
+            let view = JobView {
+                id: id.clone(),
+                kind: JobKind::Translate,
+                state: JobState::Running,
+                policy: settings.policy,
+                done,
+                total,
+                pause_reason: None,
+                error_code: None,
+            };
+            *running = Some(Running { book: book.id.clone(), cancel: cancel.clone(), view });
+        }
+        let app = self.clone();
+        tokio::spawn(async move {
+            let (listener, name) = (app.clone(), book.id.clone());
+            let engine = Engine::new(book.store.clone(), settings, cancel, move |e| listener.engine_event(&name, e));
+            let result = match book.store.write(move |tx| if reader { repo::reset_failed(tx) } else { Ok(0) }).await {
+                Ok(_) => engine.run().await,
+                Err(e) => Err(e),
+            };
+            let last = app.s.running.lock().unwrap().take().map(|r| r.view);
+            app.s.ended.notify_waiters();
+            // Sent after the slot is free, so the page can start again at once.
+            if let Some(mut view) = last {
+                (view.state, view.pause_reason, view.error_code) = match result {
+                    Ok(Outcome::Finished { .. }) => (JobState::Succeeded, None, None),
+                    Ok(Outcome::Paused(p, e)) => (JobState::Paused, Some(p), e),
+                    Ok(Outcome::Cancelled) => (JobState::Paused, Some(PauseReason::User), None),
+                    Err(e) => (JobState::Paused, Some(PauseReason::Storage), Some(e.code())),
+                };
+                app.emit(&book.id, AppEvent::JobState { job: view });
+            }
+        });
+        Ok(id)
+    }
+
+    fn engine_event(&self, book: &str, mut e: AppEvent) {
+        if let Some(r) = self.s.running.lock().unwrap().as_mut() {
+            match &mut e {
+                AppEvent::JobState { job } => {
+                    job.id = r.view.id.clone();
+                    (r.view.done, r.view.total) = (job.done, job.total);
+                    // The final state is sent once the run has really ended.
+                    if job.state != JobState::Running {
+                        return;
+                    }
+                }
+                AppEvent::JobProgress { job_id, done, total, .. } => {
+                    *job_id = r.view.id.clone();
+                    (r.view.done, r.view.total) = (*done, *total);
+                }
+                AppEvent::JobBackoff { job_id, .. } | AppEvent::JobUsage { job_id, .. } => {
+                    *job_id = r.view.id.clone();
+                }
+                _ => {}
+            }
+        }
+        self.emit(book, e);
+    }
+
+    /// Asks the run to stop and waits until it has.
+    pub(crate) async fn job_pause(&self) {
+        loop {
+            let ended = self.s.ended.notified();
+            tokio::pin!(ended);
+            // Registered before looking, so an end in between is not missed.
+            ended.as_mut().enable();
+            match self.s.running.lock().unwrap().as_ref() {
+                Some(r) => r.cancel.cancel(),
+                None => return,
+            }
+            ended.await;
+        }
+    }
+}

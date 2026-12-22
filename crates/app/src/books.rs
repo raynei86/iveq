@@ -1,0 +1,340 @@
+//! The shelf, importing, and exporting.
+
+use crate::{App, Fail, Open, Pick, new_id};
+use iveq_ingest::book::{Book, TextRules, import_epub, import_html, import_text};
+use iveq_pipeline::book::{ExportMode, blockers, export_book, save_new};
+use iveq_store::{Store, StoreError, repo, verify_project};
+use iveq_types::*;
+use std::{
+    path::{Component, Path, PathBuf},
+    sync::Arc,
+};
+
+const MAX_FILE: u64 = 500 * 1024 * 1024;
+
+pub(crate) struct Import {
+    path: PathBuf,
+    /// Kept so that confirming does not read the file twice.
+    book: Option<Book>,
+}
+
+fn read_book(path: &Path, rules: &TextRules) -> Result<Book, Fail> {
+    if std::fs::metadata(path)?.len() > MAX_FILE {
+        return Err(Fail::new(ErrorCode::UnsupportedFile, "This file is too large."));
+    }
+    let bytes = std::fs::read(path)?;
+    let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let folder = path.parent().unwrap_or(Path::new("")).to_path_buf();
+    Ok(match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+        "epub" => import_epub(bytes)?,
+        "txt" | "text" => import_text(&bytes, &name, rules)?,
+        "html" | "htm" | "xhtml" => import_html(bytes, &name, &|p| {
+            // Only pictures beside the file or below it.
+            let inside = Path::new(p).components().all(|c| matches!(c, Component::Normal(_)));
+            inside.then(|| std::fs::read(folder.join(p)).ok())?
+        })?,
+        _ => return Err(Fail::new(ErrorCode::UnsupportedFile, "iveq opens EPUB, TXT and HTML files.")),
+    })
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    tokio::task::spawn_blocking(f).await.expect("file work does not panic")
+}
+
+/// A file name that every system accepts.
+fn file_name(title: &str) -> String {
+    let clean: String =
+        title.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).collect();
+    let short: String = clean.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(100).collect();
+    let short = short.trim_matches(['.', ' ']);
+    if short.is_empty() { "Book".into() } else { short.into() }
+}
+
+/// Writes beside the target first, so a failure never leaves half a file.
+fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let part = path.with_extension(format!("{}.part", new_id("tmp")));
+    let result = std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    result
+}
+
+impl App {
+    fn book_path(&self, file: &str) -> PathBuf {
+        self.s.folder.join("books").join(file)
+    }
+
+    pub(crate) fn library_list(&self) -> Result<Vec<ProjectCard>, Fail> {
+        let open = self.s.open.lock().unwrap().clone();
+        let mut out = Vec::new();
+        for b in self.s.library.books()? {
+            let path = self.book_path(&b.file);
+            let counts = |store: &Store| store.read(|db| Ok((repo::book(db)?.source_lang, repo::progress(db)?)));
+            let read = match &open {
+                Some(o) if o.id == b.id => counts(&o.store),
+                _ if path.exists() => Store::open(&path).and_then(|s| counts(&s)),
+                _ => Err(StoreError::NotFound(b.file.clone())),
+            };
+            // One damaged book must not hide the others.
+            let (source_lang, (done_chunks, total_chunks)) = read.unwrap_or((SourceLang::Ja, (0, 0)));
+            out.push(ProjectCard {
+                id: b.id,
+                title: b.title,
+                source_lang,
+                done_chunks,
+                total_chunks,
+                last_opened_at: b.last_opened_at,
+            });
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn project_open(&self, id: String) -> Result<ProjectOverview, Fail> {
+        if let Ok(o) = self.current()
+            && o.id == id
+        {
+            return self.overview(&o);
+        }
+        if let Some(r) = self.s.running.lock().unwrap().as_ref()
+            && r.book != id
+        {
+            return Err(Fail::new(ErrorCode::JobActive, "Another book is still being translated. Pause it first."));
+        }
+        let shelved = self.s.library.books()?.into_iter().find(|b| b.id == id);
+        let shelved = shelved.ok_or_else(|| Fail::new(ErrorCode::NotFound, "This book is no longer on the shelf."))?;
+        let path = self.book_path(&shelved.file);
+        if !path.exists() {
+            return Err(Fail::new(ErrorCode::NotFound, "This book's file is missing."));
+        }
+        let open = Arc::new(Open { id: id.clone(), store: Store::open(&path)?, title: shelved.title });
+        self.s.library.touch_book(&id)?;
+        *self.s.open.lock().unwrap() = Some(open.clone());
+        self.overview(&open)
+    }
+
+    /// A running translation keeps its book open in the background.
+    pub(crate) fn project_close(&self) {
+        if self.s.running.lock().unwrap().is_none() {
+            *self.s.open.lock().unwrap() = None;
+        }
+    }
+
+    pub(crate) async fn project_delete(&self, id: String) -> Result<(), Fail> {
+        if self.current().is_ok_and(|o| o.id == id) {
+            self.job_pause().await;
+            *self.s.open.lock().unwrap() = None;
+        }
+        if let Some(b) = self.s.library.books()?.into_iter().find(|b| b.id == id) {
+            for suffix in ["", "-wal", "-shm"] {
+                match std::fs::remove_file(self.book_path(&format!("{}{suffix}", b.file))) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                    _ => {}
+                }
+            }
+            self.s.library.remove_book(&id)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn overview(&self, o: &Open) -> Result<ProjectOverview, Fail> {
+        let live = self.s.running.lock().unwrap().as_ref().filter(|r| r.book == o.id).map(|r| r.view.clone());
+        let view = o.store.read(|db| {
+            let (info, settings, chapters) = (repo::book(db)?, repo::settings(db)?, repo::chapter_nodes(db)?);
+            let pending = repo::lore(db)?.iter().filter(|l| l.status == LoreStatus::PendingReview).count();
+            let policy = settings.view.unwrap_or(ViewMode::Reader);
+            let (done, total) = repo::progress(db)?;
+            let stored = repo::unfinished_job(db)?.map(|(id, state, pause_reason, error_code)| JobView {
+                id,
+                kind: JobKind::Translate,
+                // Nothing is running, so a "running" row was left by a crash.
+                state: if state == JobState::Running { JobState::Interrupted } else { state },
+                policy,
+                done,
+                total,
+                pause_reason,
+                error_code,
+            });
+            let failed =
+                db.query_row("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'", [], |r| r.get(0))?;
+            Ok(ProjectOverview {
+                id: o.id.clone(),
+                title: o.title.clone(),
+                source_lang: info.source_lang,
+                source_format: info.format,
+                view: policy,
+                chapters,
+                open_questions: repo::open_questions(db)?.len() as u32,
+                pending_lore: pending as u32,
+                resumable_job: if live.is_some() { None } else { stored },
+                spent_micros: repo::spent(db)?,
+                spending_limit_micros: settings.spending_limit_micros,
+                failed_chunks: failed,
+                stale_chunks: repo::stale(db)?.len() as u32,
+            })
+        })?;
+        Ok(view)
+    }
+
+    pub(crate) async fn project_save_copy(&self) -> Result<Option<String>, Fail> {
+        let book = self.current()?;
+        let Some(path) = self.s.host.pick_save(format!("{}.iveq", file_name(&book.title))).await else {
+            return Ok(None);
+        };
+        let to = path.clone();
+        blocking(move || {
+            let part = to.with_extension(new_id("tmp"));
+            book.store.save_copy(&part)?;
+            std::fs::rename(&part, &to)?;
+            Ok::<_, Fail>(())
+        })
+        .await?;
+        Ok(Some(path.display().to_string()))
+    }
+
+    pub(crate) async fn project_open_copy(&self) -> Result<Option<String>, Fail> {
+        let Some(path) = self.s.host.pick_open(Pick::Project).await else { return Ok(None) };
+        let id = new_id("book");
+        let file = format!("{id}.iveq");
+        let to = self.book_path(&file);
+        let title = blocking(move || {
+            let check = || -> Result<String, Fail> {
+                std::fs::copy(&path, &to)?;
+                verify_project(&to)?;
+                Ok(Store::open(&to)?.read(repo::book)?.title)
+            };
+            // Only our own copy is removed, never the file the person chose.
+            check().inspect_err(|_| {
+                for suffix in ["", "-wal", "-shm"] {
+                    let _ = std::fs::remove_file(format!("{}{suffix}", to.display()));
+                }
+            })
+        })
+        .await?;
+        self.s.library.add_book(&id, &file, &title)?;
+        Ok(Some(id))
+    }
+
+    pub(crate) async fn ingest_pick_file(&self) -> Result<Option<IngestPreview>, Fail> {
+        let Some(path) = self.s.host.pick_open(Pick::Novel).await else { return Ok(None) };
+        let from = path.clone();
+        let book = blocking(move || read_book(&from, &TextRules::default())).await?;
+        let chapters = (book.chapters.iter().skip(1))
+            .map(|c| DetectedChapter {
+                title: c.title.clone(),
+                paragraphs: c.paragraphs.len() as u32,
+                characters: c.paragraphs.iter().map(|p| plain_text(&p.block.source_text).chars().count() as u32).sum(),
+                include: true,
+            })
+            .collect();
+        let preview = IngestPreview {
+            preview_id: new_id("import"),
+            title: book.title.clone(),
+            format: book.format,
+            guessed_lang: book.guessed_lang,
+            encoding: book.encoding.clone(),
+            chapters,
+            warnings: book.warnings.clone(),
+        };
+        let mut imports = self.s.imports.lock().unwrap();
+        imports.clear();
+        imports.insert(preview.preview_id.clone(), Import { path, book: Some(book) });
+        Ok(Some(preview))
+    }
+
+    pub(crate) async fn ingest_commit(&self, preview: String, o: IngestOptions) -> Result<String, Fail> {
+        let (path, kept) = {
+            let mut imports = self.s.imports.lock().unwrap();
+            let gone = || Fail::new(ErrorCode::NotFound, "Please choose the file again.");
+            let i = imports.get_mut(&preview).ok_or_else(gone)?;
+            (i.path.clone(), i.book.take())
+        };
+        let rules = TextRules {
+            heading: o.chapter_rules.heading_pattern.clone(),
+            blank_line_paragraphs: o.chapter_rules.blank_line_paragraphs,
+        };
+        let custom = rules.heading.is_some() || rules.blank_line_paragraphs.is_some();
+        let mut book = match kept {
+            Some(b) if !custom => b,
+            _ => blocking(move || read_book(&path, &rules)).await?,
+        };
+        let title = if o.title.trim().is_empty() { "Untitled".to_string() } else { o.title.trim().to_string() };
+        let original = std::mem::replace(&mut book.title, title.clone());
+        // Chapters are numbered from 1; 0 is the book's own title and contents.
+        let excluded: Vec<u32> = o.chapter_rules.excluded_chapters.iter().map(|n| n + 1).collect();
+        if (1..book.chapters.len() as u32).all(|n| excluded.contains(&n)) {
+            return Err(Fail::new(ErrorCode::InvalidInput, "Choose at least one chapter to translate."));
+        }
+        let id = new_id("book");
+        let file = format!("{id}.iveq");
+        let store = Store::open(&self.book_path(&file))?;
+        save_new(&store, &id, o.source_lang, book, &excluded).await?;
+        if title != original {
+            // A title the person typed is the title; no need to translate it.
+            let typed = title.clone();
+            store
+                .write(move |tx| {
+                    for p in repo::chapter_paragraphs(tx, "ch00")? {
+                        if p.source_text == original {
+                            repo::save_human_text(tx, &p.id, &typed, p.revision)?;
+                        }
+                    }
+                    Ok(())
+                })
+                .await?;
+        }
+        self.s.library.add_book(&id, &file, &title)?;
+        self.s.imports.lock().unwrap().remove(&preview);
+        Ok(id)
+    }
+
+    pub(crate) fn export_check(&self) -> Result<ExportCheck, Fail> {
+        let book = self.current()?;
+        let blocked = blockers(&book.store, ExportMode::AcceptAsReader)?;
+        let mut uncertain: Vec<String> = book.store.read(repo::uncertain)?.into_iter().map(|u| u.0).collect();
+        uncertain.dedup();
+        let blockers = (blocked.into_iter())
+            .map(|(chunk, status)| ExportProblem {
+                message: match status {
+                    ChunkStatus::QaFailedDeterministic => "A passage could not be translated.".into(),
+                    _ => "A passage has not been translated yet.".into(),
+                },
+                chunk_id: Some(chunk),
+                allows_draft: true,
+            })
+            .collect();
+        Ok(ExportCheck { blockers, warnings: vec![], uncertain: uncertain.len() as u32 })
+    }
+
+    pub(crate) async fn export_run(&self, o: ExportOptions) -> Result<Option<String>, Fail> {
+        let book = self.current()?;
+        let mode = match (o.accept_as_reader, o.allow_draft) {
+            (true, false) => ExportMode::AcceptAsReader,
+            (_, true) => ExportMode::Draft,
+            (false, false) => ExportMode::Approved,
+        };
+        if !blockers(&book.store, mode)?.is_empty() {
+            return Err(Fail::new(ErrorCode::ExportBlocked, "Some passages are not ready."));
+        }
+        let title = book.store.read(|db| Ok(repo::chapter_paragraphs(db, "ch00")?.into_iter().next()))?;
+        let title = title.and_then(|p| p.translated).map_or_else(|| book.title.clone(), |t| plain_text(&t));
+        let Some(path) = self.s.host.pick_save(format!("{}.epub", file_name(&title))).await else { return Ok(None) };
+        let bytes = export_book(&book.store, mode, o.layout_override).await?;
+        let to = path.clone();
+        blocking(move || write_whole(&to, &bytes)).await?;
+        *self.s.exported.lock().unwrap() = Some(path.clone());
+        Ok(Some(path.display().to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_name;
+
+    #[test]
+    fn file_names_work_everywhere() {
+        assert_eq!(file_name("Who? What: a/b \"Story\"..."), "Who What a b Story");
+        assert_eq!(file_name("  .. "), "Book");
+        assert_eq!(file_name("羅生門"), "羅生門");
+    }
+}

@@ -1,0 +1,284 @@
+//! Everything the window can ask for, without depending on the window.
+//! `App::call` is the only way in.
+
+mod books;
+mod keys;
+mod providers;
+mod reader;
+
+pub use keys::Keys;
+
+use iveq_ingest::IngestError;
+use iveq_llm::client::LlmError;
+use iveq_pipeline::{book::BookError, rename::Plan};
+use iveq_store::{Store, StoreError, library::Library, repo};
+use iveq_types::*;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    future::Future,
+    path::{Path, PathBuf},
+    pin::Pin,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU32, AtomicU64, Ordering},
+    },
+};
+use tokio_util::sync::CancellationToken;
+
+pub type Asked = Pin<Box<dyn Future<Output = Option<PathBuf>> + Send>>;
+
+pub enum Pick {
+    Novel,
+    Project,
+}
+
+/// What only the real desktop can do.
+pub trait Host: Send + Sync {
+    fn pick_open(&self, what: Pick) -> Asked;
+    fn pick_save(&self, suggested: String) -> Asked;
+    fn open_link(&self, url: &'static str);
+    fn reveal(&self, file: &Path);
+}
+
+#[derive(Debug, Clone)]
+pub struct Fail(pub AppError);
+
+impl Fail {
+    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        let retryable = matches!(code, ErrorCode::RateLimited | ErrorCode::ProviderUnreachable);
+        Self(AppError { code, message: message.into(), retryable, details: None })
+    }
+}
+
+impl From<StoreError> for Fail {
+    fn from(e: StoreError) -> Self {
+        Self::new(e.code(), e.to_string())
+    }
+}
+impl From<IngestError> for Fail {
+    fn from(e: IngestError) -> Self {
+        Self::new(e.code(), e.to_string())
+    }
+}
+impl From<LlmError> for Fail {
+    fn from(e: LlmError) -> Self {
+        Self::new(e.code(), e.to_string())
+    }
+}
+impl From<BookError> for Fail {
+    fn from(e: BookError) -> Self {
+        match e {
+            BookError::Store(e) => e.into(),
+            BookError::Ingest(e) => e.into(),
+            BookError::NotReady(_) => Self::new(ErrorCode::ExportBlocked, e.to_string()),
+        }
+    }
+}
+impl From<std::io::Error> for Fail {
+    fn from(e: std::io::Error) -> Self {
+        let full = e.kind() == std::io::ErrorKind::StorageFull;
+        Self::new(if full { ErrorCode::DiskFull } else { ErrorCode::Storage }, e.to_string())
+    }
+}
+
+type Events = Box<dyn Fn(EventEnvelope) + Send + Sync>;
+
+struct Open {
+    id: String,
+    store: Store,
+    title: String,
+}
+
+struct Running {
+    book: String,
+    cancel: CancellationToken,
+    view: JobView,
+}
+
+struct PendingRename {
+    plan: Plan,
+    entry: Option<String>,
+    to: String,
+}
+
+struct State {
+    folder: PathBuf,
+    library: Library,
+    keys: Keys,
+    host: Box<dyn Host>,
+    open: Mutex<Option<Arc<Open>>>,
+    running: Mutex<Option<Running>>,
+    /// Signalled whenever a run ends.
+    ended: tokio::sync::Notify,
+    imports: Mutex<HashMap<String, books::Import>>,
+    renames: Mutex<HashMap<String, PendingRename>>,
+    /// Finished renames, with the entry and its earlier spelling for undo.
+    renamed: Mutex<HashMap<String, Option<(String, String)>>>,
+    models: Mutex<HashMap<String, Vec<ModelInfo>>>,
+    exported: Mutex<Option<PathBuf>>,
+    events: Mutex<Option<Events>>,
+    seq: AtomicU32,
+}
+
+#[derive(Clone)]
+pub struct App {
+    s: Arc<State>,
+}
+
+pub(crate) fn new_id(prefix: &str) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    format!("{prefix}-{nanos:x}{:x}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Fail> {
+    let value = args.get(name).cloned().unwrap_or(Value::Null);
+    serde_json::from_value(value).map_err(|_| Fail::new(ErrorCode::InvalidInput, format!("\"{name}\" is not valid")))
+}
+
+impl App {
+    pub fn new(folder: PathBuf, keys: Keys, host: impl Host + 'static) -> Result<Self, StoreError> {
+        std::fs::create_dir_all(folder.join("books"))?;
+        let state = State {
+            library: Library::open(&folder.join("app.db"))?,
+            folder,
+            keys,
+            host: Box::new(host),
+            open: Mutex::default(),
+            running: Mutex::default(),
+            ended: tokio::sync::Notify::new(),
+            imports: Mutex::default(),
+            renames: Mutex::default(),
+            renamed: Mutex::default(),
+            models: Mutex::default(),
+            exported: Mutex::default(),
+            events: Mutex::default(),
+            seq: AtomicU32::new(0),
+        };
+        Ok(Self { s: Arc::new(state) })
+    }
+
+    /// Runs one command. Arguments and results are described in `commands.ts`.
+    pub async fn call(&self, name: &str, args: Value) -> Result<Value, AppError> {
+        let a = &args;
+        let result: Result<Value, Fail> = async {
+            Ok(match name {
+                "library_list" => json!(self.library_list()?),
+                "project_open" => json!(self.project_open(arg(a, "projectId")?)?),
+                "project_close" => json!(self.project_close()),
+                "project_delete" => json!(self.project_delete(arg(a, "projectId")?).await?),
+                "project_save_copy" => json!(self.project_save_copy().await?),
+                "project_open_copy" => json!(self.project_open_copy().await?),
+                "ingest_pick_file" => json!(self.ingest_pick_file().await?),
+                "ingest_commit" => json!(self.ingest_commit(arg(a, "previewId")?, arg(a, "options")?).await?),
+
+                "provider_list" => json!(self.provider_list()?),
+                "provider_save" => json!(self.provider_save(arg(a, "config")?)?),
+                "provider_delete" => json!(self.provider_delete(arg(a, "id")?).await?),
+                "provider_set_key" => {
+                    json!(self.provider_set_key(arg(a, "id")?, arg(a, "key")?, arg(a, "storage")?).await?)
+                }
+                "provider_delete_key" => json!(self.provider_delete_key(arg(a, "id")?).await?),
+                "provider_test" => json!(self.provider_test(arg(a, "id")?, arg(a, "model")?).await?),
+                "provider_models" => json!(self.provider_models(arg(a, "id")?).await?),
+                "stage_settings_get" => json!(self.stage_settings()?),
+                "stage_settings_set" => json!(self.stage_settings_set(arg(a, "settings")?)?),
+                "cost_estimate" => json!(self.cost_estimate()?),
+
+                "style_brief_get" => json!(self.style_get()?),
+                "style_brief_set" => json!(self.style_set(arg(a, "brief")?).await?),
+
+                "job_start" => json!(self.job_start(arg(a, "kind")?, arg(a, "scope")?).await?),
+                "job_pause" | "job_cancel" => json!(self.job_pause().await),
+                "job_resume" => json!(self.job_resume().await?),
+                "job_list" => json!(self.jobs()?),
+
+                "reader_chapter" => json!(self.reader_chapter(arg(a, "chapterId")?)?),
+                "reader_note" => {
+                    json!(self.reader_note(arg(a, "paragraphId")?, arg(a, "category")?, arg(a, "body")?).await?)
+                }
+                "question_list" => json!(self.questions(arg(a, "state")?)?),
+                "question_answer" => json!(self.question_answer(arg(a, "id")?, arg(a, "answer")?).await?),
+                "question_dismiss" => json!(self.question_dismiss(arg(a, "id")?).await?),
+                "rename_preview" => json!(self.rename_preview(arg(a, "entryId")?, arg(a, "from")?, arg(a, "to")?)?),
+                "rename_apply" => json!(self.rename_apply(arg(a, "previewId")?).await?),
+                "rename_undo" => json!(self.rename_undo(arg(a, "renameId")?).await?),
+                "uncertain_list" => json!(self.uncertain()?),
+                "paragraph_history" => json!(self.history(arg(a, "paragraphId")?)?),
+                "paragraph_unlock" => json!(self.unlock(arg(a, "paragraphId")?).await?),
+                "paragraph_restore" => json!(self.restore(arg(a, "versionId")?).await?),
+                "view_set" => json!(self.view_set(arg(a, "view")?).await?),
+
+                "export_check" => json!(self.export_check()?),
+                "export_run" => json!(self.export_run(arg(a, "options")?).await?),
+                "export_reveal" => {
+                    if let Some(p) = self.s.exported.lock().unwrap().as_deref() {
+                        self.s.host.reveal(p);
+                    }
+                    Value::Null
+                }
+                "link_open" => json!(self.link_open(arg(a, "link")?)?),
+                "update_check" => Value::Null,
+                n if COMMANDS.contains(&n) => {
+                    return Err(Fail::new(ErrorCode::InvalidInput, "This is not available in this version."));
+                }
+                _ => return Err(Fail::new(ErrorCode::InvalidInput, "Unknown command.")),
+            })
+        }
+        .await;
+        result.map_err(|f| f.0)
+    }
+
+    /// Connects the window. Earlier connections stop receiving events.
+    pub fn subscribe(&self, events: impl Fn(EventEnvelope) + Send + Sync + 'static) -> Result<Snapshot, AppError> {
+        *self.s.events.lock().unwrap() = Some(Box::new(events));
+        let book = self.current().ok().map(|o| self.overview(&o)).transpose().map_err(|f| f.0)?;
+        let jobs = self.jobs().map_err(|f| f.0)?;
+        Ok(Snapshot { seq: self.s.seq.load(Ordering::SeqCst), open_project: book, jobs, update: None })
+    }
+
+    fn emit(&self, book: &str, event: AppEvent) {
+        // Numbered under the lock, so events arrive in order.
+        let events = self.s.events.lock().unwrap();
+        let seq = self.s.seq.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Some(send) = events.as_ref() {
+            send(EventEnvelope { seq, project_id: Some(book.into()), event });
+        }
+    }
+
+    fn current(&self) -> Result<Arc<Open>, Fail> {
+        self.s.open.lock().unwrap().clone().ok_or_else(|| Fail::new(ErrorCode::NotFound, "No book is open."))
+    }
+
+    fn link_open(&self, link: String) -> Result<(), Fail> {
+        // The page can only choose from this list, never pass an address.
+        let url = match link.as_str() {
+            "opencode_keys" => "https://opencode.ai/auth",
+            "deepseek_keys" => "https://platform.deepseek.com/api_keys",
+            "ollama_download" => "https://ollama.com/download",
+            _ => return Err(Fail::new(ErrorCode::InvalidInput, "Unknown link.")),
+        };
+        self.s.host.open_link(url);
+        Ok(())
+    }
+
+    async fn view_set(&self, view: ViewMode) -> Result<(), Fail> {
+        let book = self.current()?;
+        book.store
+            .write(move |tx| {
+                let mut s = repo::settings(tx)?;
+                s.view = Some(view);
+                repo::save_settings(tx, &s)
+            })
+            .await?;
+        Ok(())
+    }
+
+    /// Stops a run and waits until everything is saved. Call before exiting.
+    pub async fn shutdown(&self) {
+        self.job_pause().await;
+        *self.s.open.lock().unwrap() = None;
+    }
+}

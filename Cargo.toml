@@ -32,6 +32,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 iveq-ingest = { path = "crates/ingest" }
 iveq-store = { path = "crates/store" }
 iveq-llm = { path = "crates/llm" }
+iveq-pipeline = { path = "crates/pipeline" }
+iveq-app = { path = "crates/app" }
+keyring-core = "1.1"
 tempfile = "3"
 proptest = "1"
 

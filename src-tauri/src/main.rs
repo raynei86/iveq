@@ -1,45 +1,104 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! M0 shell: hosts the token-editor spike. Real commands arrive with M2.
+//! The desktop window. It passes commands and events along, and does the few
+//! things only a desktop can: file dialogs, opening links, showing a folder.
 
-use iveq_types::TokenIssue;
-use tauri::{Manager, ipc::Channel};
+use iveq_app::{App, Asked, Host, Keys, Pick};
+use iveq_types::{AppError, EventEnvelope, Snapshot};
+use std::path::{Path, PathBuf};
+use tauri::{Manager, RunEvent, ipc::Channel};
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 
-#[tauri::command]
-fn spike_validate(source: String, text: String) -> Vec<TokenIssue> {
-    iveq_types::validate(&source, &text)
+struct Desk(tauri::AppHandle);
+
+impl Desk {
+    fn dialog(&self) -> FileDialogBuilder<tauri::Wry> {
+        let dialog = self.0.dialog().file();
+        match self.0.get_webview_window("main") {
+            Some(w) => dialog.set_parent(&w),
+            None => dialog,
+        }
+    }
 }
 
-/// Sends numbered messages so the page can check that none are lost or reordered.
-#[tauri::command]
-fn spike_stream(count: u32, channel: Channel<u32>) -> Result<(), String> {
-    std::thread::spawn(move || (0..count).try_for_each(|i| channel.send(i)));
-    Ok(())
+fn chosen(ask: impl FnOnce(Box<dyn FnOnce(Option<FilePath>) + Send>)) -> Asked {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    ask(Box::new(move |p| drop(send.send(p))));
+    Box::pin(async { receive.await.ok()??.into_path().ok() })
 }
 
-/// `IVEQ_SELFTEST=1` runs the page's checks, prints them and exits.
+impl Host for Desk {
+    fn pick_open(&self, what: Pick) -> Asked {
+        let dialog = match what {
+            Pick::Novel => self.dialog().add_filter("Novels", &["epub", "txt", "html", "htm", "xhtml"]),
+            Pick::Project => self.dialog().add_filter("iveq books", &["iveq"]),
+        };
+        chosen(|done| dialog.pick_file(done))
+    }
+    fn pick_save(&self, suggested: String) -> Asked {
+        let ending = suggested.rsplit('.').next().unwrap_or_default().to_string();
+        let dialog = self.dialog().add_filter(ending.to_uppercase(), &[&ending]).set_file_name(suggested);
+        chosen(|done| dialog.save_file(done))
+    }
+    fn open_link(&self, url: &'static str) {
+        let _ = tauri_plugin_opener::open_url(url, None::<&str>);
+    }
+    fn reveal(&self, file: &Path) {
+        let _ = tauri_plugin_opener::reveal_item_in_dir(file);
+    }
+}
+
 #[tauri::command]
-fn spike_selftest() -> bool {
+async fn call(
+    app: tauri::State<'_, App>,
+    name: String,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, AppError> {
+    app.call(&name, args).await
+}
+
+#[tauri::command]
+fn subscribe(app: tauri::State<'_, App>, channel: Channel<EventEnvelope>) -> Result<Snapshot, AppError> {
+    app.subscribe(move |e| drop(channel.send(e)))
+}
+
+/// `IVEQ_SELFTEST=1` runs the page's own checks, prints them and exits.
+#[tauri::command]
+fn selftest() -> bool {
     std::env::var_os("IVEQ_SELFTEST").is_some()
 }
 
 #[tauri::command]
-fn spike_report(app: tauri::AppHandle, report: String, ok: bool) {
-    if spike_selftest() {
+fn selftest_report(app: tauri::AppHandle, report: String, ok: bool) {
+    if selftest() {
         println!("{report}");
         app.exit(i32::from(!ok));
     }
 }
 
 fn main() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![spike_validate, spike_stream, spike_selftest, spike_report])
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![call, subscribe, selftest, selftest_report])
         .setup(|app| {
-            if !spike_selftest() {
+            let folder = match std::env::var_os("IVEQ_DATA") {
+                Some(f) => PathBuf::from(f),
+                None => app.path().app_data_dir()?,
+            };
+            app.manage(App::new(folder, Keys::system(), Desk(app.handle().clone()))?);
+            if !selftest() {
                 app.get_webview_window("main").expect("main window").show()?;
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("failed to start iveq");
+    app.run(|app, event| {
+        if let RunEvent::ExitRequested { .. } = event
+            && let Some(core) = app.try_state::<App>()
+        {
+            // Requests in flight are dropped; everything finished is already saved.
+            tauri::async_runtime::block_on(core.shutdown());
+        }
+    });
 }
