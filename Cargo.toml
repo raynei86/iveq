@@ -33,10 +33,20 @@ iveq-ingest = { path = "crates/ingest" }
 iveq-store = { path = "crates/store" }
 iveq-llm = { path = "crates/llm" }
 iveq-pipeline = { path = "crates/pipeline" }
+iveq-local = { path = "crates/local" }
 iveq-app = { path = "crates/app" }
 keyring-core = "1.1"
 tempfile = "3"
 proptest = "1"
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Far too slow without optimisation, even in tests.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
 
 [profile.release]
 strip = true

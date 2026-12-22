@@ -3,7 +3,8 @@
 //!
 //! cargo run -p iveq-app --example dev-bridge -- PORT DATA_DIR UI_DIR OPEN_FILE SAVE_DIR [DELAY_MS]
 //!
-//! It also starts a stand-in provider on PORT+1 (key `good`, `bad` or `broke`).
+//! It also starts a stand-in provider on PORT+1 (key `good`, `bad` or `broke`) and
+//! small stand-in downloads for local models on PORT+2. Needs the fake-engine example.
 
 #[path = "../tests/support/mod.rs"]
 mod support;
@@ -23,8 +24,8 @@ struct Desk {
 }
 
 impl Host for Desk {
-    fn pick_open(&self, _: Pick) -> Asked {
-        let p = self.open.clone();
+    fn pick_open(&self, what: Pick) -> Asked {
+        let p = if matches!(what, Pick::Model) { self.open.with_extension("gguf") } else { self.open.clone() };
         Box::pin(async { Some(p) })
     }
     fn pick_save(&self, name: String) -> Asked {
@@ -46,7 +47,9 @@ async fn main() {
     let delay = a.get(5).map_or(0, |d| d.parse().unwrap());
     let provider = support::provider(port + 1, Duration::from_millis(delay)).await;
     let desk = Desk { open: PathBuf::from(&a[3]), save: PathBuf::from(&a[4]) };
-    let app = App::new(PathBuf::from(&a[1]), Keys::session_only(), desk).unwrap();
+    let app =
+        App::with_catalog(PathBuf::from(&a[1]), Keys::session_only(), desk, support::local_catalog(port + 2).await)
+            .unwrap();
     let ui = Arc::new(PathBuf::from(&a[2]));
     let (events, _) = tokio::sync::broadcast::channel::<String>(4096);
     let snapshot = Arc::new(Mutex::new(()));

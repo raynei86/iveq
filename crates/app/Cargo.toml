@@ -11,6 +11,7 @@ iveq-ingest.workspace = true
 iveq-store.workspace = true
 iveq-llm.workspace = true
 iveq-pipeline.workspace = true
+iveq-local.workspace = true
 keyring-core.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -29,3 +30,6 @@ zbus-secret-service-keyring-store = { version = "1.0", features = ["rt-async-io-
 
 [dev-dependencies]
 tempfile.workspace = true
+flate2 = "1"
+tar = "0.4"
+sha2.workspace = true

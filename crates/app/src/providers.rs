@@ -90,7 +90,11 @@ impl App {
         Ok(())
     }
 
-    async fn chat(&self, p: &Provider) -> Result<HttpChat, Fail> {
+    async fn chat(&self, p: &Provider, model: &str) -> Result<HttpChat, Fail> {
+        if p.kind == ProviderKind::Local {
+            let at = self.s.local.start(model).await?;
+            return Ok(HttpChat::new(p.kind, &at.url, Some(at.key))?);
+        }
         let key = self.key(p).await;
         if key.is_none() && matches!(p.kind, ProviderKind::Opencode | ProviderKind::Deepseek) {
             return Err(Fail::new(ErrorCode::KeyMissing, "Please enter your API key."));
@@ -116,7 +120,7 @@ impl App {
             context_tokens: None,
             error: Some(f.0),
         };
-        let chat = match self.chat(&p).await {
+        let chat = match self.chat(&p, &model).await {
             Ok(c) => c,
             Err(f) => return Ok(failed(f)),
         };
@@ -158,7 +162,7 @@ impl App {
     pub(crate) fn stage_settings_set(&self, s: StageSettings) -> Result<(), Fail> {
         let models = self.s.models.lock().unwrap();
         let info = models.get(&s.provider_id).and_then(|l| l.iter().find(|m| m.id == s.model));
-        let local = self.provider(&s.provider_id)?.kind == ProviderKind::Ollama;
+        let local = matches!(self.provider(&s.provider_id)?.kind, ProviderKind::Ollama | ProviderKind::Local);
         let price = match info {
             _ if local => Some([0.0, 0.0, 0.0, 1.0]),
             Some(m) => m
@@ -182,7 +186,7 @@ impl App {
             // Only DeepSeek's own hours are known; elsewhere the base price is used.
             deepseek_peak: if p.kind == ProviderKind::Deepseek { peak } else { 1.0 },
         });
-        let chat: Arc<dyn Chat> = Arc::new(self.chat(&p).await?);
+        let chat: Arc<dyn Chat> = Arc::new(self.chat(&p, &s.model).await?);
         Ok(StageModel { chat, model: s.model, thinking: s.thinking, temperature: s.temperature, price })
     }
 

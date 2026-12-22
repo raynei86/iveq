@@ -3,7 +3,7 @@
 mod support;
 
 use iveq_app::{App, Asked, Host, Keys, Pick};
-use iveq_types::{AppEvent, ErrorCode, EventEnvelope, JobState};
+use iveq_types::{AppEvent, ErrorCode, EventEnvelope, JobState, LocalSetup, LocalStep};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -39,9 +39,13 @@ struct Test {
 
 impl Test {
     fn new() -> Self {
+        Self::with(iveq_app::catalog::Catalog::official())
+    }
+
+    fn with(catalog: iveq_app::catalog::Catalog) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let desk = Desk::default();
-        let app = App::new(dir.path().join("data"), Keys::session_only(), desk.clone()).unwrap();
+        let app = App::with_catalog(dir.path().join("data"), Keys::session_only(), desk.clone(), catalog).unwrap();
         let (send, events) = tokio::sync::mpsc::unbounded_channel();
         app.subscribe(move |e| drop(send.send(e))).unwrap();
         Self { dir, app, desk, events }
@@ -92,6 +96,21 @@ impl Test {
     async fn start(&self) {
         let scope = json!({"chapterIds": [], "chunkIds": [], "onlyParagraphIds": [], "waitForOffPeak": false, "spendingLimitMicros": null});
         self.call("job_start", json!({"kind": "translate", "scope": scope})).await;
+    }
+
+    /// Waits for a model setup to end. Also returns every step on the way.
+    async fn until_set_up(&mut self) -> (LocalSetup, Vec<LocalStep>) {
+        let mut steps = vec![];
+        loop {
+            let e = tokio::time::timeout(Duration::from_secs(30), self.events.recv()).await.unwrap().unwrap();
+            if let AppEvent::LocalChanged { setup } = e.event {
+                steps.push(setup.step);
+                if matches!(setup.step, LocalStep::Ready | LocalStep::Stopped | LocalStep::Failed) {
+                    steps.dedup();
+                    return (setup, steps);
+                }
+            }
+        }
     }
 
     async fn until_stopped(&mut self) -> (JobState, Value) {
@@ -264,4 +283,101 @@ async fn keys_never_come_back_and_stay_with_their_address() {
     );
     assert_eq!(t.fails("no_such_command", json!({})).await, ErrorCode::InvalidInput);
     assert_eq!(t.fails("project_open", json!({})).await, ErrorCode::InvalidInput);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_local_model_is_recommended_set_up_and_used() {
+    let mut t = Test::with(support::local_catalog(0).await);
+    let before = t.call("local_state", json!({"check": false})).await;
+    assert_eq!(
+        (&before["hardware"], &before["recommended"]),
+        (&Value::Null, &Value::Null),
+        "nothing is fetched unasked"
+    );
+
+    let s = t.call("local_state", json!({"check": true})).await;
+    assert_eq!(s["hardware"]["gpu"], "NVIDIA GeForce RTX 3060");
+    assert_eq!(s["recommended"], "medium");
+    assert_eq!(s["models"][3]["fits"], false);
+
+    t.call("local_setup", json!({"modelId": "medium"})).await;
+    let (end, steps) = t.until_set_up().await;
+    assert_eq!(steps, [LocalStep::Model, LocalStep::Starting, LocalStep::Ready], "{end:?}");
+    assert!(end.novel_hours.unwrap() > 0.0);
+
+    let book = t.import(&[1, 2, 3]).await;
+    t.call("project_open", json!({"projectId": book})).await;
+    assert_eq!(t.call("cost_estimate", json!({})).await["highMicros"], 0);
+    t.start().await;
+    // Changing the model would pull it away from the running translation.
+    assert_eq!(t.fails("local_setup", json!({"modelId": "small"})).await, ErrorCode::JobActive);
+    let (state, _) = t.until_stopped().await;
+    assert!(matches!(state, JobState::Succeeded | JobState::Paused));
+
+    let now = t.call("local_state", json!({"check": false})).await;
+    assert_eq!((&now["active"], &now["models"][2]["downloaded"]), (&json!("medium"), &json!(true)));
+    assert_eq!(t.fails("local_remove", json!({"modelId": "medium"})).await, ErrorCode::InvalidInput);
+    t.app.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reader_can_use_their_own_model_file() {
+    let mut t = Test::with(support::local_catalog(0).await);
+    t.call("local_state", json!({"check": true})).await;
+    let file = t.dir.path().join("My Model.gguf");
+    let own = json!({"modelId": format!("file:{}", file.display())});
+
+    // The page cannot make up a path; only the file dialog can choose one.
+    std::fs::write(&file, b"GGUF fine").unwrap();
+    assert_eq!(t.fails("local_setup", own.clone()).await, ErrorCode::NotFound);
+
+    std::fs::write(&file, b"not a model").unwrap();
+    *t.desk.open.lock().unwrap() = Some(file.clone());
+    assert_eq!(t.fails("local_pick_file", json!({})).await, ErrorCode::UnsupportedFile);
+
+    std::fs::write(&file, b"GGUF broken").unwrap();
+    assert_eq!(t.call("local_pick_file", json!({})).await["name"], "My Model");
+    t.call("local_setup", own.clone()).await;
+    let (end, _) = t.until_set_up().await;
+    assert_eq!(end.step, LocalStep::Failed);
+    assert!(end.error.unwrap().message.contains("failed to load model"));
+    assert_eq!(t.call("stage_settings_get", json!({})).await, json!([]), "a failed model is not chosen");
+
+    std::fs::write(&file, b"GGUF fine").unwrap();
+    t.call("local_setup", own.clone()).await;
+    assert_eq!(t.until_set_up().await.0.step, LocalStep::Ready);
+    assert_eq!(t.call("local_state", json!({"check": false})).await["active"], own["modelId"]);
+    assert_eq!(t.fails("local_remove", own).await, ErrorCode::InvalidInput);
+    assert!(file.exists());
+    t.app.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn downloads_can_be_stopped_continued_and_are_checked() {
+    let mut t = Test::with(support::local_catalog(0).await);
+    t.call("local_state", json!({"check": true})).await;
+    t.call("local_setup", json!({"modelId": "small"})).await;
+    assert_eq!(t.fails("local_setup", json!({"modelId": "medium"})).await, ErrorCode::JobActive);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    t.call("local_cancel", json!({})).await;
+    assert_eq!(t.until_set_up().await.0.step, LocalStep::Stopped);
+    let part = std::fs::metadata(t.dir.path().join("data/local/models/small.part")).unwrap().len();
+    assert!(part > 0 && part < 3_000_000, "{part}");
+
+    t.call("local_setup", json!({"modelId": "small"})).await;
+    let first = loop {
+        let e = t.events.recv().await.unwrap();
+        if let AppEvent::LocalChanged { setup } = e.event {
+            break setup;
+        }
+    };
+    assert!(first.done >= part as f64, "continues where it stopped");
+    assert_eq!(t.until_set_up().await.0.step, LocalStep::Ready);
+
+    t.call("local_setup", json!({"modelId": "damaged"})).await;
+    let (end, _) = t.until_set_up().await;
+    assert!(end.step == LocalStep::Failed && end.error.unwrap().message.contains("damaged"));
+    let s = t.call("local_state", json!({"check": false})).await;
+    assert_eq!((&s["models"][0]["downloaded"], &s["active"]), (&json!(false), &json!("small")));
+    t.app.shutdown().await;
 }

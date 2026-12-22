@@ -3,9 +3,11 @@
 
 mod books;
 mod keys;
+mod local;
 mod providers;
 mod reader;
 
+pub use iveq_local::catalog;
 pub use keys::Keys;
 
 use iveq_ingest::IngestError;
@@ -32,6 +34,7 @@ pub type Asked = Pin<Box<dyn Future<Output = Option<PathBuf>> + Send>>;
 pub enum Pick {
     Novel,
     Project,
+    Model,
 }
 
 /// What only the real desktop can do.
@@ -117,6 +120,8 @@ struct State {
     /// Finished renames, with the entry and its earlier spelling for undo.
     renamed: Mutex<HashMap<String, Option<(String, String)>>>,
     models: Mutex<HashMap<String, Vec<ModelInfo>>>,
+    local: iveq_local::Local,
+    setup: Mutex<local::Setup>,
     exported: Mutex<Option<PathBuf>>,
     events: Mutex<Option<Events>>,
     seq: AtomicU32,
@@ -140,9 +145,21 @@ fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Fail> {
 
 impl App {
     pub fn new(folder: PathBuf, keys: Keys, host: impl Host + 'static) -> Result<Self, StoreError> {
+        Self::with_catalog(folder, keys, host, catalog::Catalog::official())
+    }
+
+    /// Tests use their own small downloads.
+    pub fn with_catalog(
+        folder: PathBuf,
+        keys: Keys,
+        host: impl Host + 'static,
+        catalog: catalog::Catalog,
+    ) -> Result<Self, StoreError> {
         std::fs::create_dir_all(folder.join("books"))?;
         let state = State {
             library: Library::open(&folder.join("app.db"))?,
+            local: iveq_local::Local::new(folder.join("local"), catalog),
+            setup: Mutex::default(),
             folder,
             keys,
             host: Box::new(host),
@@ -183,6 +200,11 @@ impl App {
                 "provider_delete_key" => json!(self.provider_delete_key(arg(a, "id")?).await?),
                 "provider_test" => json!(self.provider_test(arg(a, "id")?, arg(a, "model")?).await?),
                 "provider_models" => json!(self.provider_models(arg(a, "id")?).await?),
+                "local_state" => json!(self.local_state(arg(a, "check")?).await?),
+                "local_pick_file" => json!(self.local_pick_file().await?),
+                "local_setup" => json!(self.local_setup(arg(a, "modelId")?)?),
+                "local_cancel" => json!(self.local_cancel()),
+                "local_remove" => json!(self.local_remove(arg(a, "modelId")?).await?),
                 "stage_settings_get" => json!(self.stage_settings()?),
                 "stage_settings_set" => json!(self.stage_settings_set(arg(a, "settings")?)?),
                 "cost_estimate" => json!(self.cost_estimate()?),
@@ -240,11 +262,15 @@ impl App {
     }
 
     fn emit(&self, book: &str, event: AppEvent) {
+        self.send(Some(book.into()), event);
+    }
+
+    fn send(&self, project_id: Option<String>, event: AppEvent) {
         // Numbered under the lock, so events arrive in order.
         let events = self.s.events.lock().unwrap();
         let seq = self.s.seq.fetch_add(1, Ordering::SeqCst) + 1;
         if let Some(send) = events.as_ref() {
-            send(EventEnvelope { seq, project_id: Some(book.into()), event });
+            send(EventEnvelope { seq, project_id, event });
         }
     }
 
@@ -278,7 +304,9 @@ impl App {
 
     /// Stops a run and waits until everything is saved. Call before exiting.
     pub async fn shutdown(&self) {
+        self.local_cancel();
         self.job_pause().await;
+        self.s.local.stop().await;
         *self.s.open.lock().unwrap() = None;
     }
 }

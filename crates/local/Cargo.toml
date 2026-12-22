@@ -1,0 +1,25 @@
+[package]
+name = "iveq-local"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+flate2 = "1"
+getrandom = "0.4"
+reqwest.workspace = true
+sha2.workspace = true
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
+tar = "0.4"
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["process", "io-util", "fs"] }
+tokio-util.workspace = true
+zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+win32job = "2.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
