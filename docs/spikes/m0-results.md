@@ -16,17 +16,24 @@ Limits: these are well-made samples. Real store-bought and fan-made books are me
 
 Repeat: `cargo run --release -p iveq-ingest --example roundtrip -- FOLDER`
 
-## Spike 2: token survival. Harness ready, not yet measured
+## Spike 2: token survival. Passed
 
-No API key or local model was available. The harness was checked against a scripted local server and correctly reported intact, damaged, blank, schema-less and rejected-key replies.
+Measured on DeepSeek's own API. Share of paragraphs whose markers came back intact on the first try, thinking off, 266 deliberately marker-heavy paragraphs each:
 
-```
-IVEQ_API_KEY=... cargo run --release -p iveq-llm --example token_survival -- deepseek-v4.1-flash glm-5.3 qwen3.8-max
-```
+- `deepseek-flash`, `[[TAG_01]]` markers: 97.7%
+- `deepseek-flash`, `<t1>` markers: 99.2%
+- `deepseek-flash`, either format plus a worked example: 99.2%
+- `deepseek-v4-pro`, `<t1>` markers plus the example: 100%
 
-It sends 57 short paragraphs (19, three times) per model to OpenCode. Model names come from OpenCode's list on this date.
+An earlier run of only 57 paragraphs gave 93% for the first row, which shows how noisy small samples are. The differences between formats are small enough to be chance. The saving is not: `<t1>` markers used about 23% fewer output tokens.
 
-Proposed bar: at least 95% of paragraphs intact on the first try. Below that, change the token format before M1 builds on it.
+**Decision:** requests use `<t1>` markers and the worked example. Books still store `[[TAG_01]]`, and validation runs on the stored form. If a book's own text contains something like `<t1>`, that request falls back to the stored form.
+
+Most failures were in paragraphs with nested markers. No paragraph was ever missing or duplicated. Thinking mode kept all 57 intact but used about 7 times the output tokens, so it stays off by default.
+
+Not measured: OpenCode, other model families and local models.
+
+Repeat: `cargo run --release -p iveq-llm --example token_survival -- deepseek-flash`
 
 ## Spike 3: token editor and WebView. Passed on Linux only
 

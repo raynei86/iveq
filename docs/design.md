@@ -1,6 +1,6 @@
 # iveq: Design Brief, ADRs and Build Plan
 
-Status: M0 is built and waiting for your approval; results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
+Status: M0 approved on 2026-12-22, M1 in progress; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
 
 ## 0. Summary and decisions
 
@@ -103,6 +103,7 @@ ui                React app
 {"01":{"kind":"pair","open":"<em class=\"x\">","close":"</em>"},
  "02":{"kind":"void","raw":"<a epub:type=\"noteref\" href=\"#n1\"><sup>1</sup></a>","label":"footnote 1"}}
 ```
+- **Over the wire** the same markers are sent as `<t1>…</t1>` and `<t2/>`, which used about 23% fewer output tokens in testing. They are converted back before validation.
 - Tags wrapping a whole paragraph are lifted out and never shown to the LLM. This removes most converter `<span>` noise.
 - Source text that already looks like a token is stored as a void token, so collisions are impossible.
 - **Valid means:** every token exactly once, correctly nested, with the same parent token as the source. Siblings may be reordered, because word order changes between languages.
