@@ -3,7 +3,7 @@
 use crate::{LocalError, catalog::Download};
 use sha2::{Digest, Sha256};
 use std::{
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     path::Path,
     time::Duration,
 };
@@ -89,8 +89,10 @@ async fn append(
         200 => have = 0,
         s => return Err(LocalError::Offline(format!("status {s}"))),
     }
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(part)?;
+    // Not opened for appending: Windows then refuses to change the length.
+    let mut file = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(part)?;
     file.set_len(have)?;
+    file.seek(SeekFrom::End(0))?;
     progress(have);
     loop {
         let piece = tokio::select! {

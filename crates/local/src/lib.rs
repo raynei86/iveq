@@ -67,6 +67,18 @@ pub fn is_model_file(path: &Path) -> bool {
     std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut start)).is_ok() && &start == b"GGUF"
 }
 
+/// Windows refuses to move a folder while its virus scanner still reads the new files.
+fn move_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied && tries < 50 => tries += 1,
+            r => return r,
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 impl Local {
     pub fn new(folder: PathBuf, catalog: Catalog) -> Self {
         Self { folder, catalog, http: fetch::client(), server: Default::default() }
@@ -157,7 +169,7 @@ impl Local {
                     std::fs::remove_dir_all(old.path())?;
                 }
             }
-            std::fs::rename(aside.keep(), target)?;
+            move_folder(&aside.keep(), &target)?;
             std::fs::remove_file(archive)?;
             Ok(())
         })
