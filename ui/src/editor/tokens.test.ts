@@ -3,6 +3,9 @@ import { EditorView } from "@codemirror/view";
 import { expect, test } from "vitest";
 import { findTokens, tokenBadges } from "./tokens";
 
+// jsdom has no layout, and the editor measures text on the next frame.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+
 const DOC = "a[[TAG_01]]b[[/TAG_01]][[TAG_02/]]";
 const make = () => new EditorView({ doc: DOC, extensions: tokenBadges(), parent: document.body });
 
