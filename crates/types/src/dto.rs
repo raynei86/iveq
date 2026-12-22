@@ -59,6 +59,13 @@ dto! {
     ReviewComment { id: u32, paragraph_id: String, category: NoteCategory, body: String, state: CommentState }
     ParagraphVersion { id: u32, text: String, origin: TextOrigin, created_at: String }
 
+    // Models that run on this computer
+    LocalState { supported: bool, hardware: Option<LocalHardware>, models: Vec<LocalModel>, recommended: Option<String>, active: Option<String>, setup: Option<LocalSetup> }
+    LocalHardware { gpu: Option<String>, gpu_gb: f64, gpu_shared: bool, memory_gb: f64, free_disk_gb: f64 }
+    // `own` is a file the user chose; it is used where it is.
+    LocalModel { id: String, name: String, about: String, size_gb: f64, fits: Option<bool>, downloaded: bool, own: bool }
+    LocalSetup { model_id: String, step: LocalStep, done: f64, total: f64, novel_hours: Option<f64>, error: Option<AppError> }
+
     // Reader view
     ReaderChapter { id: String, title: String, paragraphs: Vec<ReaderParagraph>, previous_id: Option<String>, next_id: Option<String> }
     ReaderParagraph { id: String, kind: ParagraphKind, text: Option<String>, source: String, uncertain: bool, locked: bool }
@@ -140,6 +147,8 @@ pub enum AppEvent {
     LoreChanged { pending_count: u32 },
     #[serde(rename = "summary.changed")]
     SummaryChanged { chapter_id: String },
+    #[serde(rename = "local.changed")]
+    LocalChanged { setup: LocalSetup },
     #[serde(rename = "update.available")]
     UpdateAvailable { update: UpdateInfo },
 }
@@ -162,6 +171,11 @@ pub const COMMANDS: &[&str] = &[
     "provider_delete_key",
     "provider_test",
     "provider_models",
+    "local_state",
+    "local_pick_file",
+    "local_setup",
+    "local_cancel",
+    "local_remove",
     "stage_settings_get",
     "stage_settings_set",
     "cost_estimate",

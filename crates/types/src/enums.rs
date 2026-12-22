@@ -80,7 +80,12 @@ text_enum!(Stage { Translator = "translator", Extractor = "extractor", Critic = 
 text_enum!(ProviderKind {
     Opencode = "opencode",
     Deepseek = "deepseek", OpenaiCompatible = "openai_compatible", Ollama = "ollama",
+    Local = "local",
     HostedProxy = "hosted_proxy",
+});
+text_enum!(LocalStep {
+    Engine = "engine", Model = "model", Starting = "starting", Ready = "ready",
+    Stopped = "stopped", Failed = "failed",
 });
 text_enum!(KeyStorage { OsStore = "os_store", Session = "session", EncryptedFile = "encrypted_file" });
 text_enum!(StructuredOutput {

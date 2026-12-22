@@ -19,6 +19,11 @@ export interface Commands {
   provider_delete_key: { args: { id: string }; result: null };
   provider_test: { args: { id: string; model: string }; result: T.ProviderTest };
   provider_models: { args: { id: string }; result: T.ModelInfo[] };
+  local_state: { args: { check: boolean }; result: T.LocalState };
+  local_pick_file: { args: {}; result: T.LocalModel | null };
+  local_setup: { args: { modelId: string }; result: null };
+  local_cancel: { args: {}; result: null };
+  local_remove: { args: { modelId: string }; result: null };
   stage_settings_get: { args: {}; result: T.StageSettings[] };
   stage_settings_set: { args: { settings: T.StageSettings }; result: null };
   cost_estimate: { args: {}; result: T.CostEstimate };
