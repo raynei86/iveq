@@ -1,6 +1,6 @@
 # iveq
 
-A desktop app that translates Japanese, Chinese and Korean novels into English EPUBs with an LLM, for readers rather than programmers. In development: the Reader view works (milestone M2); there is no installer yet.
+A desktop app that translates Japanese, Chinese and Korean novels into English EPUBs with an LLM, for readers rather than programmers. In development: the Reader view works (milestone M2); the latest Windows test build is on the [nightly release](https://github.com/raynei86/iveq/releases/tag/nightly).
 
 - Design: [docs/design.md](docs/design.md)
 - Test results: [docs/spikes](docs/spikes)
