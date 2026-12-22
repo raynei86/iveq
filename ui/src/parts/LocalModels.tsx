@@ -59,7 +59,7 @@ function Choose({ s, back }: { s: LocalState; back: () => void }) {
     <section ref={top} className="stack">
       <p>This computer has {h.gpu ? <><strong>{h.gpu}</strong>{h.gpuShared ? " (built-in graphics)" : ` with ${Math.round(h.gpuGb)} GB`}</> : "no graphics card iveq can use"} and {Math.round(h.memoryGb)} GB of memory.</p>
       {!s.recommended && <p className="note">This computer is probably too weak to translate a novel by itself. An online service will work much better.</p>}
-      {s.recommended && (!h.gpu || h.gpuShared) && <p className="note">Without a separate graphics card, a novel can take days. An online service is much faster.</p>}
+      {s.recommended && (!h.gpu || h.gpuShared) && <p className="note">Without a separate graphics card, a novel takes many hours, and only small models fit. They make more mistakes than an online service, and iveq cannot catch all of them.</p>}
       <fieldset disabled={working}>
         <legend>Choose a model</legend>
         <div className="choices">

@@ -88,7 +88,7 @@ impl Catalog {
                 model(
                     "gemma-4-e2b",
                     "Gemma 4 Mini",
-                    "For older or lighter computers. Expect mistakes.",
+                    "For lighter computers. You can follow the story, but expect wrong details and missing sentences.",
                     "unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf",
                     3_106_738_272,
                     "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
