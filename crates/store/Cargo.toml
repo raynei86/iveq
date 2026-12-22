@@ -1,0 +1,13 @@
+[package]
+name = "iveq-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+iveq-types.workspace = true
+rusqlite.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

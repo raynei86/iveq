@@ -1,0 +1,96 @@
+//! SQLite storage. One file per book, plus one app-level file.
+
+use iveq_types::ErrorCode;
+use rusqlite::Connection;
+use std::path::Path;
+
+const PROJECT: &[&str] = &[include_str!("../migrations/project/0001_init.sql")];
+const APP: &[&str] = &[include_str!("../migrations/app/0001_init.sql")];
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("this file was made by a newer version of iveq")]
+    TooNew,
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+impl StoreError {
+    pub fn code(&self) -> ErrorCode {
+        use rusqlite::ErrorCode as Sql;
+        match self {
+            Self::TooNew => ErrorCode::ProjectTooNew,
+            Self::Sqlite(rusqlite::Error::SqliteFailure(e, m)) => match e.code {
+                Sql::DiskFull => ErrorCode::DiskFull,
+                Sql::ConstraintViolation if m.as_deref() == Some("paragraph_locked") => ErrorCode::ParagraphLocked,
+                _ => ErrorCode::Storage,
+            },
+            _ => ErrorCode::Storage,
+        }
+    }
+}
+
+/// Opens a book's database, upgrading it if needed.
+pub fn open_project(path: &Path) -> Result<Connection, StoreError> {
+    open(path, PROJECT)
+}
+
+/// Opens the app-level database (providers, prices, library).
+pub fn open_app(path: &Path) -> Result<Connection, StoreError> {
+    open(path, APP)
+}
+
+fn open(path: &Path, migrations: &[&str]) -> Result<Connection, StoreError> {
+    let mut db = Connection::open(path)?;
+    let have = db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))? as usize;
+    if have > migrations.len() {
+        return Err(StoreError::TooNew);
+    }
+    db.pragma_update(None, "journal_mode", "WAL")?;
+    db.pragma_update(None, "synchronous", "FULL")?;
+    if have > 0 && have < migrations.len() {
+        // Keep a copy from before the upgrade; the backup API includes the WAL.
+        db.backup("main", path.with_extension(format!("v{have}.bak")), None::<fn(rusqlite::backup::Progress)>)?;
+    }
+    // Table rebuilds in migrations need foreign keys off; they are checked after.
+    db.pragma_update(None, "foreign_keys", false)?;
+    for (i, sql) in migrations.iter().enumerate().skip(have) {
+        let tx = db.transaction()?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", (i + 1) as u32)?;
+        tx.commit()?;
+    }
+    db.pragma_update(None, "foreign_keys", true)?;
+    Ok(db)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upgrades_keep_data_and_leave_a_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.iveq");
+        let v1 = &["CREATE TABLE a(x) STRICT;".replace("a(x)", "a(x TEXT)")];
+        let v1: Vec<&str> = v1.iter().map(String::as_str).collect();
+        open(&path, &v1).unwrap().execute("INSERT INTO a VALUES('kept')", []).unwrap();
+        let v2 = [v1[0], "ALTER TABLE a ADD COLUMN y TEXT;"];
+        let db = open(&path, &v2).unwrap();
+        assert_eq!(db.query_row("SELECT x FROM a", [], |r| r.get::<_, String>(0)).unwrap(), "kept");
+        assert!(dir.path().join("b.v1.bak").exists());
+        drop(db);
+        assert!(matches!(open(&path, &v1), Err(StoreError::TooNew)));
+    }
+
+    #[test]
+    fn failed_upgrade_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.iveq");
+        assert!(open(&path, &["CREATE TABLE ok(x TEXT) STRICT; CREATE TABLE broken(;"]).is_err());
+        let db = Connection::open(&path).unwrap();
+        assert_eq!(db.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    }
+}
