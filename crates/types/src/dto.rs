@@ -84,6 +84,7 @@ pub enum PauseReason {
     QuestionsAfterChapterOne,
     TermReviewAfterChapterOne,
     KeyProblem,
+    ProviderUnreachable,
     NoCredit,
     SpendingLimit,
     RepeatedFailures,
