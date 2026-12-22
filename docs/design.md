@@ -108,6 +108,8 @@ ui                React app
 - Source text that already looks like a token is stored as a void token, so collisions are impossible.
 - **Valid means:** every token exactly once, correctly nested, with the same parent token as the source. Siblings may be reordered, because word order changes between languages.
 
+**Not yet translated:** image descriptions (alt text). They sit inside a protected token and need their own handling.
+
 ### 2.2 Project database (one per book)
 ```sql
 CREATE TABLE projects (
@@ -563,6 +565,8 @@ Output schema:
 - `no_source_script_leak`: flag any Han, kana or Hangul left in the English text, except in approved target terms. CJK punctuation such as 「」 is a separate, minor warning.
 - `length_ratio_ok`: a range per source language, checked over the chunk, and per paragraph only above 40 characters. Ranges are calibrated from sample books in M1.
 - A human can dismiss a script or length failure. ID and token failures can never be dismissed.
+- **Measured ranges**, in English characters per source character: Japanese 1.4–5.5 (median 2.65), Chinese 2.2–8.0 (4.2), Korean 1.2–5.0 (2.3).
+- **Usable but suspicious text:** if only a script or length check still fails after three tries, Reader view keeps the text and lists it as an uncertain passage. Editor view marks the chunk `qa_failed_deterministic`. A paragraph that is mostly source script always counts as untranslated.
 
 ### 3.11 Critic contract
 ```json
@@ -586,6 +590,9 @@ Output schema:
 - **"Something's off" notes** map to fixes: wrong name → rename; wrong speaker, confusing or too stiff → re-translate that paragraph with the note. If the same complaint recurs, the app offers a style brief change.
 - **Rename everywhere** is deterministic: whole-word replacement, including possessives, in unlocked paragraphs and never inside tokens. It shows a preview, saves history and can be undone.
 - A pronoun change cannot be done by find-and-replace. It offers to re-translate affected chunks, with the cost shown first.
+
+- **As built:** the corrected text is prepared and reviewed off to the side, then saved in one step with the review. No half-fixed state can be left behind by a crash. The comparison is per paragraph, so one bad fix does not discard the good ones.
+- Titles and contents labels are not reviewed. Contents labels copy the translated heading, so both always match.
 
 ### 3.13 Cost
 - Cost is the provider's reported usage multiplied by the price. OpenCode prices come live from its model list; other providers use a dated price table that users can override. The UI always labels it "estimated".

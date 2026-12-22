@@ -23,3 +23,15 @@ MIT licensed.
 ## Commits
 
 [Conventional Commits](https://www.conventionalcommits.org) with a scope: `feat(ingest): split line-break paragraphs`. Scopes match the code: `types`, `ingest`, `store`, `llm`, `pipeline`, `app` (src-tauri), `ui`, `ci`, `docs`, `repo`. One logical change per commit, with tests in the same commit.
+
+## Translating without the app
+
+`iveq-headless` runs the whole pipeline from a terminal, for testing:
+
+```sh
+cargo run -p iveq-pipeline -- book.epub out.epub ja --mock 0   # no provider, fake text
+set -a; . ./.env; set +a                                       # IVEQ_BASE_URL, IVEQ_API_KEY
+cargo run -p iveq-pipeline -- book.epub out.epub ja --limit 0.50
+```
+
+Progress is saved in `out.iveq`. Run the same command again to continue.
