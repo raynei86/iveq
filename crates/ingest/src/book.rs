@@ -276,6 +276,9 @@ fn import_built(
     }
     let mut book = import_epub(build_epub(title, &chapters, &images)?)?;
     book.format = format;
+    // The title page is ours, not a chapter of the book.
+    let title_page = book.chapters.remove(1);
+    book.chapters[0].paragraphs.extend(title_page.paragraphs);
     Ok(book)
 }
 

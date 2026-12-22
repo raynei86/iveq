@@ -131,9 +131,9 @@ fn text_files_are_decoded_and_split_into_chapters() {
         let b = import_text(&enc.encode(text).0, "本", &TextRules::default()).unwrap();
         assert_eq!(b.guessed_lang, Some(lang), "{}", b.encoding);
         // ch00, the title page, the foreword, and two chapters
-        assert_eq!(b.chapters.len(), 5, "{:?}", texts(&b));
-        assert_eq!(b.chapters[3].title.as_deref(), Some(heading));
-        assert_eq!(b.chapters[3].paragraphs.len(), 3);
+        assert_eq!(b.chapters.len(), 4, "{:?}", texts(&b));
+        assert_eq!(b.chapters[2].title.as_deref(), Some(heading));
+        assert_eq!(b.chapters[2].paragraphs.len(), 3);
         assert_eq!(b.format, SourceFormat::Txt);
     }
 }
@@ -143,8 +143,8 @@ fn hard_wrapped_text_is_joined_at_blank_lines() {
     let line = "あ".repeat(30);
     let text = format!("{}\n\n{}", vec![line.clone(); 8].join("\n"), vec![line.clone(); 8].join("\n"));
     let b = import_text(text.as_bytes(), "t", &TextRules::default()).unwrap();
-    assert_eq!(b.chapters[2].paragraphs.len(), 2);
-    assert_eq!(b.chapters[2].paragraphs[0].block.source_text, line.repeat(8));
+    assert_eq!(b.chapters[1].paragraphs.len(), 2);
+    assert_eq!(b.chapters[1].paragraphs[0].block.source_text, line.repeat(8));
 }
 
 #[test]
