@@ -538,7 +538,7 @@ Output schema:
   - *Choice:* the engine reports the graphics memory. A model is recommended if it fits there with 16k tokens of context. Without a separate card, only the two small models are, and only within half of the computer's memory. Users may pick any model, or their own `.gguf` file, which only the file dialog can name. It is never copied or deleted.
   - *Running:* one process, listening on 127.0.0.1 at a random port with a random key. It ends with the app, even after a crash (not on macOS), and unloads the model after 10 idle minutes.
   - *Thinking* is off for local models because it multiplies the time.
-  - *Not verified:* the models were chosen from published sizes and licences. Their translation quality, the memory limits and real speed still have to be measured.
+  - *Measured:* the smallest model works on built-in graphics at about 25 tokens per second, but drops sentences, and its own critic does not notice (`docs/spikes/local-models.md`). The three larger models and their memory limits are still only estimates.
 - **Ollama** stays available for people who already use it. It defaults to a 4k context below 24 GiB of VRAM, too small for our normal prompt. We use its native API to set context size, and treat reported input far below our estimate as truncation.
 
 ### 3.7 Retry and escalation
