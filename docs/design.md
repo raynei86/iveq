@@ -1,6 +1,6 @@
 # iveq: Design Brief, ADRs and Build Plan
 
-Status: M0 approved on 2026-12-22, M1 in progress. The original brief is a tentative outline, and its choices are tested and changed on evidence; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
+Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Windows. The original brief is a tentative outline, and its choices are tested and changed on evidence; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
 
 ## 0. Summary and decisions
 
@@ -60,7 +60,7 @@ Status: M0 approved on 2026-12-22, M1 in progress. The original brief is a tenta
 - **Crash recovery:** at startup, `translating` becomes `pending` and `running` jobs become `interrupted`. At most the in-flight request per stage is paid for twice.
 
 ### ADR-05: Frontend and state sync
-- React 19, TypeScript, Vite, Tailwind, TanStack Query (backend data), TanStack Virtual (long lists), Zustand (UI-only state).
+- React 19, TypeScript, Vite, TanStack Query (backend data). **Changed in M2:** plain CSS instead of Tailwind and React state instead of Zustand, because the Reader view needed neither. TanStack Virtual comes with the Editor view if long lists need it.
 - **Rust is the source of truth.** The UI reads by command, and typed events tell it what to refetch.
 - Events travel over one Tauri `Channel`, not the global event system. Tauri documents channels as ordered. Global events can be handled out of order and lack fine-grained capability control.
 - Every event carries a sequence number. On a gap or reload the UI refetches a snapshot.
@@ -87,7 +87,8 @@ crates/ingest     parsers, tokenizer, validator, export
 crates/store      SQLite, migrations, repositories
 crates/llm        provider adapters, retries, cost
 crates/pipeline   chunking, context, prompts, QA, coordinator
-src-tauri         thin IPC layer, keyring, packaging
+crates/app        every command the window can call, keys, library
+src-tauri         window, file dialogs, packaging
 ui                React app
 ```
 `crates/*` must not depend on Tauri, so the full pipeline can be tested headlessly.
@@ -416,7 +417,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `provider_test(id, model) -> {ok, latencyMs, capabilities, error?}`
 - `provider_models(id) -> ModelInfo[]` (names, live prices, and which ones iveq can use)
 - `stage_settings_get()`, `stage_settings_set(stage, settings)`
-- `cost_estimate(scope) -> {perChapter, total, low, high, assumptions}`
+- `cost_estimate() -> {perChapter, total, low, high, assumptions}`
 
 **Context and lorebook**
 - `style_brief_get()`, `style_brief_set(brief)`
@@ -426,7 +427,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `summary_get(chapterId)`, `summary_set(chapterId, kind, body)`
 
 **Jobs**
-- `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume(id)`, `job_cancel(id)`, `job_list()`
+- `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`
 
 **Review**
 - `chapter_tree(filter)`, `chunk_get(chunkId) -> ChunkView`
@@ -441,9 +442,10 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 **Reader view**
 - `reader_chapter(chapterId) -> {title, paragraphs[]}` (clean English, with source on request)
 - `reader_note(paragraphId, category, body?) -> NoteOutcome` (says which fix the app proposes)
-- `question_list(state)`, `question_answer(id, answer)`, `question_dismiss(id)`
-- `rename_preview(entryId, newTarget) -> {matches[], lockedSkipped}`, `rename_apply(previewId)`, `rename_undo(renameId)`
+- `question_list(state)`, `question_answer(id, answer) -> RenamePreview?`, `question_dismiss(id)`
+- `rename_preview(entryId?, from, to) -> {matches[], lockedSkipped}`, `rename_apply(previewId)`, `rename_undo(renameId)`
 - `uncertain_list() -> UncertainPassage[]`
+- `export_reveal()` (shows the saved file in its folder), `link_open(link)` (one of three fixed links, never an address from the page)
 - `view_set('reader'|'editor')`
 
 **Export and app**
@@ -574,7 +576,7 @@ Output schema:
   "explanation":"...","suggested_revision":null}]}
 ```
 - Categories: `unnatural_dialogue`, `cadence`, `glossary_violation`, `tone_drift`, `mistranslation`, `omission`.
-- **Tested:** the critic checks meaning only (`mistranslation`, `omission`, `glossary_violation`) with thinking on by default. On `deepseek-flash` that found 26 of 28 planted errors, against 21 without thinking, for roughly $0.30 more per novel. Style categories are an Editor view option. See `docs/spikes/m1-decisions.md`.
+- **Tested:** the critic checks meaning only (`mistranslation`, `omission`, `glossary_violation`) with thinking on by default. On `deepseek-flash` that found 26 of 28 planted errors, against 21 without thinking. Real runs put its cost at about $0.80 per novel. Style categories are an Editor view option. See `docs/spikes/m1-decisions.md`.
 - Suggestions pass token validation first. An invalid one shows as an explanation without an Accept button.
 - "Accept Suggestion" counts as a human decision, so it sets `human_edited`. It is refused if the paragraph has changed since the critique.
 - Critic failure never blocks work: the chunk stays `translated` with `critic_state = error`.
@@ -589,7 +591,8 @@ Output schema:
 - Answering approves the entry, so it is still a human decision. Unanswered questions stay pending and are used only as hints.
 - **"Something's off" notes** map to fixes: wrong name → rename; wrong speaker, confusing or too stiff → re-translate that paragraph with the note. If the same complaint recurs, the app offers a style brief change.
 - **Rename everywhere** is deterministic: whole-word replacement, including possessives, in unlocked paragraphs and never inside tokens. It shows a preview, saves history and can be undone.
-- A pronoun change cannot be done by find-and-replace. It offers to re-translate affected chunks, with the cost shown first.
+- A pronoun change cannot be done by find-and-replace. The passages that mention the person are translated again when the run continues, or from an "Update the text" button once the book is finished.
+- A remark redoes one paragraph at once, even while the book is being translated. The old version can be restored, which locks it like an edit.
 
 - **As built:** the corrected text is prepared and reviewed off to the side, then saved in one step with the review. No half-fixed state can be left behind by a crash. The comparison is per paragraph, so one bad fix does not discard the good ones.
 - Titles and contents labels are not reviewed. Contents labels copy the translated heading, so both always match.
@@ -597,7 +600,7 @@ Output schema:
 ### 3.13 Cost
 - Cost is the provider's reported usage multiplied by the price. OpenCode prices come live from its model list; other providers use a dated price table that users can override. The UI always labels it "estimated".
 - DeepSeek charges double on weekdays at 01:00–04:00 and 06:00–10:00 UTC. The estimator accounts for this and offers "wait for off-peak".
-- Illustration on `deepseek-flash`, off-peak: 150 chunks, each with about 3.5k uncached input and 2k output plus a critic pass, comes to roughly $0.45, or double at peak.
+- **Measured** on `deepseek-flash`, off-peak: a novel of 150 chunks (225,000 characters) costs about $1.10, or double at peak. About $0.80 of that is the critic with thinking on, and users can turn thinking off. See `docs/spikes/m2-live.md`.
 - An optional spending limit pauses the job.
 - Reader view estimates include a margin for automatic fixes.
 

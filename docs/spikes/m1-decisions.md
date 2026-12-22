@@ -19,7 +19,7 @@ JSON and an XML-like form both returned all 78 paragraphs at every chunk size. A
 - Meaning-only prompt, `deepseek-flash`: 21 of 28, 3 flags, 1.2 s
 - Meaning-only prompt, `deepseek-flash` with thinking: 26 of 28, 7 flags, 13.6 s
 
-At least two of the three "false" flags on the meaning-only prompt were real errors in the test translation, so extra flags are not all noise. **Change:** the critic uses the meaning-only prompt with thinking on. It runs behind the translator, so the extra seconds matter little. The added cost is roughly $0.30 for a 150-chunk novel, off-peak.
+At least two of the three "false" flags on the meaning-only prompt were real errors in the test translation, so extra flags are not all noise. **Change:** the critic uses the meaning-only prompt with thinking on. It runs behind the translator, so the extra seconds matter little. The added cost was first estimated at $0.30 per novel; real runs showed about $0.80 (see `m2-live.md`).
 
 ## Also learned
 
