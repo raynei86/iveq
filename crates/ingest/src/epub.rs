@@ -14,14 +14,20 @@ const MAX_RATIO: u64 = 200;
 
 pub struct Epub {
     bytes: Vec<u8>,
-    /// Content documents in reading order: path and text.
+    pub opf_path: String,
+    pub opf: String,
+    /// The EPUB 3 contents page.
+    pub nav: Option<(String, Vec<u8>)>,
+    /// The EPUB 2 contents file.
+    pub ncx: Option<(String, String)>,
+    /// Content documents in reading order, each listed once.
     pub documents: Vec<Document>,
-    pub vertical_or_rtl: bool,
 }
 
 pub struct Document {
     pub path: String,
-    pub text: Result<String, IngestError>,
+    /// `None` when the book lists a page it does not contain.
+    pub bytes: Option<Vec<u8>>,
 }
 
 impl Epub {
@@ -37,40 +43,54 @@ impl Epub {
                 return Err(IngestError::Drm);
             }
         }
-        let container = read_text(&mut zip, "META-INF/container.xml")?
-            .ok_or_else(|| IngestError::InvalidEpub("no container.xml".into()))?;
+        let invalid = |m: &str| IngestError::InvalidEpub(m.into());
+        let container = read_text(&mut zip, "META-INF/container.xml")?.ok_or_else(|| invalid("no container.xml"))?;
         let opf_path = attributes(&container, "rootfile", &["full-path"])?
             .into_iter()
             .next()
             .map(|a| a[0].clone())
-            .ok_or_else(|| IngestError::InvalidEpub("no package document".into()))?;
-        let opf = read_text(&mut zip, &opf_path)?
-            .ok_or_else(|| IngestError::InvalidEpub("package document is missing".into()))?;
-        let manifest: HashMap<String, (String, String)> = attributes(&opf, "item", &["id", "href", "media-type"])?
-            .into_iter()
-            .map(|a| (a[0].clone(), (a[1].clone(), a[2].clone())))
-            .collect();
-        let vertical_or_rtl = attributes(&opf, "spine", &["page-progression-direction"])?.iter().any(|a| a[0] == "rtl");
-        let mut documents = Vec::new();
-        for idref in attributes(&opf, "itemref", &["idref"])? {
-            let Some((href, media)) = manifest.get(&idref[0]) else { continue };
-            if media != "application/xhtml+xml" {
-                continue;
+            .ok_or_else(|| invalid("no package document"))?;
+        let opf = read_text(&mut zip, &opf_path)?.ok_or_else(|| invalid("package document is missing"))?;
+        let mut manifest: HashMap<String, (String, String)> = HashMap::new();
+        let (mut nav, mut ncx) = (None, None);
+        for a in attributes(&opf, "item", &["id", "href", "media-type", "properties"])? {
+            let path = resolve(&opf_path, &a[1]);
+            if a[3].split_whitespace().any(|p| p == "nav") {
+                nav = read_bytes(&mut zip, &path)?.map(|b| (path.clone(), b));
             }
-            let path = resolve(&opf_path, href);
-            let text = match read_bytes(&mut zip, &path)? {
-                Some(b) => String::from_utf8(b).map_err(|_| IngestError::Encoding),
-                None => Err(IngestError::InvalidEpub(format!("{path} is listed but missing"))),
-            };
-            documents.push(Document { path, text });
+            if a[2] == "application/x-dtbncx+xml" {
+                // An unreadable NCX only costs translated contents labels.
+                ncx = read_text(&mut zip, &path).ok().flatten().map(|t| (path.clone(), t));
+            }
+            manifest.insert(a[0].clone(), (path, a[2].clone()));
+        }
+        let mut documents: Vec<Document> = Vec::new();
+        for idref in attributes(&opf, "itemref", &["idref"])? {
+            let Some((path, media)) = manifest.get(&idref[0]) else { continue };
+            let is_page = matches!(media.as_str(), "application/xhtml+xml" | "text/html" | "text/x-oeb1-document");
+            if is_page && !documents.iter().any(|d| d.path == *path) {
+                documents.push(Document { path: path.clone(), bytes: read_bytes(&mut zip, path)? });
+            }
         }
         drop(zip);
-        Ok(Self { bytes, documents, vertical_or_rtl })
+        Ok(Self { bytes, opf_path, opf, nav, ncx, documents })
     }
 
-    /// Writes a copy with some documents replaced. Other entries are copied raw,
-    /// so their compressed bytes are identical.
-    pub fn write(&self, changed: &BTreeMap<String, String>) -> Result<Vec<u8>, IngestError> {
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.bytes
+    }
+
+    pub fn read(&self, path: &str) -> Result<Option<Vec<u8>>, IngestError> {
+        read_bytes(&mut ZipArchive::new(Cursor::new(self.bytes.as_slice()))?, path)
+    }
+
+    /// Writes a copy with some files replaced or added. Other entries are copied
+    /// raw, so their compressed bytes are identical.
+    pub fn write(
+        &self,
+        changed: &BTreeMap<String, String>,
+        added: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, IngestError> {
         let mut zip = ZipArchive::new(Cursor::new(self.bytes.as_slice()))?;
         let mut out = ZipWriter::new(Cursor::new(Vec::with_capacity(self.bytes.len())));
         let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
@@ -79,7 +99,7 @@ impl Epub {
         for i in 0..zip.len() {
             let file = zip.by_index_raw(i)?;
             let name = file.name()?.into_owned();
-            if name == "mimetype" {
+            if name == "mimetype" || added.contains_key(&name) {
                 continue;
             }
             match changed.get(&name) {
@@ -90,6 +110,10 @@ impl Epub {
                 }
                 None => out.raw_copy_file(file)?,
             }
+        }
+        for (name, text) in added {
+            out.start_file(name, SimpleFileOptions::default())?;
+            out.write_all(text.as_bytes())?;
         }
         Ok(out.finish()?.into_inner())
     }

@@ -1,0 +1,171 @@
+use iveq_ingest::{IngestError, book::*, epub::Epub, export::*};
+use iveq_types::*;
+use std::io::{Cursor, Write};
+
+const VERTICAL: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="ja"><head><title>一</title></head><body><h1>第一章</h1><p><ruby>黒崎<rt>くろさき</rt></ruby>は「<em>待て</em>」と言った。</p></body></html>"#;
+
+fn epub(pages: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let mut put = |n: &str, b: &[u8]| {
+        z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b).unwrap();
+    };
+    put("mimetype", b"application/epub+zip");
+    put(
+        "META-INF/container.xml",
+        br#"<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>"#,
+    );
+    let mut opf = String::from(
+        r#"<package xmlns:dc="d"><metadata><dc:title>吾輩</dc:title><dc:language>ja</dc:language></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#,
+    );
+    for (i, (n, _)) in pages.iter().enumerate() {
+        opf.push_str(&format!(r#"<item id="p{i}" href="{n}" media-type="application/xhtml+xml"/>"#));
+    }
+    opf.push_str(r#"</manifest><spine toc="ncx" page-progression-direction="rtl">"#);
+    (0..pages.len()).for_each(|i| opf.push_str(&format!(r#"<itemref idref="p{i}"/>"#)));
+    opf.push_str("</spine></package>");
+    put("OPS/book.opf", opf.as_bytes());
+    put(
+        "OPS/toc.ncx",
+        "<ncx><navMap><navPoint><navLabel><text>第一章</text></navLabel></navPoint></navMap></ncx>".as_bytes(),
+    );
+    for (n, b) in pages {
+        put(&format!("OPS/{n}"), b);
+    }
+    z.finish().unwrap().into_inner()
+}
+
+fn read(book: &[u8], path: &str) -> String {
+    String::from_utf8(Epub::open(book.to_vec()).unwrap().read(path).unwrap().unwrap()).unwrap()
+}
+
+fn texts(b: &Book) -> Vec<Vec<&str>> {
+    b.chapters.iter().map(|c| c.paragraphs.iter().map(|p| p.block.source_text.as_str()).collect()).collect()
+}
+
+fn translate(b: &Book, pairs: &[(&str, &str)], options: &ExportSettings) -> Vec<u8> {
+    let paragraphs: Vec<_> = (b.chapters.iter().flat_map(|c| &c.paragraphs))
+        .map(|p| ExportParagraph {
+            doc_path: p.doc_path.clone(),
+            span: p.block.span.clone(),
+            source_text: p.block.source_text.clone(),
+            token_map: p.block.token_map.clone(),
+            translated: pairs.iter().find(|(s, _)| *s == p.block.source_text).map(|(_, t)| t.to_string()),
+        })
+        .collect();
+    export(b.container.clone(), &b.repaired, &paragraphs, options).unwrap()
+}
+
+#[test]
+fn vertical_japanese_becomes_a_readable_english_book() {
+    let b = import_epub(epub(&[("text/a b.xhtml", VERTICAL.as_bytes())])).unwrap();
+    assert_eq!(b.title, "吾輩");
+    assert_eq!(b.guessed_lang, Some(SourceLang::Ja));
+    assert_eq!(
+        texts(&b),
+        [vec!["吾輩", "第一章"], vec!["第一章", "黒崎は「[[TAG_02]]待て[[/TAG_02]]」と言った。"]]
+            .map(|c| c.into_iter().map(|s| s.replace("TAG_02", "TAG_01")).collect::<Vec<_>>())
+    );
+    let out = translate(
+        &b,
+        &[
+            ("吾輩", "I Am"),
+            ("第一章", "Chapter 1"),
+            ("黒崎は「[[TAG_01]]待て[[/TAG_01]]」と言った。", "“[[TAG_01]]Wait[[/TAG_01]],” said Kurosaki."),
+        ],
+        &ExportSettings { english_layout: true, draft: true },
+    );
+    let page = read(&out, "OPS/text/a b.xhtml");
+    assert!(page.contains("<p>“<em>Wait</em>,” said Kurosaki.</p>"), "{page}");
+    assert!(page.contains(r#"xml:lang="en""#) && page.contains(r#" lang="en""#));
+    assert!(page.contains(r#"href="../iveq-english.css"/></head>"#));
+    let opf = read(&out, "OPS/book.opf");
+    for want in ["[Draft] I Am", "<dc:language>en<", r#"direction="ltr""#, r#"href="iveq-english.css""#] {
+        assert!(opf.contains(want), "{want} not in {opf}");
+    }
+    let ncx = read(&out, "OPS/toc.ncx");
+    assert!(ncx.contains("<text>Chapter 1</text>") && !ncx.contains("iveq-english"));
+    assert!(!read(&out, "OPS/iveq-english.css").contains("direction:"));
+}
+
+#[test]
+fn broken_and_old_encodings_are_repaired_with_a_warning() {
+    let messy = "<html><head><title/></head><body><p>一<br>二<p>三&nbsp;<b>四</p><a id=x/><img src=a.png></body>";
+    let old = encoding_rs::SHIFT_JIS
+        .encode("<?xml version=\"1.0\" encoding=\"Shift_JIS\"?><html><body><p>猫である</p></body></html>")
+        .0
+        .into_owned();
+    let b = import_epub(epub(&[("m.xhtml", messy.as_bytes()), ("s.xhtml", &old)])).unwrap();
+    assert_eq!(texts(&b)[1..], [vec!["一[[TAG_01/]]二", "三\u{a0}[[TAG_01]]四[[/TAG_01]]"], vec!["猫である"]]);
+    assert_eq!(b.warnings.len(), 2);
+    let page = read(
+        &translate(&b, &[("猫である", "I am a cat")], &ExportSettings { english_layout: false, draft: false }),
+        "OPS/s.xhtml",
+    );
+    assert!(page.contains("I am a cat") && page.contains(r#"encoding="utf-8""#), "{page}");
+}
+
+#[test]
+fn text_files_are_decoded_and_split_into_chapters() {
+    let cases = [
+        (
+            encoding_rs::SHIFT_JIS,
+            SourceLang::Ja,
+            "まえがきです。\n\n第一章　旅立ち\n　朝だった。\n　彼は歩き出した。\n第二章\n　夜になった。そして誰もいなくなった。\n",
+            "第一章　旅立ち",
+        ),
+        (
+            encoding_rs::GB18030,
+            SourceLang::Zh,
+            "这是前言，写在故事开始之前。\n第1章 山门\n清晨，雾气弥漫在山谷之间。\n他推开了门。\n第2章 下山\n天黑了，路上没有一个人。\n",
+            "第1章 山门",
+        ),
+        (
+            encoding_rs::EUC_KR,
+            SourceLang::Ko,
+            "이것은 머리말입니다.\n제1장 시작\n아침이 밝았다. 그는 천천히 걷기 시작했다.\n마을은 조용했다.\n제2장 밤\n아무도 없었다.\n",
+            "제1장 시작",
+        ),
+    ];
+    for (enc, lang, text, heading) in cases {
+        let b = import_text(&enc.encode(text).0, "本", &TextRules::default()).unwrap();
+        assert_eq!(b.guessed_lang, Some(lang), "{}", b.encoding);
+        // ch00, the title page, the foreword, and two chapters
+        assert_eq!(b.chapters.len(), 5, "{:?}", texts(&b));
+        assert_eq!(b.chapters[3].title.as_deref(), Some(heading));
+        assert_eq!(b.chapters[3].paragraphs.len(), 3);
+        assert_eq!(b.format, SourceFormat::Txt);
+    }
+}
+
+#[test]
+fn hard_wrapped_text_is_joined_at_blank_lines() {
+    let line = "あ".repeat(30);
+    let text = format!("{}\n\n{}", vec![line.clone(); 8].join("\n"), vec![line.clone(); 8].join("\n"));
+    let b = import_text(text.as_bytes(), "t", &TextRules::default()).unwrap();
+    assert_eq!(b.chapters[2].paragraphs.len(), 2);
+    assert_eq!(b.chapters[2].paragraphs[0].block.source_text, line.repeat(8));
+}
+
+#[test]
+fn html_keeps_pictures_and_inline_markup_but_no_scripts_or_links() {
+    let html = r#"<h2>第一話</h2><p>前<a href="http://x/">リンク</a><i>斜</i></p><img src="p.png"><img src="../../secret.png"><script>bad()</script><p onclick="x()">後</p>"#;
+    let b = import_html(html.as_bytes().to_vec(), "話", &|n| (n == "p.png").then(|| b"PNG".to_vec())).unwrap();
+    let e = Epub::open(b.container.clone()).unwrap();
+    let page = String::from_utf8(e.documents.last().unwrap().bytes.clone().unwrap()).unwrap();
+    assert!(page.contains("<h1>第一話</h1>") && page.contains("<i>斜</i>"), "{page}");
+    assert_eq!(page.matches("<img").count(), 1);
+    for banned in ["http://x", "bad()", "onclick", "secret"] {
+        assert!(!page.contains(banned), "{banned}");
+    }
+}
+
+#[test]
+fn empty_books_and_bad_rules_are_clear_errors() {
+    assert!(matches!(import_text(b" \n \n", "x", &TextRules::default()), Err(IngestError::NoText)));
+    let rules = TextRules { heading: Some("(".into()), ..Default::default() };
+    assert!(matches!(import_text("あ".as_bytes(), "x", &rules), Err(IngestError::Rule(_))));
+    let deep = format!("<html><body>{}あ{}</body></html>", "<div>".repeat(5000), "</div>".repeat(5000));
+    // Hostile nesting must fail cleanly rather than overflow the stack.
+    assert!(import_epub(epub(&[("d.xhtml", deep.as_bytes())])).is_err());
+}

@@ -1,0 +1,142 @@
+//! Export: translated text goes back into the exact places it came from.
+
+use crate::{
+    IngestError,
+    epub::Epub,
+    xhtml::{restore, splice, tag_spans},
+};
+use iveq_types::TokenMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+
+pub struct ExportParagraph {
+    pub doc_path: String,
+    pub span: Range<usize>,
+    pub source_text: String,
+    pub token_map: TokenMap,
+    pub translated: Option<String>,
+}
+
+pub struct ExportSettings {
+    /// Horizontal, left-to-right pages marked as English.
+    pub english_layout: bool,
+    /// Prefixed to the book title of an unfinished export.
+    pub draft: bool,
+}
+
+// EPUBCheck rejects the `direction` property, so it must not be added here.
+const CSS_NAME: &str = "iveq-english.css";
+const CSS: &str = "html, body, body * {\n  writing-mode: horizontal-tb !important;\n  -webkit-writing-mode: horizontal-tb !important;\n  -epub-writing-mode: horizontal-tb !important;\n  text-orientation: mixed !important;\n}\n";
+
+type Edits = BTreeMap<String, Vec<(Range<usize>, String)>>;
+
+pub fn export(
+    container: Vec<u8>,
+    repaired: &BTreeMap<String, String>,
+    paragraphs: &[ExportParagraph],
+    options: &ExportSettings,
+) -> Result<Vec<u8>, IngestError> {
+    let epub = Epub::open(container)?;
+    let mut edits: Edits = BTreeMap::new();
+    for p in paragraphs {
+        let Some(t) = &p.translated else { continue };
+        let mut text = restore(&p.source_text, &p.token_map, t)?;
+        if options.draft && p.doc_path == epub.opf_path {
+            text = format!("[Draft] {text}");
+        }
+        edits.entry(p.doc_path.clone()).or_default().push((p.span.clone(), text));
+    }
+    let mut added = BTreeMap::new();
+    let mut paths: BTreeSet<String> = edits.keys().chain(repaired.keys()).cloned().collect();
+    if options.english_layout {
+        paths.extend(epub.documents.iter().filter(|d| d.bytes.is_some()).map(|d| d.path.clone()));
+        paths.insert(epub.opf_path.clone());
+        added.insert(sibling(&epub.opf_path, CSS_NAME), CSS.to_string());
+    }
+    let mut changed = BTreeMap::new();
+    for path in paths {
+        let original = match repaired.get(&path) {
+            Some(t) => t.clone(),
+            None => match epub.read(&path)?.map(String::from_utf8) {
+                Some(Ok(t)) => t,
+                // Unreadable pages were reported at import and stay as they are.
+                _ => continue,
+            },
+        };
+        let mut list = edits.remove(&path).unwrap_or_default();
+        let is_page = epub.documents.iter().any(|d| d.path == path) || epub.nav.as_ref().is_some_and(|n| n.0 == path);
+        if options.english_layout && (is_page || path == epub.opf_path) {
+            let extra = if path == epub.opf_path {
+                opf_layout(&original)
+            } else {
+                page_layout(&original, &path, &epub.opf_path)
+            };
+            list.extend(extra);
+        }
+        changed.insert(path, splice(&original, list)?);
+    }
+    epub.write(&changed, &added)
+}
+
+fn sibling(path: &str, name: &str) -> String {
+    path.rsplit_once('/').map_or(name.to_string(), |(dir, _)| format!("{dir}/{name}"))
+}
+
+/// A relative link from one file in the book to another.
+fn relative(from: &str, to: &str) -> String {
+    let (a, b): (Vec<_>, Vec<_>) = (from.split('/').collect(), to.split('/').collect());
+    let same = a.iter().zip(&b).take(a.len().min(b.len()) - 1).take_while(|(x, y)| x == y).count();
+    "../".repeat(a.len() - 1 - same) + &b[same..].join("/")
+}
+
+fn opf_layout(src: &str) -> Vec<(Range<usize>, String)> {
+    let mut out = Vec::new();
+    let mut languages = 0;
+    for t in tag_spans(src) {
+        match t.name.as_str() {
+            "language" if !t.empty => {
+                // The first language becomes English; later ones stay as extra facts.
+                if languages == 0 {
+                    out.push((t.content.clone(), "en".into()));
+                }
+                languages += 1;
+            }
+            "spine" => {
+                if let Some(a) = t.attribute(src, "page-progression-direction") {
+                    out.push((a.value, "ltr".into()));
+                }
+            }
+            "manifest" if !t.empty => {
+                let prefix = src[t.open.clone()].trim_start_matches('<').split_once("manifest").map_or("", |(p, _)| p);
+                let item = format!("<{prefix}item id=\"iveq-english\" href=\"{CSS_NAME}\" media-type=\"text/css\"/>");
+                out.push((t.content.end..t.content.end, item));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn page_layout(src: &str, path: &str, opf_path: &str) -> Vec<(Range<usize>, String)> {
+    let mut out = Vec::new();
+    for t in tag_spans(src) {
+        match t.name.as_str() {
+            "html" => {
+                for name in ["xml:lang", "lang"] {
+                    match t.attribute(src, name) {
+                        Some(a) => out.push((a.value, "en".into())),
+                        None => out.push((t.open.start + 5..t.open.start + 5, format!(" {name}=\"en\""))),
+                    }
+                }
+            }
+            "head" if !t.empty => {
+                let href = relative(path, &sibling(opf_path, CSS_NAME)).replace('&', "&amp;").replace(' ', "%20");
+                let link = format!("<link rel=\"stylesheet\" type=\"text/css\" href=\"{href}\"/>");
+                out.push((t.content.end..t.content.end, link));
+                break;
+            }
+            _ => {}
+        }
+    }
+    out
+}

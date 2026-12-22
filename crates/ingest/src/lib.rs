@@ -3,7 +3,10 @@
 //! The approach (ADR-02): find the byte range of every translatable block in the
 //! original XHTML, and on export replace only those bytes.
 
+pub mod book;
 pub mod epub;
+pub mod export;
+pub mod repair;
 pub mod xhtml;
 
 #[derive(Debug, thiserror::Error)]
@@ -20,6 +23,10 @@ pub enum IngestError {
     InvalidEpub(String),
     #[error("cannot restore markup: {0:?}")]
     Tokens(Vec<iveq_types::TokenIssue>),
+    #[error("no text to translate was found")]
+    NoText,
+    #[error("chapter pattern is not valid: {0}")]
+    Rule(String),
     #[error("overlapping or out-of-range edits")]
     BadSpans,
     #[error(transparent)]

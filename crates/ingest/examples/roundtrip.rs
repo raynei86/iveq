@@ -1,8 +1,8 @@
-//! Spike 1: measures the byte-span approach on real books.
-//! Usage: cargo run --release -p iveq-ingest --example roundtrip -- FOLDER
+//! Checks import and export on a folder of real books.
+//! Usage: cargo run --release -p iveq-ingest --example roundtrip -- FOLDER [OUTPUT_FOLDER]
 
-use iveq_ingest::{epub::Epub, xhtml::*};
-use iveq_types::TokenDef;
+use iveq_ingest::{IngestError, book::*, epub::*, export::*};
+use iveq_types::{Piece, TokenDef, pieces};
 use quick_xml::{Reader, events::Event};
 use std::collections::BTreeMap;
 
@@ -37,96 +37,114 @@ fn canonical(src: &str) -> Vec<String> {
     }
 }
 
-fn main() {
-    let dir = std::env::args().nth(1).expect("folder of EPUB files");
-    let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
-    files.sort();
-    let mut failures = 0;
-    println!(
-        "{:<34}{:>5}{:>8}{:>8}{:>7}{:>6}{:>6}  result",
-        "book", "docs", "blocks", "chars", "tokens", "ruby", "max"
-    );
-    for f in files.iter().filter(|f| f.extension().is_some_and(|e| e == "epub")) {
-        let name = f.file_stem().unwrap().to_string_lossy();
-        let bytes = std::fs::read(f).unwrap();
-        let book = match Epub::open(bytes.clone()) {
-            Ok(b) => b,
-            Err(e) => {
-                println!("{name:<34} NOT OPENED: {e}");
-                failures += 1;
-                continue;
+/// Stand-in English: same tokens, new words of roughly the right length.
+fn pseudo(src: &str) -> String {
+    let out: String = pieces(src)
+        .iter()
+        .map(|p| match p {
+            Piece::Text(t) => {
+                let n = t.chars().filter(|c| !c.is_whitespace()).count();
+                if n == 0 { t.to_string() } else { " word & <more>".chars().cycle().take(n * 2).collect() }
             }
-        };
-        let (mut blocks, mut chars, mut tokens, mut ruby, mut worst) = (0, 0, 0, 0, 0);
-        let (mut notes, mut changed) = (Vec::new(), BTreeMap::new());
-        for d in &book.documents {
-            let src = match &d.text {
-                Ok(t) => t,
-                Err(e) => {
-                    notes.push(format!("{}: {e}", d.path));
+            Piece::Open(i) => format!("[[TAG_{i}]]"),
+            Piece::Close(i) => format!("[[/TAG_{i}]]"),
+            Piece::Void(i) => format!("[[TAG_{i}/]]"),
+        })
+        .collect();
+    out
+}
+
+fn paragraphs(book: &Book, f: impl Fn(&str) -> Option<String>) -> Vec<ExportParagraph> {
+    book.chapters
+        .iter()
+        .flat_map(|c| &c.paragraphs)
+        .map(|p| ExportParagraph {
+            doc_path: p.doc_path.clone(),
+            span: p.block.span.clone(),
+            source_text: p.block.source_text.clone(),
+            token_map: p.block.token_map.clone(),
+            translated: f(&p.block.source_text),
+        })
+        .collect()
+}
+
+fn check(path: &std::path::Path, out: Option<&str>) -> (String, bool) {
+    let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+    let bytes = std::fs::read(path).unwrap();
+    let book = match import_epub(bytes.clone()) {
+        Ok(b) => b,
+        // Picture books have nothing to translate; saying so is correct.
+        Err(IngestError::NoText) => return (format!("{name:<34} no text"), true),
+        Err(e) => return (format!("{name:<34} NOT OPENED: {e}"), false),
+    };
+    let mut notes = Vec::new();
+    let plain = ExportSettings { english_layout: false, draft: false };
+    let run = |p: &[ExportParagraph], o: &ExportSettings| export(book.container.clone(), &book.repaired, p, o);
+    if book.repaired.is_empty() && !entries_equal(&bytes, &run(&[], &plain).unwrap()) {
+        notes.push("untouched export differs".to_string());
+    }
+    // "Translate" every paragraph to itself: every page must mean the same.
+    match run(&paragraphs(&book, |s| Some(s.into())), &plain) {
+        Err(e) => notes.push(format!("identity export: {e}")),
+        Ok(same) => {
+            let (a, b) = (Epub::open(bytes).unwrap(), Epub::open(same).unwrap());
+            let ruby: std::collections::BTreeSet<_> = (book.chapters.iter().flat_map(|c| &c.paragraphs))
+                .filter(|p| p.block.token_map.values().any(|t| matches!(t, TokenDef::Ruby { .. })))
+                .map(|p| &p.doc_path)
+                .collect();
+            for (x, y) in a.documents.iter().zip(&b.documents) {
+                if ruby.contains(&x.path) || book.repaired.contains_key(&x.path) {
                     continue;
                 }
-            };
-            let found = match find_blocks(src) {
-                Ok(b) => b,
-                Err(e) => {
-                    notes.push(format!("{}: {e}", d.path));
-                    continue;
-                }
-            };
-            let mut edits = Vec::new();
-            let mut has_ruby = false;
-            for b in &found {
-                let r = b.token_map.values().filter(|t| matches!(t, TokenDef::Ruby { .. })).count();
-                has_ruby |= r > 0;
-                ruby += r;
-                let t = b.token_map.len() - r;
-                tokens += t;
-                worst = worst.max(t);
-                chars += iveq_types::plain_text(&b.source_text).chars().count();
-                match restore(&b.source_text, &b.token_map, &b.source_text) {
-                    Ok(x) => edits.push((b.span.clone(), x)),
-                    Err(e) => notes.push(format!("{}: {e}", d.path)),
+                let text = |d: &Document| String::from_utf8(d.bytes.clone().unwrap_or_default()).unwrap_or_default();
+                if canonical(&text(x)) != canonical(&text(y)) {
+                    notes.push(format!("{} changed meaning", x.path));
                 }
             }
-            blocks += found.len();
-            if splice(src, vec![]).unwrap() != *src {
-                notes.push(format!("{}: untouched copy differs", d.path));
-            }
-            // "Translate" every block to itself: the document must mean the same.
-            let out = splice(src, edits).unwrap();
-            if !has_ruby && canonical(&out) != canonical(src) {
-                let (a, b) = (canonical(src), canonical(&out));
-                let i = a.iter().zip(&b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
-                notes.push(format!("{}: changed at {:?} -> {:?}", d.path, a.get(i), b.get(i)));
-            }
-            changed.insert(d.path.clone(), out);
-        }
-        // Untouched export: every entry must be byte-identical.
-        let same = book.write(&BTreeMap::new()).unwrap();
-        if !entries_equal(&bytes, &same) {
-            notes.push("untouched export differs".into());
-        }
-        if Epub::open(book.write(&changed).unwrap()).is_err() {
-            notes.push("changed export does not reopen".into());
-        }
-        if let Some(out) = std::env::args().nth(2) {
-            std::fs::write(format!("{out}/{name}.epub"), book.write(&changed).unwrap()).unwrap();
-        }
-        failures += usize::from(!notes.is_empty());
-        println!(
-            "{name:<34}{:>5}{blocks:>8}{chars:>8}{tokens:>7}{ruby:>6}{worst:>6}  {}",
-            book.documents.len(),
-            if notes.is_empty() { "ok" } else { "PROBLEM" }
-        );
-        for n in notes.iter().take(3) {
-            println!("      {}", n.chars().take(260).collect::<String>());
-        }
-        if notes.len() > 3 {
-            println!("      ... {} in total", notes.len());
         }
     }
-    println!("{failures} book(s) with problems");
+    match run(&paragraphs(&book, |s| Some(pseudo(s))), &ExportSettings { english_layout: true, draft: false }) {
+        Err(e) => notes.push(format!("translated export: {e}")),
+        Ok(done) => {
+            if import_epub(done.clone()).is_err() {
+                notes.push("translated export does not reopen".into());
+            }
+            if let Some(dir) = out {
+                std::fs::write(format!("{dir}/{name}.epub"), done).unwrap();
+            }
+        }
+    }
+    let n: usize = book.chapters.iter().map(|c| c.paragraphs.len()).sum();
+    let ok = notes.is_empty();
+    notes.truncate(3);
+    let line = format!(
+        "{name:<34}{:>6} chapters{n:>8} paragraphs{:>4} repaired  {} {}",
+        book.chapters.len() - 1,
+        book.repaired.len(),
+        if ok { "ok" } else { "PROBLEM" },
+        notes.join("; ")
+    );
+    (line, ok)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut files: Vec<_> = std::fs::read_dir(&args[0]).unwrap().map(|e| e.unwrap().path()).collect();
+    files.retain(|f| f.extension().is_some_and(|e| e == "epub"));
+    files.sort();
+    let mut bad = 0;
+    for group in files.chunks(4) {
+        std::thread::scope(|s| {
+            let jobs: Vec<_> = group.iter().map(|f| s.spawn(|| check(f, args.get(1).map(String::as_str)))).collect();
+            for j in jobs {
+                let (line, ok) = j.join().unwrap();
+                println!("{line}");
+                bad += usize::from(!ok);
+            }
+        });
+    }
+    println!("{} book(s), {bad} with problems", files.len());
+    std::process::exit(i32::from(bad > 0));
 }
 
 fn entries_equal(a: &[u8], b: &[u8]) -> bool {

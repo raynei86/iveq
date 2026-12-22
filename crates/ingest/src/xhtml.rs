@@ -16,6 +16,8 @@ pub struct Block {
 
 /// Three or more line breaks in one block means they separate paragraphs.
 const LINE_BREAKS_AS_PARAGRAPHS: usize = 3;
+/// Far beyond any real book; keeps recursion safe on hostile files.
+const MAX_DEPTH: usize = 512;
 
 #[derive(Debug)]
 enum Node {
@@ -159,6 +161,9 @@ fn parse(src: &str) -> Result<Vec<Node>, IngestError> {
                     close: span.end..span.end,
                     kids: Vec::new(),
                 };
+                if stack.len() >= MAX_DEPTH {
+                    return Err(fail("nested too deeply".into()));
+                }
                 if matches!(event, Event::Empty(_)) {
                     nodes.push(Node::Elem(elem));
                 } else {
@@ -200,6 +205,70 @@ pub fn find_blocks(src: &str) -> Result<Vec<Block>, IngestError> {
     let mut finder = Finder { src, out: Vec::new() };
     finder.container(&nodes, ParagraphKind::Body);
     Ok(finder.out)
+}
+
+/// The text of every element with this local name, for package and NCX files.
+pub fn find_labels(src: &str, name: &str, kind: ParagraphKind) -> Result<Vec<Block>, IngestError> {
+    fn walk(nodes: &[Node], name: &str, kind: ParagraphKind, f: &mut Finder) {
+        for n in nodes {
+            if let Node::Elem(e) = n {
+                if e.name == name { f.run(&e.kids, kind) } else { walk(&e.kids, name, kind, f) }
+            }
+        }
+    }
+    let mut f = Finder { src, out: Vec::new() };
+    walk(&parse(src)?, name, kind, &mut f);
+    Ok(f.out)
+}
+
+/// Where an element's opening tag and contents are, for layout edits.
+pub struct TagSpan {
+    pub name: String,
+    pub open: Range<usize>,
+    pub content: Range<usize>,
+    pub empty: bool,
+}
+
+pub struct AttributeSpan {
+    pub value: Range<usize>,
+}
+
+impl TagSpan {
+    pub fn attribute(&self, src: &str, name: &str) -> Option<AttributeSpan> {
+        let tag = &src[self.open.clone()];
+        let mut at = tag.find(|c: char| c.is_whitespace())?;
+        loop {
+            at += tag[at..].find(|c: char| !c.is_whitespace())?;
+            let eq = at + tag[at..].find('=')?;
+            let start = eq + 1 + tag[eq + 1..].find(['"', '\''])?;
+            let quote = tag[start..].chars().next()?;
+            let end = start + 1 + tag[start + 1..].find(quote)?;
+            if tag[at..eq].trim() == name {
+                return Some(AttributeSpan { value: self.open.start + start + 1..self.open.start + end });
+            }
+            at = end + 1;
+        }
+    }
+}
+
+/// Every element in document order; empty when the document is malformed.
+pub fn tag_spans(src: &str) -> Vec<TagSpan> {
+    fn walk(nodes: &[Node], out: &mut Vec<TagSpan>) {
+        for n in nodes {
+            if let Node::Elem(e) = n {
+                out.push(TagSpan {
+                    name: e.name.clone(),
+                    open: e.open.clone(),
+                    content: e.open.end..e.close.start,
+                    empty: e.close.is_empty(),
+                });
+                walk(&e.kids, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&parse(src).unwrap_or_default(), &mut out);
+    out
 }
 
 struct Finder<'a> {
