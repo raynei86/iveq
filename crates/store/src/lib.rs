@@ -1,5 +1,6 @@
 //! SQLite storage. One file per book, plus one app-level file.
 
+pub mod library;
 pub mod repo;
 mod writer;
 
@@ -79,6 +80,34 @@ fn open(path: &Path, migrations: &[&str]) -> Result<Connection, StoreError> {
     }
     db.pragma_update(None, "foreign_keys", true)?;
     Ok(db)
+}
+
+/// Checks a book file that came from someone else before it is ever opened for
+/// writing. Triggers and views can run SQL of their own, so the structure must be
+/// exactly ours.
+pub fn verify_project(path: &Path) -> Result<(), StoreError> {
+    let bad = |what: &str| StoreError::Corrupt(what.into());
+    let shape = |db: &Connection| -> rusqlite::Result<Vec<(String, String, Option<String>)>> {
+        let mut q = db.prepare("SELECT type,name,sql FROM sqlite_master ORDER BY type,name")?;
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+    };
+    let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    db.pragma_update(None, "trusted_schema", false)?;
+    let version = db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))? as usize;
+    if version > PROJECT.len() {
+        return Err(StoreError::TooNew);
+    }
+    let fresh = Connection::open_in_memory()?;
+    for sql in &PROJECT[..version] {
+        fresh.execute_batch(sql)?;
+    }
+    if version == 0 || shape(&db)? != shape(&fresh)? {
+        return Err(bad("this is not an iveq book"));
+    }
+    match db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))?.as_str() {
+        "ok" => Ok(()),
+        _ => Err(bad("the file is damaged")),
+    }
 }
 
 #[cfg(test)]

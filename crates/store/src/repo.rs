@@ -256,6 +256,12 @@ pub fn save_human_text(tx: &Transaction, id: &str, text: &str, expected: u32) ->
     )?;
     if n == 1 {
         keep_version(tx, id, text, TextOrigin::Human, None)?;
+        // Remarks were about the text that has just been replaced.
+        tx.execute("UPDATE qa_issues SET resolution='superseded' WHERE resolution='open' AND paragraph_id=?1", [id])?;
+        let chunk: Option<String> = tx.query_row("SELECT chunk_id FROM paragraphs WHERE id=?1", [id], |r| r.get(0))?;
+        if let Some(chunk) = chunk {
+            settle(tx, &chunk)?;
+        }
         unapprove_for(tx, id)?;
     }
     Ok(n == 1)
@@ -835,4 +841,149 @@ pub fn answer_question(tx: &Transaction, id: i64, answer: &str) -> Result<()> {
         )?;
     }
     review_lore(tx, &entry, true)
+}
+
+// ---------------------------------------------------------------- views for the app
+
+/// Choices kept with the book, such as the spending limit.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct BookSettings {
+    pub view: Option<ViewMode>,
+    pub spending_limit_micros: Option<i64>,
+}
+
+pub fn settings(db: &Connection) -> Result<BookSettings> {
+    Ok(db.query_row("SELECT settings FROM projects", [], |r| json(&r.get::<_, String>(0)?))?)
+}
+
+pub fn save_settings(tx: &Transaction, s: &BookSettings) -> Result<()> {
+    tx.execute("UPDATE projects SET settings=?1", [text(s)])?;
+    Ok(())
+}
+
+pub fn chapter_nodes(db: &Connection) -> Result<Vec<ChapterNode>> {
+    let mut chunks: BTreeMap<String, Vec<ChunkNode>> = BTreeMap::new();
+    let mut q = db.prepare(
+        "SELECT c.chapter_id,c.id,c.ordinal,c.status,c.critic_state,c.stale_reason IS NOT NULL,
+           (SELECT count(*) FROM qa_reports r JOIN qa_issues i ON i.report_id=r.id
+             WHERE r.chunk_id=c.id AND i.resolution='open' AND i.severity='major')
+         FROM chunks c ORDER BY c.chapter_id,c.ordinal",
+    )?;
+    let rows = q.query_map([], |r| {
+        let node = ChunkNode {
+            id: r.get(1)?,
+            ordinal: r.get(2)?,
+            status: parse(&r.get::<_, String>(3)?)?,
+            critic_state: parse(&r.get::<_, String>(4)?)?,
+            stale: r.get(5)?,
+            open_issues: r.get(6)?,
+        };
+        Ok((r.get::<_, String>(0)?, node))
+    })?;
+    for row in rows {
+        let (chapter, node) = row?;
+        chunks.entry(chapter).or_default().push(node);
+    }
+    // Excluded chapters have no paragraphs and are not shown.
+    let mut q = db.prepare(
+        "SELECT id,ordinal,source_title,
+           (SELECT translated_text FROM paragraphs p WHERE p.chapter_id=c.id AND kind='heading' ORDER BY ordinal LIMIT 1)
+         FROM chapters c WHERE ordinal>0 AND EXISTS(SELECT 1 FROM paragraphs p WHERE p.chapter_id=c.id) ORDER BY ordinal",
+    )?;
+    let rows = q.query_map([], |r| {
+        let id: String = r.get(0)?;
+        Ok(ChapterNode {
+            chunks: chunks.remove(&id).unwrap_or_default(),
+            id,
+            ordinal: r.get(1)?,
+            title: r.get(2)?,
+            english_title: r.get::<_, Option<String>>(3)?.map(|t| plain_text(&t)),
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn find_paragraph(db: &Connection, id: &str) -> Result<ParagraphRow> {
+    db.query_row(&format!("{PARAGRAPH} WHERE id=?1"), [id], paragraph)
+        .optional()?
+        .ok_or_else(|| StoreError::NotFound(id.into()))
+}
+
+pub type UnfinishedJob = (String, JobState, Option<PauseReason>, Option<ErrorCode>);
+
+/// The most recent translation job, unless it finished.
+pub fn unfinished_job(db: &Connection) -> Result<Option<UnfinishedJob>> {
+    let row = db
+        .query_row(
+            "SELECT id,state,pause_reason,error_code FROM jobs WHERE kind='translate' ORDER BY created_at DESC LIMIT 1",
+            [],
+            |r| {
+                let state: JobState = parse(&r.get::<_, String>(1)?)?;
+                let pause = r.get::<_, Option<String>>(2)?.map(|p| json(&format!("\"{p}\""))).transpose()?;
+                let error = r.get::<_, Option<String>>(3)?.map(|e| parse(&e)).transpose()?;
+                Ok((r.get(0)?, state, pause, error))
+            },
+        )
+        .optional()?;
+    Ok(row.filter(|r| matches!(r.1, JobState::Running | JobState::Paused | JobState::Interrupted)))
+}
+
+/// Stores what a reader reported. Returns how often this kind was reported before.
+pub fn add_note(tx: &Transaction, paragraph: &str, category: NoteCategory, body: &str) -> Result<u32> {
+    let before =
+        tx.query_row("SELECT count(*) FROM review_comments WHERE category=?1", [category.as_str()], |r| r.get(0))?;
+    tx.execute(
+        "INSERT INTO review_comments(chunk_id,paragraph_id,category,body,state,created_at)
+         SELECT chunk_id,id,?1,?2,'applied',?3 FROM paragraphs WHERE id=?4 AND chunk_id IS NOT NULL",
+        params![category.as_str(), body, now(), paragraph],
+    )?;
+    Ok(before)
+}
+
+/// Versions of one paragraph, newest first.
+pub fn history(db: &Connection, paragraph: &str) -> Result<Vec<ParagraphVersion>> {
+    let mut q =
+        db.prepare("SELECT id,text,origin,created_at FROM paragraph_versions WHERE paragraph_id=?1 ORDER BY id DESC")?;
+    let rows = q.query_map([paragraph], |r| {
+        Ok(ParagraphVersion {
+            id: r.get(0)?,
+            text: r.get(1)?,
+            origin: parse(&r.get::<_, String>(2)?)?,
+            created_at: r.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Going back to an earlier text is a person's decision, so it is locked like an edit.
+pub fn restore_version(tx: &Transaction, version: u32) -> Result<String> {
+    let (id, text, revision): (String, String, u32) = tx
+        .query_row(
+            "SELECT p.id,v.text,p.revision FROM paragraph_versions v JOIN paragraphs p ON p.id=v.paragraph_id WHERE v.id=?1",
+            [version],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| StoreError::NotFound(format!("version {version}")))?;
+    save_human_text(tx, &id, &text, revision)?;
+    Ok(id)
+}
+
+/// Sets how a term is written from now on. Used after a rename.
+pub fn set_target(tx: &Transaction, entry: &str, target: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE lorebook_entries SET target_term=?1, status='approved', revision=revision+1, updated_at=?2 WHERE id=?3",
+        params![target, now(), entry],
+    )?;
+    tx.execute(
+        "UPDATE reader_questions SET state='answered', answer=?1 WHERE entry_id=?2 AND kind<>'pronouns' AND state='open'",
+        [target, entry],
+    )?;
+    Ok(())
+}
+
+pub fn dismiss_question(tx: &Transaction, id: i64) -> Result<()> {
+    tx.execute("UPDATE reader_questions SET state='dismissed' WHERE id=?1 AND state='open'", [id])?;
+    Ok(())
 }
