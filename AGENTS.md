@@ -1,0 +1,24 @@
+# Notes for agents
+
+Setup and everyday commands are in [README.md](README.md).
+
+## Commits
+
+[Conventional Commits](https://www.conventionalcommits.org) with a scope: `feat(ingest): split line-break paragraphs`. Scopes match the code: `types`, `ingest`, `store`, `llm`, `pipeline`, `local`, `app` (crates/app and src-tauri), `ui`, `ci`, `docs`, `repo`. One logical change per commit, with tests in the same commit.
+
+## Checking the UI
+
+- `pnpm test:e2e` drives the real UI and app core in Chromium with a stand-in provider, from an empty shelf to an EPUB.
+- `IVEQ_SELFTEST=1` makes the desktop app check its own window, print the result and exit. `IVEQ_DATA` chooses another data folder.
+
+## Translating without the app
+
+`iveq-headless` runs the whole pipeline from a terminal, for testing:
+
+```sh
+cargo run -p iveq-pipeline -- book.epub out.epub ja --mock 0   # no provider, fake text
+set -a; . ./.env; set +a                                       # IVEQ_BASE_URL, IVEQ_API_KEY
+cargo run -p iveq-pipeline -- book.epub out.epub ja --limit 0.50
+```
+
+Progress is saved in `out.iveq`. Run the same command again to continue.
