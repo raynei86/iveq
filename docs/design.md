@@ -1,0 +1,716 @@
+# iveq: Design Brief, ADRs and Build Plan
+
+Status: M0 is built and waiting for your approval; results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
+
+## 0. Summary and decisions
+
+**Recommendation:** a pure Rust core inside Tauri 2.13, with no sidecar. React/TypeScript UI. One SQLite file per book. EPUB export patches translated text into the original bytes instead of rebuilding the book.
+
+**Decisions (all settled; the bundle identifier in item 7 is my default):**
+
+1. **Decided: the Windows installer ships unsigned.** Recipients know and trust the developer. A short install guide covers the SmartScreen warning ("More info → Run anyway") and explains that PCs with Windows 11 Smart App Control turned on will block the app. Signing can be added later without design changes.
+2. **Decided: pause for term review after chapter 1, then run on with hints.** Later `pending_review` terms are injected as clearly labelled, non-binding hints until you approve or reject them. They never become canon without your approval.
+3. **Decided: bulk approval is available.** An "Approve all clean chunks" button works per chapter or for the whole book in Editor view. Reader view uses one confirmation at export instead (item 8). Nothing is approved without a human action.
+4. **Decided: export is EPUB only, and may change layout.** One override stylesheet switches vertical text to horizontal, page direction and language are set for English, and ruby readings are dropped. The original CSS stays untouched. HTML, TXT and bilingual HTML export are out of v1.
+5. **Decided: an app-managed library.** Books live in the app's local data folder, away from OneDrive, iCloud and Dropbox syncing, which can corrupt live SQLite files. "Save a copy" and "Open a copy" handle backups and sharing.
+6. **Decided: Japanese, Chinese and Korean into English only, for now.** The language columns stay in the database so more pairs can be added later.
+7. **Decided: the app is named `iveq`, under the MIT license.** Dependencies must be MIT-compatible, so GPL crates are ruled out and `cargo deny` enforces this in CI. Bundle identifier: `io.iveq.desktop` unless you prefer another; it is hard to change after the first release.
+8. **Decided: one workflow, two views, with Reader view as the default.** Reader view is for someone who knows the story but may not read the source language. They read the English like a book, answer simple questions and point out problems; the LLM does the rest. Editor view is the detailed chunk-by-chunk workspace. Both use the same data and can be switched at any time.
+9. **Decided: users bring their own API key, with OpenCode as the main provider.** Setup offers OpenCode first, then DeepSeek, any other OpenAI-compatible service, or a local model. iveq uses OpenCode's pay-as-you-go credits. Its free models only work inside OpenCode, and its Go subscription is meant for coding-agent traffic, so neither is offered.
+
+**Places where I extended or adjusted your brief:**
+- Added a void token form, `[[TAG_03/]]`, for images, line breaks and footnote markers.
+- IDs use *minimum* padding (`ch01`, later `ch100`). Sorting always uses an ordinal column, because web novels can pass 1,000 chapters.
+- `provider_configs` lives in an app-level database, not the project file. A shared project must never be able to send your API key to someone else's server.
+- `translated` covers both "awaiting critic" and "critic passed", so chunks get a separate `critic_state`.
+- In Reader view, serious critic flags get one automatic fix before a human sees them, and export needs one confirmation instead of chunk-by-chunk approval. Editor view keeps your original rules.
+
+---
+
+## 1. Architecture and ADRs
+
+### ADR-01: Pure Rust core, no sidecar
+- **Why:** every need has a maintained Rust crate. A Python or Node sidecar adds a second runtime to sign and notarize on each OS, larger downloads, and process-lifecycle bugs.
+- **Verified crates:** `tauri` 2.13.1, `rusqlite` 0.44, `quick-xml` 0.43, `html5ever` 0.40, `zip` 9.10, `reqwest` 0.13, `tokio` 1.55, `keyring-core` 1.1, `aho-corasick` 1.1, `unicode-script` 0.5, `encoding_rs`, `chardetng` 1.0.
+- **Avoid:** the `epub` crate (GPL-3.0), and Tauri 3 (still alpha).
+- **Cost accepted:** we write our own OPF/NCX/nav handling, a few hundred lines on `quick-xml`.
+
+### ADR-02: EPUB export by byte-span patching
+- Ingest records the exact byte range of each translatable block in its source document. Export splices translated text into those ranges, last to first.
+- Unchanged ZIP entries are copied raw. `mimetype` is written first and uncompressed.
+- Malformed XHTML goes through `html5ever` once at import. That cleaned copy becomes the reference, and the user sees a warning.
+- **HTML and TXT imports** have no original EPUB to patch, so export builds a simple, clean EPUB 3 from a built-in template (title page, chapters, table of contents, images from HTML).
+- **Why not `rbook`** (Apache-2.0, reads and writes EPUB 2/3): it is a good high-level editor, but we need byte-exact control. We use it as an independent check in tests.
+- **Key invariant:** exporting with no translations and no layout override yields byte-identical content documents.
+
+### ADR-03: SQLite through `rusqlite` with a single writer
+- One dedicated writer thread owns the only write connection. Reads use a small read-only pool.
+- WAL mode, `foreign_keys=ON`, `synchronous=FULL`. The WAL is checkpointed and truncated on close, leaving one portable file.
+- No transaction is ever open across a network call.
+- "Save a copy" uses SQLite's backup API, so it is safe during a run.
+- **Rejected:** `sqlx`. Its async pool adds little here and makes single-writer discipline harder to enforce.
+
+### ADR-04: Job and concurrency model
+- One coordinator task per project. Long jobs run on `tokio` with a cancellation token.
+- **Translation is serial within a book.** Each chunk needs the previous chunk's text, and each chapter needs the previous summary. The critic runs one step behind in parallel.
+- A chapter-parallel "fast mode" is possible later, at some cost to consistency. It is not in v1.
+- **Pause** finishes the current chunk. **Cancel** aborts the request and returns the chunk to `pending`.
+- **Rate limits:** honour `Retry-After`, otherwise use exponential backoff with jitter. A 429 halves that provider's concurrency, which then recovers slowly.
+- **Edits during a run:** each paragraph has a `revision`. A result commits only if the attempt is still current, the revision is unchanged and the paragraph is unlocked. If a human edited meanwhile, the human wins and the LLM text goes to version history.
+- **Crash recovery:** at startup, `translating` becomes `pending` and `running` jobs become `interrupted`. At most the in-flight request per stage is paid for twice.
+
+### ADR-05: Frontend and state sync
+- React 19, TypeScript, Vite, Tailwind, TanStack Query (backend data), TanStack Virtual (long lists), Zustand (UI-only state).
+- **Rust is the source of truth.** The UI reads by command, and typed events tell it what to refetch.
+- Events travel over one Tauri `Channel`, not the global event system. Tauri documents channels as ordered. Global events can be handled out of order and lack fine-grained capability control.
+- Every event carries a sequence number. On a gap or reload the UI refetches a snapshot.
+- **Editor:** CodeMirror 6 on the active row only, with tokens as atomic badges. Raw `contenteditable` behaves differently in each WebView, especially with input methods for Asian languages.
+- **Types:** `ts-rs` 12 generates TypeScript from Rust. `tauri-specta` 2 is still a release candidate, so we avoid depending on it.
+
+### ADR-06: Secrets
+- `keyring-core` plus the per-OS stores: `windows-native-keyring-store`, `apple-native-keyring-store`, `zbus-secret-service-keyring-store`. The `keyring` v4 README points applications using the wider ecosystem to this setup.
+- **Linux without Secret Service:** default to "keep for this session only". Offer an opt-in encrypted file with a passphrase (`argon2` + `chacha20poly1305`). Never write plaintext, and never fall back silently.
+- Keys are write-only over IPC: the UI can set, test or delete a key but never read it.
+- A key is bound to its provider's URL origin. Changing the origin requires re-entering the key.
+
+### ADR-07: Desktop hardening
+- Strict CSP with no remote content. No shell, filesystem or HTTP permission for the WebView; file dialogs open from Rust.
+- Book content is untrusted. It is rendered as text and badges, never as HTML.
+- ZIP import limits entry count, expanded size and compression ratio, and rejects unsafe paths. External XML entities are never resolved.
+- HTTPS is required except for loopback and private-network addresses. Redirects are not followed.
+- DRM-protected EPUBs are detected and refused with a clear message.
+
+### Code layout
+```
+crates/types      IDs, enums, DTOs, error codes (shared contract)
+crates/ingest     parsers, tokenizer, validator, export
+crates/store      SQLite, migrations, repositories
+crates/llm        provider adapters, retries, cost
+crates/pipeline   chunking, context, prompts, QA, coordinator
+src-tauri         thin IPC layer, keyring, packaging
+ui                React app
+```
+`crates/*` must not depend on Tauri, so the full pipeline can be tested headlessly.
+
+---
+
+## 2. Data model and contracts
+
+### 2.1 Tokens
+- Paired: `[[TAG_01]]text[[/TAG_01]]`. Void: `[[TAG_02/]]`. Numbering restarts in each paragraph.
+- `token_map` example:
+```json
+{"01":{"kind":"pair","open":"<em class=\"x\">","close":"</em>"},
+ "02":{"kind":"void","raw":"<a epub:type=\"noteref\" href=\"#n1\"><sup>1</sup></a>","label":"footnote 1"}}
+```
+- Tags wrapping a whole paragraph are lifted out and never shown to the LLM. This removes most converter `<span>` noise.
+- Source text that already looks like a token is stored as a void token, so collisions are impossible.
+- **Valid means:** every token exactly once, correctly nested, with the same parent token as the source. Siblings may be reordered, because word order changes between languages.
+
+### 2.2 Project database (one per book)
+```sql
+CREATE TABLE projects (
+  id TEXT PRIMARY KEY,
+  singleton INTEGER NOT NULL DEFAULT 1 UNIQUE CHECK (singleton = 1),
+  title TEXT NOT NULL,
+  source_lang TEXT NOT NULL,
+  target_lang TEXT NOT NULL,
+  source_format TEXT NOT NULL CHECK (source_format IN ('epub','html','txt')),
+  style_brief TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(style_brief)),
+  settings TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(settings)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE source_files (
+  id INTEGER PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('original','canonical_doc')),
+  path TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  bytes BLOB NOT NULL,
+  UNIQUE (project_id, role, path)
+) STRICT;
+
+CREATE TABLE chapters (
+  id TEXT PRIMARY KEY,                       -- ch01; ch00 = titles, TOC, metadata
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL,
+  source_title TEXT,
+  extract_state TEXT NOT NULL DEFAULT 'pending'
+    CHECK (extract_state IN ('pending','running','done','failed','skipped')),
+  UNIQUE (project_id, ordinal)
+) STRICT;
+
+CREATE TABLE summaries (
+  id INTEGER PRIMARY KEY,
+  chapter_id TEXT NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('chapter_digest','story_so_far')),
+  body TEXT NOT NULL,
+  human_edited INTEGER NOT NULL DEFAULT 0 CHECK (human_edited IN (0,1)),
+  is_current INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0,1)),
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX ux_summary_current ON summaries(chapter_id, kind) WHERE is_current = 1;
+
+CREATE TABLE chunks (
+  id TEXT PRIMARY KEY,                       -- ch01_c00
+  chapter_id TEXT NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN
+    ('pending','translating','translated','qa_failed_deterministic','qa_flagged_llm','approved')),
+  critic_state TEXT NOT NULL DEFAULT 'not_run'
+    CHECK (critic_state IN ('not_run','passed','flagged','error','skipped')),
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  attempt_id TEXT,                           -- guards against late results
+  overlap_paragraph_ids TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(overlap_paragraph_ids)),
+  injected_lore_ids TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(injected_lore_ids)),
+  summary_id INTEGER REFERENCES summaries(id) ON DELETE SET NULL,
+  stale_reason TEXT,                         -- e.g. lore_changed; status is not altered
+  last_error_code TEXT,
+  approved_at TEXT,
+  approved_via TEXT CHECK (approved_via IN ('reviewed','bulk','reader_accepted')),
+  auto_fix_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  UNIQUE (chapter_id, ordinal)
+) STRICT;
+CREATE INDEX ix_chunks_status ON chunks(status);
+
+CREATE TABLE paragraphs (
+  id TEXT PRIMARY KEY,                       -- ch01_p001
+  chapter_id TEXT NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+  chunk_id TEXT REFERENCES chunks(id) ON DELETE SET NULL,
+  ordinal INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN
+    ('body','heading','list_item','table_cell','caption','footnote','toc_label','alt_text','metadata')),
+  source_text TEXT NOT NULL,                 -- tokenized
+  source_hash TEXT NOT NULL,
+  token_map TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(token_map)),
+  doc_path TEXT,
+  byte_start INTEGER,
+  byte_end INTEGER,
+  translated_text TEXT,
+  text_origin TEXT CHECK (text_origin IN ('llm','human','suggestion','memory','rename')),
+  human_edited INTEGER NOT NULL DEFAULT 0 CHECK (human_edited IN (0,1)),
+  revision INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  UNIQUE (chapter_id, ordinal),
+  UNIQUE (chunk_id, id)
+) STRICT;
+CREATE INDEX ix_par_hash ON paragraphs(source_hash);
+
+-- Last line of defence: machine text can never replace a locked human edit.
+CREATE TRIGGER trg_human_lock BEFORE UPDATE OF translated_text ON paragraphs
+WHEN OLD.human_edited = 1 AND NEW.text_origin IN ('llm','memory','rename')
+BEGIN SELECT RAISE(ABORT, 'paragraph_locked'); END;
+
+CREATE TABLE paragraph_versions (
+  id INTEGER PRIMARY KEY,
+  paragraph_id TEXT NOT NULL REFERENCES paragraphs(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  batch_id TEXT,                             -- groups one rename so it can be undone
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX ix_versions_batch ON paragraph_versions(batch_id) WHERE batch_id IS NOT NULL;
+CREATE INDEX ix_versions_par ON paragraph_versions(paragraph_id, id);
+
+CREATE TABLE lorebook_entries (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK (type IN
+    ('character','location','organization','item','term','style_rule')),
+  source_term TEXT NOT NULL,
+  target_term TEXT,
+  pronouns TEXT,
+  speech_style TEXT,
+  notes TEXT,
+  match_mode TEXT NOT NULL DEFAULT 'auto'
+    CHECK (match_mode IN ('auto','exact','word','always')),
+  status TEXT NOT NULL DEFAULT 'pending_review'
+    CHECK (status IN ('pending_review','approved','rejected')),
+  supersedes_id TEXT REFERENCES lorebook_entries(id) ON DELETE CASCADE,
+  origin TEXT NOT NULL CHECK (origin IN ('human','prescan','extract','import')),
+  evidence_paragraph_id TEXT REFERENCES paragraphs(id) ON DELETE SET NULL,
+  revision INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX ix_lore_status ON lorebook_entries(status, type);
+
+CREATE TABLE lorebook_aliases (
+  entry_id TEXT NOT NULL REFERENCES lorebook_entries(id) ON DELETE CASCADE,
+  alias TEXT NOT NULL,
+  alias_norm TEXT NOT NULL,
+  PRIMARY KEY (entry_id, alias)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX ix_alias_norm ON lorebook_aliases(alias_norm);
+
+CREATE TABLE qa_reports (
+  id INTEGER PRIMARY KEY,
+  chunk_id TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
+  attempt_id TEXT NOT NULL,
+  pass TEXT NOT NULL CHECK (pass IN ('deterministic','critic')),
+  ok INTEGER NOT NULL CHECK (ok IN (0,1)),
+  checks TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(checks)),
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX ix_qa_chunk ON qa_reports(chunk_id, id);
+
+CREATE TABLE qa_issues (
+  id INTEGER PRIMARY KEY,
+  report_id INTEGER NOT NULL REFERENCES qa_reports(id) ON DELETE CASCADE,
+  paragraph_id TEXT REFERENCES paragraphs(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK (severity IN ('minor','major')),
+  explanation TEXT NOT NULL,
+  suggested_revision TEXT,
+  based_on_revision INTEGER,
+  resolution TEXT NOT NULL DEFAULT 'open'
+    CHECK (resolution IN ('open','accepted','dismissed','superseded'))
+) STRICT;
+CREATE INDEX ix_issue_open ON qa_issues(paragraph_id) WHERE resolution = 'open';
+
+CREATE TABLE review_comments (
+  id INTEGER PRIMARY KEY,
+  chunk_id TEXT NOT NULL,
+  paragraph_id TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'other' CHECK (category IN
+    ('wrong_name','wrong_speaker','confusing','too_stiff','other')),
+  body TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','applied','resolved')),
+  applied_attempt_id TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (chunk_id, paragraph_id) REFERENCES paragraphs(chunk_id, id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX ix_comments ON review_comments(chunk_id, paragraph_id, state);
+
+-- Questions a reader can answer from knowing the story.
+CREATE TABLE reader_questions (
+  id INTEGER PRIMARY KEY,
+  chapter_id TEXT NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+  entry_id TEXT NOT NULL REFERENCES lorebook_entries(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('pronouns','spelling','term_choice','speech_style')),
+  options TEXT NOT NULL CHECK (json_valid(options)),
+  best_guess TEXT NOT NULL,
+  answer TEXT,
+  state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','answered','dismissed')),
+  created_at TEXT NOT NULL,
+  UNIQUE (entry_id, kind)
+) STRICT;
+CREATE INDEX ix_questions_open ON reader_questions(chapter_id) WHERE state = 'open';
+
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('prescan','translate','retry','extract','qa','export')),
+  scope TEXT NOT NULL CHECK (json_valid(scope)),
+  state TEXT NOT NULL CHECK (state IN
+    ('queued','running','paused','interrupted','succeeded','failed','cancelled')),
+  pause_reason TEXT,
+  done_units INTEGER NOT NULL DEFAULT 0,
+  total_units INTEGER NOT NULL DEFAULT 0,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX ux_one_active_job ON jobs(project_id)
+  WHERE state IN ('running','paused') AND kind <> 'export';
+
+CREATE TABLE llm_calls (
+  id INTEGER PRIMARY KEY,
+  job_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,
+  chunk_id TEXT REFERENCES chunks(id) ON DELETE SET NULL,
+  attempt_id TEXT NOT NULL,
+  stage TEXT NOT NULL CHECK (stage IN ('translator','extractor','critic')),
+  model TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  input_tokens INTEGER,
+  cached_tokens INTEGER,
+  output_tokens INTEGER,
+  usage_estimated INTEGER NOT NULL DEFAULT 0,
+  cost_micros INTEGER,
+  latency_ms INTEGER,
+  outcome TEXT NOT NULL,
+  raw_response TEXT,                         -- kept only on failure
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX ix_calls_job ON llm_calls(job_id);
+```
+
+### 2.3 App database (one per installation)
+```sql
+CREATE TABLE provider_configs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('opencode','deepseek','openai_compatible','ollama','hosted_proxy')),
+  base_url TEXT NOT NULL,
+  key_ref TEXT,                              -- keyring lookup name, never the key
+  capabilities TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(capabilities)),
+  max_concurrency INTEGER NOT NULL DEFAULT 2,
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE stage_defaults (
+  stage TEXT PRIMARY KEY CHECK (stage IN ('translator','extractor','critic')),
+  provider_id TEXT NOT NULL REFERENCES provider_configs(id) ON DELETE CASCADE,
+  model TEXT NOT NULL,
+  temperature REAL,
+  extra TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(extra))
+) STRICT;
+
+CREATE TABLE model_prices (
+  provider_kind TEXT NOT NULL,
+  model TEXT NOT NULL,
+  effective_from TEXT NOT NULL,
+  rates TEXT NOT NULL CHECK (json_valid(rates)),   -- includes peak windows
+  user_override INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (provider_kind, model, effective_from)
+) STRICT;
+
+CREATE TABLE library (
+  project_id TEXT PRIMARY KEY,
+  path TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  last_opened_at TEXT
+) STRICT;
+```
+
+**Migrations:** numbered and forward-only, tracked with `PRAGMA user_version` by a small built-in runner (`rusqlite_migration` does not support `rusqlite` 0.44 yet). The app copies the project file before migrating, and refuses files from a newer app version.
+
+### 2.4 Chunk state machine
+- `pending` → `translating` → deterministic checks → `translated`, or `qa_failed_deterministic` once retries run out.
+- `translated` → critic → stays `translated` (passed or minor issues), or becomes `qa_flagged_llm` (any major issue).
+- `translated` or `qa_flagged_llm` → `approved`, by human action only.
+- `approved_via` records how: `reviewed`, `bulk`, or `reader_accepted` (the single export confirmation in Reader view). The app never presents `reader_accepted` text as reviewed.
+- **Uncertain passage** (Reader view) means a paragraph with an open major issue. It is a label for readers, not a new status.
+- **Clean**, for bulk approval, means `translated`, critic passed, not stale, and no open issues or comments. The button shows the count and asks for confirmation first.
+- `qa_failed_deterministic` must pass the deterministic checks again after a human edit before it can be approved.
+- Any edit to an `approved` chunk returns it to `translated`. Comment-to-retry returns a chunk to `pending`.
+
+### 2.5 Lorebook JSON
+```json
+{"format":"novel-lorebook","version":1,"source_lang":"ja","target_lang":"en",
+ "entries":[{"type":"character","source_term":"黒崎","target_term":"Kurosaki",
+   "aliases":["黒崎さん"],"pronouns":"he/him","speech_style":"blunt, short sentences",
+   "notes":"","match_mode":"auto","status":"approved"}]}
+```
+- Imports are schema-checked and size-limited, and arrive as `pending_review`. An import preview offers "Approve all" as an explicit choice.
+- Unknown fields are ignored with a warning. A higher `version` is refused.
+
+### 2.6 IPC commands
+All return `Result<T, AppError>`, where `AppError = {code, message, retryable, details?}`.
+
+**Library and ingest**
+- `library_list() -> ProjectCard[]`
+- `project_open(projectId) -> ProjectOverview`, `project_close()`, `project_delete(projectId)`
+- `project_save_copy() -> path?`, `project_open_copy() -> projectId?` (native dialogs)
+- `ingest_pick_file() -> IngestPreview?` (detected chapters, encoding, warnings)
+- `ingest_commit(previewId, {title, sourceLang: 'ja'|'zh'|'ko', chapterRules}) -> projectId`
+
+**Providers**
+- `provider_list()`, `provider_save(config)`, `provider_delete(id)`
+- `provider_set_key(id, key, storage)`, `provider_delete_key(id)`
+- `provider_test(id, model) -> {ok, latencyMs, capabilities, error?}`
+- `provider_models(id) -> ModelInfo[]` (names, live prices, and which ones iveq can use)
+- `stage_settings_get()`, `stage_settings_set(stage, settings)`
+- `cost_estimate(scope) -> {perChapter, total, low, high, assumptions}`
+
+**Context and lorebook**
+- `style_brief_get()`, `style_brief_set(brief)`
+- `lore_list({status?, type?, query?, page})`, `lore_upsert(entry, expectedRevision)`
+- `lore_review(ids, 'approve'|'reject')`, `lore_delete(id)`
+- `lore_impact(id) -> chunkIds[]`, `lore_import() -> ImportPreview?`, `lore_import_commit(previewId, approveAll)`, `lore_export() -> path?`
+- `summary_get(chapterId)`, `summary_set(chapterId, kind, body)`
+
+**Jobs**
+- `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume(id)`, `job_cancel(id)`, `job_list()`
+
+**Review**
+- `chapter_tree(filter)`, `chunk_get(chunkId) -> ChunkView`
+- `tokens_validate(paragraphId, text) -> TokenIssue[]`
+- `paragraph_save(paragraphId, text, expectedRevision) -> ParagraphView`
+- `paragraph_unlock(paragraphId)`, `paragraph_history(paragraphId)`, `paragraph_restore(versionId)`
+- `issue_accept(issueId)`, `issue_dismiss(issueId)`
+- `comment_add(paragraphId, body)`, `comment_update(id, body)`, `comment_delete(id)`
+- `chunk_retry_with_comments(chunkId) -> jobId`
+- `chunk_approve(chunkIds)`, `chunk_unapprove(chunkId)`, `chunk_approve_clean(scope) -> count`
+
+**Reader view**
+- `reader_chapter(chapterId) -> {title, paragraphs[]}` (clean English, with source on request)
+- `reader_note(paragraphId, category, body?) -> NoteOutcome` (says which fix the app proposes)
+- `question_list(state)`, `question_answer(id, answer)`, `question_dismiss(id)`
+- `rename_preview(entryId, newTarget) -> {matches[], lockedSkipped}`, `rename_apply(previewId)`, `rename_undo(renameId)`
+- `uncertain_list() -> UncertainPassage[]`
+- `view_set('reader'|'editor')`
+
+**Export and app**
+- `export_check() -> {blockers[], warnings[]}`
+- `export_run({allowDraft, acceptAsReader, layoutOverride}) -> jobId` (native save dialog)
+- `update_check()`, `update_install()`, `app_subscribe(channel) -> Snapshot`
+
+### 2.7 Events (on the `app_subscribe` channel)
+Each is `{seq, projectId?, type, payload}`:
+- `job.state`: `{jobId, state, pauseReason?, errorCode?}`
+- `job.progress`: `{jobId, done, total, currentChunkId?}`, at most 4 per second
+- `job.backoff`: `{jobId, providerId, resumeAt, reason}`
+- `job.usage`: `{jobId, inputTokens, cachedTokens, outputTokens, costMicros, estimated}`
+- `chunk.changed`: `{chunkId, status, criticState, openIssues}`
+- `paragraph.changed`: `{paragraphId, revision}`
+- `questions.changed`: `{openCount}`
+- `lore.changed`: `{pendingCount}`; `summary.changed`: `{chapterId}`
+- `update.available`: `{version, notes, canSelfInstall}`
+
+---
+
+## 3. LLM pipeline
+
+### 3.1 Context budget (starting values, tuned in M1)
+- Source chunk: target 1,500 tokens, maximum 2,500 tokens or 40 paragraphs. Prefer boundaries at scene breaks.
+- Rules, style brief and examples: up to 1,500. Summary: up to 800. Lorebook: up to 1,000. Overlap: up to 400.
+- Output reserve: 2.5 times the source estimate.
+- A paragraph over the maximum gets its own chunk and is never split.
+- Chunk boundaries freeze once a chapter starts. Changing chunk size affects untouched chapters only.
+- **Small local models:** a compact profile with 500-token chunks and shorter context.
+- **Token counting:** a per-script estimate, corrected continuously from the provider's reported usage. No single tokenizer fits every provider.
+
+### 3.2 Prompt order
+1. Fixed rules, then style brief and examples (same for the whole book)
+2. Rolling summary (same for the chapter)
+3. Matched lorebook entries, then overlap, then source paragraphs (new each chunk)
+
+Order matters for cost. DeepSeek caches repeated prefixes automatically, and `deepseek-flash` cache hits cost 1/50 of misses. The output schema is also kept identical on every call, so it should not disturb the prefix.
+
+### 3.3 Rolling summary
+- Each chapter yields a digest (about 100 tokens) and an updated "story so far" (up to 500 tokens).
+- Context contains the story so far plus the last three digests, so it stays bounded however long the book is.
+- Every 10 chapters, the story is rebuilt from the digests instead of the previous summary, which limits accumulated error.
+- Human-edited summaries are never overwritten and feed the next chapter. Editing an old one marks later chapters stale but does not rerun them.
+
+### 3.4 Overlap
+- The last 1–2 translated paragraphs of the same chapter, source and translation, marked read-only.
+- Overlap never crosses a chapter boundary or includes a failed paragraph.
+- If the model returns an overlap ID, it is discarded and logged.
+
+### 3.5 Alias matching
+- Match on text with tokens removed, so a name split by italics still matches. Normalize with NFKC and case folding, and keep a map back to the original positions.
+- One `aho-corasick` pass, longest match wins.
+- **Japanese and Chinese:** no word boundaries. One-character aliases need explicit opt-in. Simplified and traditional forms are separate aliases.
+- **Korean:** check the left boundary only, because particles attach on the right.
+- **Latin-letter terms inside CJK text:** whole-word matching.
+- **Pending terms:** matched the same way, but sent in a separate "unconfirmed suggestions" block, after approved entries and first to be dropped over budget. An approved entry always wins over a pending change to it. Rejected terms are never sent. The critic checks `glossary_violation` against approved entries only.
+- Hints used are also recorded in `injected_lore_ids`. Rejecting or changing one marks the chunks that used it stale.
+- Over budget, rank by type (characters first), then frequency in the chunk. Dropped entries are logged.
+
+### 3.6 Translator contract
+Input block:
+```json
+{"overlap_read_only":[{"id":"ch01_p011","source":"...","translation":"..."}],
+ "locked_read_only":[{"id":"ch01_p013","source":"...","translation":"..."}],
+ "translate":[{"id":"ch01_p012","text":"[[TAG_01]]待て[[/TAG_01]]、と彼は言った。"}]}
+```
+Output schema:
+```json
+{"type":"object","additionalProperties":false,"required":["paragraphs"],
+ "properties":{"paragraphs":{"type":"array","items":{
+   "type":"object","additionalProperties":false,"required":["id","text"],
+   "properties":{"id":{"type":"string"},"text":{"type":"string"}}}}}}
+```
+**Structured output levels**, chosen by a probe during "Test Connection":
+1. Strict JSON Schema response format
+2. Strict tool call (DeepSeek, currently on its beta URL)
+3. JSON mode plus our own validation
+4. Delimited plain text, for weak local models
+
+**Provider details the adapters must handle:**
+- **OpenCode** serves every text model through one OpenAI-style address, `https://opencode.ai/inference/openai/v1`, so one adapter covers them all. Its public model list includes prices, context size and structured-output support. Models marked free are hidden, with the reason shown.
+- **DeepSeek** turns thinking on by default and then silently ignores `temperature`. We send thinking disabled for the translator unless the user enables it.
+- **DeepSeek** JSON mode can return only whitespace with a normal finish. Treat that as a retryable empty response.
+- **Ollama** defaults to a 4k context below 24 GiB of VRAM, too small for our normal prompt. We use its native API to set context size, and treat reported input far below our estimate as truncation.
+
+### 3.7 Retry and escalation
+- **Network errors, 5xx, 429:** back off, up to 6 tries. These do not count toward `retry_count`.
+- **Invalid key or no credit:** pause the job immediately and ask the user.
+- **Output cut off:** split the request in half by paragraph. The stored chunk does not change.
+- **Refusal or content filter:** no blind retries. Mark `provider_refusal` and offer another model for that chunk.
+- **Deterministic check failure**, up to 3 attempts:
+  1. Resend only the failing paragraphs, with exact errors ("`ch01_p012`: `[[/TAG_01]]` missing").
+  2. Translate each failing paragraph separately.
+  3. Mark `qa_failed_deterministic` and continue with the next chunk.
+- Passing paragraphs are saved between attempts. Three failed chunks in a row pause the job, since that points to a bad model or setting.
+
+### 3.8 Comments and locks in retry prompts
+- Locked paragraphs appear only under `locked_read_only`, never in `translate`. The database trigger backs this up.
+- Each comment sits beside its paragraph, with the previous translation: `{"id":"ch01_p012","text":"...","previous":"...","reviewer_comments":["Too formal"]}`.
+- Paragraphs without comments may change too, for flow. The user can choose "only commented paragraphs".
+- A comment on a locked paragraph asks: unlock and retry, or keep the edit?
+
+### 3.9 Extractor contract (pre-scan and post-chapter)
+```json
+{"chapter_digest":"...","story_so_far":"...",
+ "entries":[{"action":"new","target_entry_id":null,"type":"character",
+   "source_term":"黒崎","target_term":"Kurosaki","aliases":[],"pronouns":null,
+   "speech_style":null,"evidence_paragraph_id":"ch01_p012","reason":"..."}]}
+```
+- `action` is `new` or `update`. Code, not the model, checks that `source_term` occurs in the cited paragraph; if not, the entry is dropped.
+- Everything is stored as `pending_review`. Updates point at the approved entry via `supersedes_id`, and the UI shows a diff.
+- Previously rejected terms are not proposed again.
+- Extraction failure never blocks translation. The previous summary is carried forward with a warning.
+
+### 3.10 Deterministic QA
+- `all_paragraphs_present`: exact ID set, no duplicates, no empty text.
+- `tokens_valid`: the rules in 2.1.
+- `no_source_script_leak`: flag any Han, kana or Hangul left in the English text, except in approved target terms. CJK punctuation such as 「」 is a separate, minor warning.
+- `length_ratio_ok`: a range per source language, checked over the chunk, and per paragraph only above 40 characters. Ranges are calibrated from sample books in M1.
+- A human can dismiss a script or length failure. ID and token failures can never be dismissed.
+
+### 3.11 Critic contract
+```json
+{"issues":[{"paragraph_id":"ch01_p012","category":"tone_drift","severity":"major",
+  "explanation":"...","suggested_revision":null}]}
+```
+- Categories: `unnatural_dialogue`, `cadence`, `glossary_violation`, `tone_drift`, `mistranslation`, `omission`.
+- Suggestions pass token validation first. An invalid one shows as an explanation without an Accept button.
+- "Accept Suggestion" counts as a human decision, so it sets `human_edited`. It is refused if the paragraph has changed since the critique.
+- Critic failure never blocks work: the chunk stays `translated` with `critic_state = error`.
+- **Editor view:** major issues are not retried automatically; the human decides.
+- **Reader view:** see 3.12.
+
+### 3.12 Reader view automation
+- **Automatic fix:** each chunk with major issues gets one retry of the flagged paragraphs, with the critique in the prompt. The result must pass the deterministic checks, then goes to the critic again.
+- The new text is kept only if it has fewer major issues. Otherwise the earlier text stays. Anything still flagged becomes an uncertain passage.
+- The job records which policy applied when it started. Switching views mid-run never changes a running job.
+- **Questions:** code builds them from pending lorebook entries using fixed templates, with the extractor's proposal as the best guess. At most 10 after chapter 1 and 3 per later chapter, most frequent terms first.
+- Answering approves the entry, so it is still a human decision. Unanswered questions stay pending and are used only as hints.
+- **"Something's off" notes** map to fixes: wrong name → rename; wrong speaker, confusing or too stiff → re-translate that paragraph with the note. If the same complaint recurs, the app offers a style brief change.
+- **Rename everywhere** is deterministic: whole-word replacement, including possessives, in unlocked paragraphs and never inside tokens. It shows a preview, saves history and can be undone.
+- A pronoun change cannot be done by find-and-replace. It offers to re-translate affected chunks, with the cost shown first.
+
+### 3.13 Cost
+- Cost is the provider's reported usage multiplied by the price. OpenCode prices come live from its model list; other providers use a dated price table that users can override. The UI always labels it "estimated".
+- DeepSeek charges double on weekdays at 01:00–04:00 and 06:00–10:00 UTC. The estimator accounts for this and offers "wait for off-peak".
+- Illustration on `deepseek-flash`, off-peak: 150 chunks, each with about 3.5k uncached input and 2k output plus a critic pass, comes to roughly $0.45, or double at peak.
+- An optional spending limit pauses the job.
+- Reader view estimates include a margin for automatic fixes.
+
+---
+
+## 4. UI and UX
+
+### 4.1 Screens
+- **Library:** book cards with progress, plus Import.
+- **Setup wizard:** provider (OpenCode first) → key, with a link to where it is created → Test Connection → sample cost.
+- **Import preview:** detected chapters, language, encoding, warnings.
+- **Book setup:** style brief form with presets, term scan, lorebook import.
+- **Reader view (default):** the English text laid out like a book, with chapter navigation, a "Something's off" button on each paragraph, tap to see the original, a Questions inbox and an uncertain passages list. No chunks, tokens or status badges.
+- **Editor view:** chapter tree, bilingual reader, right-hand panel (Lorebook / Summary / Issues), job bar.
+- **Export dialog** and **Settings** (providers, per-stage models, prices, updates).
+
+### 4.2 Main journeys
+1. **First run:** the wizard explains what an API key is, links to the provider's page and offers "Use a local model". Users can skip it and still import and look around.
+2. **Import to first chapter:** import → confirm chapters → style preset → scan chapter 1 → answer a few questions → translate chapter 1 → read.
+3. **Batch run:** estimate → start → pause after chapter 1 for questions (Reader) or term review (Editor) → resume → read finished chapters while it runs. Later questions wait in the inbox and never stop the run.
+4. **Read and correct (Reader):** read → "Something's off" → pick a reason → see the proposed fix → apply it here or everywhere.
+5. **Review (Editor):** filter Flagged → next issue → accept, edit or comment → re-translate → approve. Fully usable by keyboard.
+6. **Export:** Reader confirms once ("Export with 3 uncertain passages?"). Editor: check → fix or override blockers → save → open folder.
+
+### 4.3 Error states
+- **Broken token while editing:** the row shows which badge is missing and offers "Insert missing". The draft is kept locally, but saving is blocked until it is valid.
+- **Invalid key:** the job pauses, a banner opens the key field, and the job resumes after a successful test.
+- **Rate limit:** the job bar shows "Provider is busy, retrying in 0:42". No popup.
+- **After a crash:** "Your last run stopped at chapter 7, chunk 3. Everything before it is saved." Resume or Not now. A run never restarts by itself, because it spends money.
+- **Edit conflict:** both versions are shown and the user's text is never lost.
+- **Missing or broken text in Reader view:** "2 passages couldn't be translated", with Try again, Try another model, or Open in Editor view. These always block export unless it is saved as a draft; broken tokens block even a draft.
+- **Honest quality notice:** Reader view states at setup and export that the text is machine-translated and some mistakes may go unnoticed.
+- **Export gate (Editor):** lists unapproved chunks with links. "Export draft anyway" needs a separate confirmation and marks the file as a draft. Broken tokens cannot be overridden.
+- **Disk full or read-only file:** the job pauses at once and nothing is marked done.
+
+---
+
+## 5. Packaging and release
+
+- **Windows x64 (primary target):** one NSIS `setup.exe` you can send to people, with per-user install and no admin rights. The WebView2 bootstrapper runs if WebView2 is missing, which needs internet access.
+- **macOS (secondary):** separate Apple Silicon and Intel DMGs. Without a paid Apple Developer account ($99/year) they cannot be notarized, and macOS will warn users. Notarization waits until there is real Mac demand.
+- **Linux x64 (secondary):** AppImage, `.deb` and `.rpm`, built on Ubuntu 22.04 for the oldest practical glibc and WebKitGTK 4.1. ARM64 later.
+- **CI on every change:** format, lint, Rust and UI tests on all three OSes, `cargo deny` for licenses and advisories, and a generated-types check.
+- **Release:** version tag → builds (signed once a certificate exists) → draft GitHub release → smoke test on a clean Windows machine → manual publish.
+- **Updates:** a static `latest.json` on the release page with `stable` and `beta` channels. Updates never install during a running job.
+- **Linux updates:** AppImage self-updates. `.deb` and `.rpm` users get a notice and a link; I have not confirmed self-update support for those formats.
+- **Updater signing key:** separate from OS signing. If it is lost, installed copies can never update again, so keep an offline backup from day one.
+- **SmartScreen:** unsigned installers can trigger a warning, and Smart App Control blocks unknown unsigned apps with no per-app exception. Signing avoids the block, but a newly signed release can still show a warning until reputation builds. The build has a signing step that stays off until a certificate is configured. Publish a SHA-256 checksum so recipients can verify the file.
+- **"Single double-clickable file":** true on Windows, apart from the possible warning above. An AppImage may first need marking as executable.
+
+---
+
+## 6. Risks and open questions
+
+### 6.1 Edge cases with proposed defaults
+- **Footnotes:** the marker is one void token. The note body is an ordinary paragraph.
+- **Tables:** each cell is a paragraph. **Images:** void tokens. **Alt text:** translated as its own paragraph.
+- **Ruby:** the LLM gets the base text, with the reading as a hint. The original is kept in `token_map`.
+- **Code, MathML, SVG:** opaque, never translated. Text inside images is out of scope and reported at import.
+- **Line breaks as paragraphs:** a block with three or more `<br>` is split into one paragraph per line.
+- **Text files:** detect Shift_JIS, GB18030 and EUC-KR. Paragraph and chapter rules are adjustable in the import preview.
+- **Changed lorebook entries:** affected chunks are marked stale, and the user is offered "Re-translate 12 affected chunks". Locked paragraphs stay as they are.
+- **Translation memory:** v1 reuses exact repeats only. Fuzzy matching is deferred.
+
+### 6.2 Main risks
+- **Token damage by weaker models** is the biggest technical risk. M0 measures it before the format is frozen.
+- **Consistency over long books** depends on timely term review and on summary quality.
+- **Undetected mistranslations** are the accepted trade-off of Reader view. Mitigations are the automatic fix, the uncertain list, the notice and Editor view. F measures how many errors the critic misses.
+- **Speed:** serial translation of a full novel may take hours. The UI must set that expectation.
+- **WebKitGTK:** input methods, scrolling and AppImage behaviour vary by distribution. Tested from M0.
+- **Provider drift:** models, prices and defaults change often. Capabilities are probed, and prices are data rather than code.
+- **Copyright and privacy:** book text goes to the chosen provider. The wizard says so plainly and points to local models.
+
+### 6.3 Milestones
+**M0: Contracts and spikes** (sequential)
+- Freeze `crates/types`, the schema, IPC types and token grammar.
+- Spike 1: byte-span round trip on 20 varied EPUBs. Spike 2: token survival on three models. Spike 3: CodeMirror badges and Asian input on all three WebViews.
+- *Done when:* spike results are written up and you approve any changes to this brief.
+
+**M1: Headless pipeline** (A, B and C in parallel)
+- *Done when:* a test program takes an EPUB to a translated EPUB against a mock provider, survives being killed at any point, and passes EPUBCheck with no new errors. TXT and HTML inputs also produce a valid EPUB.
+
+**M2: Reader view** (D joins)
+- Wizard, import, questions, full-book translation, reading, "Something's off", rename everywhere, automatic fixes, uncertain list, export.
+- *Done when:* someone non-technical who cannot read the source language takes a whole short book from import to EPUB unaided, on a clean machine.
+
+**M3: Editor view**
+- Side-by-side workspace, token editing, QA highlights, comments, lorebook queue, summaries, bulk approval, cost display.
+- *Done when:* every action in 2.6 works in the UI, and a 2,000-chapter book scrolls smoothly.
+
+**M4: Release hardening**
+- Windows installer and install guide, updater, accessibility pass, failure injection. No OS signing or notarization in v1.
+- *Done when:* a Windows beta sent as a file installs on a clean PC and updates itself to a second beta. macOS and Linux builds launch and pass a smoke test.
+
+### 6.4 Sub-agent workstreams
+Each owns its folder. Changes to `crates/types` go through the orchestrator.
+
+- **A. EPUB and tokenizer** (`crates/ingest`)
+  - *Accept:* unmodified round trip is byte-identical; no token loss; malicious archives rejected.
+  - *Tests:* property tests on token round trips, fuzzing, a corpus of public-domain and generated EPUBs, EPUBCheck in CI only.
+- **B. SQLite and state** (`crates/store`)
+  - *Accept:* no illegal state transitions; locked text cannot be overwritten; migrations work from every earlier version.
+  - *Tests:* kill-during-write loops, simultaneous edit and job commit, migration fixtures.
+- **C. LLM pipeline** (`crates/llm`, `crates/pipeline`)
+  - *Accept:* every error in 3.7 follows its path; automatic fixes never run twice on a chunk or touch locked text; the prompt never exceeds its budget; cost matches the fixtures.
+  - *Tests:* mock HTTP server with scripted failures, prompt snapshots, alias cases per language. Live tests are opt-in with your key and a spending cap.
+- **D. Frontend** (`ui`)
+  - *Accept:* the journeys in 4.2 and error states in 4.3 all work; keyboard-only review is possible.
+  - *Tests:* components against a mock IPC layer, so D can start right after M0, plus end-to-end runs on Windows and Linux and a manual macOS checklist.
+- **E. Desktop shell and release** (`src-tauri`, CI)
+  - *Accept:* minimal permissions; keys never appear in logs, files or IPC replies; reproducible release steps.
+  - *Tests:* permission audit, secret scan of logs, install and update on clean virtual machines. Starts in M0 with a Windows installer, so install problems show up early.
+- **F. Quality evaluation** (`evals`, from M1)
+  - *Accept:* a fixed sample for each of Japanese, Chinese and Korean, scored for token survival, term consistency and critic precision against human labels.
+
+**Order:** M0 → A, B, C and E in parallel, with D on mock IPC → integration at M2 (Reader view) → D and C lead M3 (Editor view) → E leads M4.
+
+---
+
+## 7. Sources
+- Tauri: [channels and events](https://v2.tauri.app/develop/calling-frontend/), [updater](https://v2.tauri.app/plugin/updater/), [Windows signing](https://v2.tauri.app/distribute/sign/windows/), [macOS signing](https://v2.tauri.app/distribute/sign/macos/), [AppImage](https://v2.tauri.app/distribute/appimage/)
+- DeepSeek: [pricing](https://api-docs.deepseek.com/quick_start/pricing), [JSON mode](https://api-docs.deepseek.com/guides/json_mode), [strict tools](https://api-docs.deepseek.com/guides/tool_calls), [thinking mode](https://api-docs.deepseek.com/guides/thinking_mode), [caching](https://api-docs.deepseek.com/guides/kv_cache)
+- OpenCode: [models, endpoints and privacy](https://opencode.ai/docs/zen/), [Go terms of use](https://opencode.ai/docs/go/)
+- [Ollama context length](https://docs.ollama.com/context-length), [keyring-rs](https://github.com/open-source-cooperative/keyring-rs), [rbook](https://docs.rs/crate/rbook/latest), [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart), [SQLite WAL](https://www.sqlite.org/wal.html)
+- Crate versions and licenses: crates.io API. npm versions: npm registry.
