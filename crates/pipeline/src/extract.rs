@@ -77,9 +77,9 @@ pub(crate) async fn chapter(e: &Engine, run: &Run, ch: &ChapterRow) -> Result<()
             repo::save_summary(tx, &id, SummaryKind::ChapterDigest, &digest, false)?;
             repo::save_summary(tx, &id, SummaryKind::StorySoFar, story.as_deref().unwrap_or_default(), false)?;
             repo::set_extract_state(tx, &id, "done")?;
-            if pause.is_some() {
+            if let (Some(_), Some(job)) = (pause, &job) {
                 // Same transaction, so a crash here cannot skip the pause.
-                repo::set_job(tx, &job, JobState::Paused, pause, None)?;
+                repo::set_job(tx, job, JobState::Paused, pause, None)?;
             }
             let pending = repo::lore(tx)?.iter().filter(|l| l.status == LoreStatus::PendingReview).count();
             Ok((pending as u32, repo::open_questions(tx)?.len() as u32))

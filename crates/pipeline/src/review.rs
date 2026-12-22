@@ -34,7 +34,13 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &str, id: &str) -> Res
     let mut result = ReviewResult { issues: vec![], fixes: vec![], tried_fix: false };
     if e.settings.policy == ViewMode::Reader && fixed == 0 && issues.iter().any(is_major) {
         result.tried_fix = true;
-        for (revised, remarks) in fix(e, run, id, &attempt, &ctx, &rows, &issues).await? {
+        let mut serious = Remarks::new();
+        for i in issues.iter().filter(|i| is_major(i)) {
+            serious.entry(i.paragraph_id.clone().unwrap_or_default()).or_default().push(i.explanation.clone());
+        }
+        for (revised, remarks) in fix(e, run, id, &attempt, &ctx, &rows, &serious).await? {
+            // Without a second opinion the first text stays.
+            let Some(remarks) = remarks else { continue };
             let count = |list: &[NewIssue]| list.iter().filter(|i| is_major(i) && about(i, &revised.id)).count();
             // Keep the new text only when the critic likes it better.
             if count(&remarks) < count(&issues) {
@@ -55,6 +61,69 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &str, id: &str) -> Res
     if let Some(status) = e.store.write(move |tx| repo::apply_review(tx, &c, &attempt, result)).await? {
         let flagged = status == ChunkStatus::QaFlaggedLlm;
         e.chunk_changed(id, status, if flagged { CriticState::Flagged } else { CriticState::Passed }, open);
+    }
+    Ok(())
+}
+
+pub(crate) type Remarks = BTreeMap<String, Vec<String>>;
+
+/// Applies a person's remarks. The new text replaces the old whatever the critic
+/// thinks of it, but what the critic finds is still shown.
+pub(crate) async fn revise(e: &Engine, run: &Run, remarks: Remarks) -> Result<Vec<String>, Stop> {
+    let all = e.store.read(repo::all_paragraphs)?;
+    let mut by_chunk: BTreeMap<String, Remarks> = BTreeMap::new();
+    for (id, r) in remarks {
+        if let Some(chunk) = all.iter().find(|p| p.id == id && p.translated.is_some()).and_then(|p| p.chunk_id.clone())
+        {
+            by_chunk.entry(chunk).or_default().insert(id, r);
+        }
+    }
+    let mut changed = Vec::new();
+    for (chunk, remarks) in by_chunk {
+        let mut rows: Vec<ParagraphRow> =
+            all.iter().filter(|p| p.chunk_id.as_deref() == Some(&chunk)).cloned().collect();
+        rows.sort_by_key(|p| p.ordinal);
+        let sources: Vec<&str> = rows.iter().map(|p| p.source_text.as_str()).collect();
+        let lore = e.store.read(|db| Ok(Matcher::new(repo::lore(db)?).find(&sources, 40)))?;
+        let ctx = Context { lore, ..Context::default() };
+        let attempt = e.store.read(|db| {
+            Ok(db.query_row("SELECT attempt_id FROM chunks WHERE id=?1", [&chunk], |r| r.get::<_, Option<String>>(0))?)
+        })?;
+        let attempt = attempt.unwrap_or_default();
+        let (mut fixes, mut issues) = (Vec::new(), Vec::new());
+        for (p, found) in fix(e, run, &chunk, &attempt, &ctx, &rows, &remarks).await? {
+            let text = p.translated.unwrap_or_default();
+            fixes.push(MachineText { id: p.id, revision: p.revision - 1, text, origin: TextOrigin::Llm });
+            issues.extend(found.unwrap_or_default());
+        }
+        let saved = e.store.write(move |tx| repo::apply_revision(tx, &chunk, &attempt, &fixes, issues)).await?;
+        for (id, revision) in saved {
+            e.emit(AppEvent::ParagraphChanged { paragraph_id: id.clone(), revision });
+            changed.push(id);
+        }
+    }
+    Ok(changed)
+}
+
+/// Brings text in line with terms and pronouns that were decided after it was
+/// written. Only Reader view does this by itself.
+pub(crate) async fn refresh_stale(e: &Engine, run: &Run) -> Result<(), Stop> {
+    if e.settings.policy != ViewMode::Reader {
+        return Ok(());
+    }
+    let (rows, lore, stale) = e.store.read(|db| Ok((repo::all_paragraphs(db)?, repo::lore(db)?, repo::stale(db)?)))?;
+    let approved = Matcher::new(lore.into_iter().filter(|l| l.status == LoreStatus::Approved).collect());
+    for chunk in stale {
+        let remarks: Remarks = (rows.iter())
+            .filter(|p| p.chunk_id.as_deref() == Some(&chunk) && !p.human_edited)
+            .filter(|p| !approved.find(&[&p.source_text], 1).approved.is_empty())
+            .map(|p| {
+                let remark = "Names and pronouns must follow the glossary. Keep everything else as it is.";
+                (p.id.clone(), vec![remark.to_string()])
+            })
+            .collect();
+        revise(e, run, remarks).await?;
+        e.store.write(move |tx| repo::clear_stale(tx, &chunk)).await?;
     }
     Ok(())
 }
@@ -109,9 +178,9 @@ fn known(run: &Run, rows: &[ParagraphRow], i: crate::prompt::CriticIssue) -> Opt
     })
 }
 
-/// Translates the seriously flagged paragraphs again with the remarks, and has the
-/// result reviewed. Nothing is saved here. Returned rows carry the new text and
-/// the revision it would get.
+/// Translates paragraphs again with remarks, and has the result reviewed. Nothing
+/// is saved here. Returned rows carry the new text and the revision it would get;
+/// the review is `None` if the critic is off or gave no usable answer.
 async fn fix(
     e: &Engine,
     run: &Run,
@@ -119,14 +188,10 @@ async fn fix(
     attempt: &str,
     ctx: &Context,
     rows: &[ParagraphRow],
-    issues: &[NewIssue],
-) -> Result<Vec<(ParagraphRow, Vec<NewIssue>)>, Stop> {
-    let mut remarks: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for i in issues.iter().filter(|i| is_major(i)) {
-        remarks.entry(i.paragraph_id.as_deref().unwrap_or_default()).or_default().push(i.explanation.clone());
-    }
+    remarks: &Remarks,
+) -> Result<Vec<(ParagraphRow, Option<Vec<NewIssue>>)>, Stop> {
     let flagged: Vec<ParagraphRow> =
-        rows.iter().filter(|p| !p.human_edited && remarks.contains_key(p.id.as_str())).cloned().collect();
+        rows.iter().filter(|p| !p.human_edited && remarks.contains_key(&p.id)).cloned().collect();
     if flagged.is_empty() {
         return Ok(vec![]);
     }
@@ -136,7 +201,7 @@ async fn fix(
         readings: readings(&p.token_map),
         previous: p.translated.as_deref().map(|t| run.wire.encode(t)),
         problems: vec![],
-        reviewer_comments: remarks[p.id.as_str()].clone(),
+        reviewer_comments: remarks[&p.id].clone(),
     });
     let mut around = ctx.clone();
     around.read_only =
@@ -151,12 +216,14 @@ async fn fix(
             Some(p)
         })
         .collect();
-    let Some(second) = critique(e, run, chunk, attempt, ctx, &revised).await? else { return Ok(vec![]) };
-    let mut second = second;
+    let mut second = match e.settings.critic {
+        Some(_) => critique(e, run, chunk, attempt, ctx, &revised).await?,
+        None => None,
+    };
     Ok(revised
         .into_iter()
         .map(|p| {
-            let mine: Vec<NewIssue> = second.extract_if(.., |i| about(i, &p.id)).collect();
+            let mine = second.as_mut().map(|s| s.extract_if(.., |i| about(i, &p.id)).collect());
             (p, mine)
         })
         .collect())

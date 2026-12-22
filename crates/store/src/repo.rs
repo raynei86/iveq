@@ -490,6 +490,56 @@ pub fn apply_review(tx: &Transaction, chunk: &str, attempt: &str, r: ReviewResul
     Ok(Some(status))
 }
 
+/// Saves text a person asked to have redone, with fresh remarks for just those
+/// paragraphs. Returns what changed, with its new revision.
+pub fn apply_revision(
+    tx: &Transaction,
+    chunk: &str,
+    attempt: &str,
+    fixes: &[MachineText],
+    issues: Vec<NewIssue>,
+) -> Result<Vec<(String, u32)>> {
+    let saved = save_machine_text(tx, chunk, attempt, fixes)?.unwrap_or_default();
+    if saved.is_empty() {
+        return Ok(vec![]);
+    }
+    for id in &saved {
+        tx.execute("UPDATE qa_issues SET resolution='superseded' WHERE resolution='open' AND paragraph_id=?1", [id])?;
+        unapprove_for(tx, id)?;
+    }
+    let issues: Vec<NewIssue> =
+        issues.into_iter().filter(|i| i.paragraph_id.as_ref().is_some_and(|p| saved.contains(p))).collect();
+    insert_report(tx, chunk, attempt, "critic", &issues)?;
+    settle(tx, chunk)?;
+    Ok(fixes.iter().filter(|f| saved.contains(&f.id)).map(|f| (f.id.clone(), f.revision + 1)).collect())
+}
+
+/// Makes a reviewed chunk's status agree with its open remarks.
+fn settle(tx: &Transaction, chunk: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE chunks SET status=iif(EXISTS(SELECT 1 FROM qa_issues i JOIN qa_reports r ON r.id=i.report_id
+             WHERE r.chunk_id=?1 AND i.resolution='open' AND i.severity='major'), 'qa_flagged_llm', 'translated')
+         WHERE id=?1 AND status IN ('translated','qa_flagged_llm')",
+        [chunk],
+    )?;
+    tx.execute(
+        "UPDATE chunks SET critic_state=iif(status='qa_flagged_llm','flagged','passed')
+         WHERE id=?1 AND critic_state IN ('flagged','passed')",
+        [chunk],
+    )?;
+    Ok(())
+}
+
+pub fn stale(db: &Connection) -> Result<Vec<String>> {
+    let mut q = db.prepare("SELECT id FROM chunks WHERE stale_reason IS NOT NULL AND status<>'pending' ORDER BY id")?;
+    Ok(q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn clear_stale(tx: &Transaction, chunk: &str) -> Result<()> {
+    tx.execute("UPDATE chunks SET stale_reason=NULL WHERE id=?1", [chunk])?;
+    Ok(())
+}
+
 /// Records a report. Open issues from earlier reports of the same kind are closed.
 pub fn add_report(tx: &Transaction, chunk: &str, attempt: &str, pass: &str, issues: &[NewIssue]) -> Result<()> {
     tx.execute(
@@ -497,6 +547,10 @@ pub fn add_report(tx: &Transaction, chunk: &str, attempt: &str, pass: &str, issu
          AND report_id IN (SELECT id FROM qa_reports WHERE chunk_id=?1 AND pass=?2)",
         [chunk, pass],
     )?;
+    insert_report(tx, chunk, attempt, pass, issues)
+}
+
+fn insert_report(tx: &Transaction, chunk: &str, attempt: &str, pass: &str, issues: &[NewIssue]) -> Result<()> {
     tx.execute(
         "INSERT INTO qa_reports(chunk_id,attempt_id,pass,ok,created_at) VALUES(?1,?2,?3,?4,?5)",
         params![chunk, attempt, pass, issues.is_empty(), now()],
@@ -770,10 +824,13 @@ pub fn answer_question(tx: &Transaction, id: i64, answer: &str) -> Result<()> {
         [answer, &entry],
     )?;
     tx.execute("UPDATE reader_questions SET state='answered', answer=?1 WHERE id=?2", params![answer, id])?;
-    if changed == 1 {
+    // A new spelling is handled by renaming. Anything else needs a new translation
+    // of the text that mentions this person.
+    if changed == 1 && column != "target_term" {
         tx.execute(
-            "UPDATE chunks SET stale_reason='lore_changed' WHERE status<>'pending'
-             AND EXISTS (SELECT 1 FROM json_each(injected_lore_ids) WHERE value=?1)",
+            "UPDATE chunks SET stale_reason='lore_changed' WHERE status<>'pending' AND id IN (
+               SELECT p.chunk_id FROM paragraphs p JOIN lorebook_entries l ON l.id=?1
+               WHERE p.translated_text IS NOT NULL AND instr(p.source_text, l.source_term)>0)",
             [&entry],
         )?;
     }

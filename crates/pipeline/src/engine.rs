@@ -101,7 +101,8 @@ pub struct Engine {
 
 /// Facts about the book that hold for a whole run.
 pub(crate) struct Run {
-    pub job: String,
+    /// Absent for small corrections made outside a job.
+    pub job: Option<String>,
     pub lang: SourceLang,
     pub wire: Wire,
     pub system: String,
@@ -143,7 +144,7 @@ impl Engine {
         reviews.shutdown().await;
         let (outcome, state, pause, error) = match result {
             Ok(failed) => (Outcome::Finished { failed }, JobState::Succeeded, None, None),
-            Err(Stop::Cancelled) => (Outcome::Cancelled, JobState::Cancelled, None, None),
+            Err(Stop::Cancelled) => (Outcome::Cancelled, JobState::Paused, Some(PauseReason::User), None),
             Err(Stop::Pause(p, e)) => (Outcome::Paused(p, e), JobState::Paused, Some(p), e),
             Err(Stop::Store(e)) => {
                 // Best effort: the disk may be the problem.
@@ -168,8 +169,11 @@ impl Engine {
     }
 
     async fn work(&self, job: &str, reviews: &mut JoinSet<Result<(), Stop>>) -> Result<u32, Stop> {
-        let run = Arc::new(self.prepare(job).await?);
+        self.divide().await?;
+        let run = Arc::new(self.facts(Some(job.into()))?);
         self.emit_job(job, JobState::Running, None, None)?;
+        // Answers given since the last run may change text that already exists.
+        review::refresh_stale(self, &run).await?;
         let mut in_a_row = 0;
         for chapter in self.store.read(repo::chapters_to_translate)? {
             for c in self.store.read(|db| repo::chunks(db, &chapter.id))? {
@@ -202,19 +206,46 @@ impl Engine {
                 extract::chapter(self, &run, &chapter).await?;
             }
         }
+        review::refresh_stale(self, &run).await?;
         let failed = self.store.read(|db| {
             Ok(db.query_row("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'", [], |r| r.get(0))?)
         })?;
         Ok(failed)
     }
 
-    async fn prepare(&self, job: &str) -> Result<Run, Stop> {
-        let (info, paragraphs, chapters) =
-            self.store.read(|db| Ok((repo::book(db)?, repo::all_paragraphs(db)?, repo::chapters_to_translate(db)?)))?;
+    /// Translates some paragraphs of one chunk again because a person asked, and
+    /// returns those that changed. Works while a job is running.
+    pub async fn revise(
+        &self,
+        paragraphs: &[String],
+        comment: &str,
+    ) -> Result<Result<Vec<String>, Outcome>, StoreError> {
+        let run = match self.facts(None) {
+            Ok(r) => r,
+            Err(Stop::Store(e)) => return Err(e),
+            Err(_) => unreachable!("reading facts can only fail in storage"),
+        };
+        let remarks = paragraphs.iter().map(|p| (p.clone(), vec![comment.to_string()])).collect();
+        match review::revise(self, &run, remarks).await {
+            Ok(changed) => Ok(Ok(changed)),
+            Err(Stop::Store(e)) => Err(e),
+            Err(Stop::Cancelled) => Ok(Err(Outcome::Cancelled)),
+            Err(Stop::Pause(p, e)) => Ok(Err(Outcome::Paused(p, e))),
+        }
+    }
+
+    fn facts(&self, job: Option<String>) -> Result<Run, Stop> {
+        let (info, paragraphs) = self.store.read(|db| Ok((repo::book(db)?, repo::all_paragraphs(db)?)))?;
         let sources: Vec<&str> = paragraphs.iter().map(|p| p.source_text.as_str()).collect();
         // One spelling for the whole book keeps the cached prompt prefix identical.
         let wire = Wire::safe_for(&sources);
         let style = info.style.unwrap_or_else(|| prompt::default_style(info.source_lang));
+        let system = prompt::translator_system(&style, wire);
+        Ok(Run { job, lang: info.source_lang, wire, system })
+    }
+
+    async fn divide(&self) -> Result<(), Stop> {
+        let chapters = self.store.read(repo::chapters_to_translate)?;
         let target = self.settings.chunk_tokens;
         self.store
             .write(move |tx| {
@@ -226,8 +257,7 @@ impl Engine {
                 Ok(())
             })
             .await?;
-        let system = prompt::translator_system(&style, wire);
-        Ok(Run { job: job.into(), lang: info.source_lang, wire, system })
+        Ok(())
     }
 
     /// One request, with waiting and retrying for network trouble. The inner error
@@ -302,7 +332,7 @@ impl Engine {
         }
         let at = chrono::Utc::now() + delay;
         self.emit(AppEvent::JobBackoff {
-            job_id: run.job.clone(),
+            job_id: run.job.clone().unwrap_or_default(),
             provider_id: String::new(),
             resume_at: at.to_rfc3339(),
             reason,
@@ -326,7 +356,7 @@ impl Engine {
         let usage = ok.map(|r| r.usage).unwrap_or_default();
         let cost = with.price.map(|p| p.cost_micros(&usage, chrono::Utc::now()));
         let call = repo::Call {
-            job_id: Some(run.job.clone()),
+            job_id: run.job.clone(),
             chunk_id: chunk.map(Into::into),
             attempt_id: attempt.into(),
             stage,
@@ -348,7 +378,7 @@ impl Engine {
         self.store.write(move |tx| repo::record_call(tx, &call)).await?;
         if ok.is_some() {
             self.emit(AppEvent::JobUsage {
-                job_id: run.job.clone(),
+                job_id: run.job.clone().unwrap_or_default(),
                 input_tokens: usage.input,
                 cached_tokens: usage.cached,
                 output_tokens: usage.output,

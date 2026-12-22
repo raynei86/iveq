@@ -295,3 +295,40 @@ async fn rename_can_be_undone() {
     rename::undo(&b.store, batch).await.unwrap();
     assert_eq!(before, b.paragraphs().into_iter().map(|p| p.translated).collect::<Vec<_>>());
 }
+
+#[tokio::test]
+async fn a_readers_remark_rewrites_one_paragraph_only() {
+    let b = book(1, 20, false, None).await;
+    assert_eq!(b.run().await, DONE);
+    let before = b.paragraphs();
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+    let changed = engine.revise(&["ch02_p005".into()], "Wrong person is speaking.").await.unwrap().unwrap();
+    assert_eq!(changed, ["ch02_p005"]);
+    let sent = b.mock.requests("translation").pop().unwrap();
+    assert_eq!(sent["translate"][0]["reviewer_comments"][0], "Wrong person is speaking.");
+    for (old, new) in before.iter().zip(b.paragraphs()) {
+        assert_eq!(old.translated != new.translated, new.id == "ch02_p005", "{}", new.id);
+    }
+    b.store.write(|tx| repo::save_human_text(tx, "ch02_p006", "Mine.", 1)).await.unwrap();
+    assert!(engine.revise(&["ch02_p006".into()], "x").await.unwrap().unwrap().is_empty(), "locked text stays");
+}
+
+#[tokio::test]
+async fn pronoun_answers_reach_text_that_already_exists() {
+    let mut b = book(2, 10, false, None).await;
+    b.settings.pause_after_first_chapter = true;
+    b.run().await;
+    let (id, q) = b.store.read(repo::open_questions).unwrap().remove(0);
+    let before = b.mock.requests("translation").len();
+    b.store.write(move |tx| repo::answer_question(tx, id, "she/her")).await.unwrap();
+    assert!(!b.store.read(repo::stale).unwrap().is_empty());
+    assert_eq!(b.run().await, DONE);
+    assert!(b.store.read(repo::stale).unwrap().is_empty());
+    let first = &b.mock.requests("translation")[before];
+    assert!(first["translate"][0]["reviewer_comments"][0].as_str().unwrap().contains("glossary"));
+    assert_eq!(first["glossary"][0]["pronouns"], "she/her");
+    assert_eq!(
+        first["glossary"][0]["source"],
+        b.store.read(repo::lore).unwrap().iter().find(|l| l.id == q.entry_id).unwrap().source_term
+    );
+}
