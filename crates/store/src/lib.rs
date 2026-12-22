@@ -11,7 +11,8 @@ use rusqlite::Connection;
 use std::path::Path;
 
 const PROJECT: &[&str] = &[include_str!("../migrations/project/0001_init.sql")];
-const APP: &[&str] = &[include_str!("../migrations/app/0001_init.sql")];
+const APP: &[&str] =
+    &[include_str!("../migrations/app/0001_init.sql"), include_str!("../migrations/app/0002_local.sql")];
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -127,6 +128,26 @@ mod tests {
         assert!(dir.path().join("b.v1.bak").exists());
         drop(db);
         assert!(matches!(open(&path, &v1), Err(StoreError::TooNew)));
+    }
+
+    #[test]
+    fn providers_and_choices_survive_the_upgrade_from_0_1_0() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.db");
+        let sql =
+            "INSERT INTO provider_configs(id,name,kind,base_url,created_at) VALUES('p','D','deepseek','https://x','t');
+                   INSERT INTO stage_defaults(stage,provider_id,model) VALUES('translator','p','m');";
+        open(&path, &APP[..1]).unwrap().execute_batch(sql).unwrap();
+        let db = open_app(&path).unwrap();
+        let count = |t: &str| db.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!((count("provider_configs"), count("stage_defaults")), (1, 1));
+        db.execute(
+            "INSERT INTO provider_configs(id,name,kind,base_url,created_at) VALUES('l','L','local','local','t')",
+            [],
+        )
+        .unwrap();
+        db.execute("DELETE FROM provider_configs WHERE id='p'", []).unwrap();
+        assert_eq!(db.query_row("SELECT count(*) FROM stage_defaults", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
     }
 
     #[test]
