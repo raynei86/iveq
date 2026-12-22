@@ -1,6 +1,11 @@
 //! SQLite storage. One file per book, plus one app-level file.
 
-use iveq_types::ErrorCode;
+pub mod repo;
+mod writer;
+
+pub use writer::Store;
+
+use iveq_types::{ChunkStatus, ErrorCode};
 use rusqlite::Connection;
 use std::path::Path;
 
@@ -11,6 +16,14 @@ const APP: &[&str] = &[include_str!("../migrations/app/0001_init.sql")];
 pub enum StoreError {
     #[error("this file was made by a newer version of iveq")]
     TooNew,
+    #[error("{0} was not found")]
+    NotFound(String),
+    #[error("a chunk cannot go from {0:?} to {1:?}")]
+    IllegalTransition(ChunkStatus, ChunkStatus),
+    #[error("the database writer has stopped")]
+    Closed,
+    #[error("stored data is not valid: {0}")]
+    Corrupt(String),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
     #[error(transparent)]
@@ -22,6 +35,8 @@ impl StoreError {
         use rusqlite::ErrorCode as Sql;
         match self {
             Self::TooNew => ErrorCode::ProjectTooNew,
+            Self::NotFound(_) => ErrorCode::NotFound,
+            Self::IllegalTransition(..) => ErrorCode::IllegalTransition,
             Self::Sqlite(rusqlite::Error::SqliteFailure(e, m)) => match e.code {
                 Sql::DiskFull => ErrorCode::DiskFull,
                 Sql::ConstraintViolation if m.as_deref() == Some("paragraph_locked") => ErrorCode::ParagraphLocked,

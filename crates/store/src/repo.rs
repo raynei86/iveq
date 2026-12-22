@@ -1,0 +1,781 @@
+//! Queries. Functions that change data take a transaction from `Store::write`.
+
+use crate::StoreError;
+use iveq_types::*;
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use std::collections::BTreeMap;
+use std::ops::Range;
+
+type Result<T> = std::result::Result<T, StoreError>;
+
+pub fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+fn parse<T: std::str::FromStr<Err = String>>(s: &str) -> rusqlite::Result<T> {
+    s.parse().map_err(|e: String| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, e.into()))
+}
+
+fn json<T: serde::de::DeserializeOwned>(s: &str) -> rusqlite::Result<T> {
+    serde_json::from_str(s)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, e.into()))
+}
+
+fn text(v: &impl serde::Serialize) -> String {
+    serde_json::to_string(v).expect("plain data serializes")
+}
+
+// ---------------------------------------------------------------- book
+
+pub struct NewBook {
+    pub id: String,
+    pub title: String,
+    pub source_lang: SourceLang,
+    pub format: SourceFormat,
+    pub container: Vec<u8>,
+    pub repaired: BTreeMap<String, String>,
+    pub chapters: Vec<NewChapter>,
+}
+
+pub struct NewChapter {
+    pub title: Option<String>,
+    pub paragraphs: Vec<NewParagraph>,
+}
+
+pub struct NewParagraph {
+    pub kind: ParagraphKind,
+    pub source_text: String,
+    pub source_hash: String,
+    pub token_map: TokenMap,
+    pub doc_path: String,
+    pub span: Range<usize>,
+}
+
+/// Chapters are numbered from 0; chapter 0 holds titles and contents labels.
+pub fn create_book(tx: &Transaction, b: &NewBook) -> Result<()> {
+    let t = now();
+    tx.execute(
+        "INSERT INTO projects(id,title,source_lang,target_lang,source_format,created_at,updated_at) VALUES(?1,?2,?3,'en',?4,?5,?5)",
+        params![b.id, b.title, b.source_lang.as_str(), b.format.as_str(), t],
+    )?;
+    let mut file = tx.prepare("INSERT INTO source_files(project_id,role,path,sha256,bytes) VALUES(?1,?2,?3,'',?4)")?;
+    file.execute(params![b.id, "original", "book.epub", b.container])?;
+    for (path, doc) in &b.repaired {
+        file.execute(params![b.id, "canonical_doc", path, doc.as_bytes()])?;
+    }
+    let mut paragraph = tx.prepare(
+        "INSERT INTO paragraphs(id,chapter_id,ordinal,kind,source_text,source_hash,token_map,doc_path,byte_start,byte_end,updated_at)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+    )?;
+    for (n, c) in b.chapters.iter().enumerate() {
+        let ch = chapter_id(n as u32);
+        tx.execute(
+            "INSERT INTO chapters(id,project_id,ordinal,source_title,extract_state) VALUES(?1,?2,?3,?4,?5)",
+            params![ch, b.id, n as i64, c.title, if n == 0 { "skipped" } else { "pending" }],
+        )?;
+        for (i, p) in c.paragraphs.iter().enumerate() {
+            let i = i as u32 + 1;
+            paragraph.execute(params![
+                paragraph_id(n as u32, i),
+                ch,
+                i,
+                p.kind.as_str(),
+                p.source_text,
+                p.source_hash,
+                text(&p.token_map),
+                p.doc_path,
+                p.span.start as i64,
+                p.span.end as i64,
+                t
+            ])?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct BookInfo {
+    pub id: String,
+    pub title: String,
+    pub source_lang: SourceLang,
+    pub format: SourceFormat,
+    pub style: Option<StyleBrief>,
+}
+
+pub fn book(db: &Connection) -> Result<BookInfo> {
+    Ok(db.query_row("SELECT id,title,source_lang,source_format,style_brief FROM projects", [], |r| {
+        Ok(BookInfo {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            source_lang: parse(&r.get::<_, String>(2)?)?,
+            format: parse(&r.get::<_, String>(3)?)?,
+            style: match r.get::<_, String>(4)?.as_str() {
+                "{}" => None,
+                s => Some(json(s)?),
+            },
+        })
+    })?)
+}
+
+pub fn set_style(tx: &Transaction, s: &StyleBrief) -> Result<()> {
+    tx.execute("UPDATE projects SET style_brief=?1, updated_at=?2", params![text(s), now()])?;
+    Ok(())
+}
+
+pub fn source_files(db: &Connection) -> Result<(Vec<u8>, BTreeMap<String, String>)> {
+    let original = db.query_row("SELECT bytes FROM source_files WHERE role='original'", [], |r| r.get(0))?;
+    let mut q = db.prepare("SELECT path,bytes FROM source_files WHERE role='canonical_doc'")?;
+    let docs = q.query_map([], |r| Ok((r.get(0)?, r.get::<_, Vec<u8>>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let docs = docs
+        .into_iter()
+        .map(|(p, b)| String::from_utf8(b).map(|t| (p, t)).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .collect::<Result<_>>()?;
+    Ok((original, docs))
+}
+
+#[derive(Debug, Clone)]
+pub struct ChapterRow {
+    pub id: String,
+    pub ordinal: u32,
+    pub title: Option<String>,
+    pub extracted: bool,
+}
+
+/// Story chapters in reading order, then chapter 0, whose labels can often be
+/// filled from headings that are already translated.
+pub fn chapters_to_translate(db: &Connection) -> Result<Vec<ChapterRow>> {
+    let mut q = db.prepare("SELECT id,ordinal,source_title,extract_state FROM chapters ORDER BY ordinal=0, ordinal")?;
+    let rows = q.query_map([], |r| {
+        Ok(ChapterRow {
+            id: r.get(0)?,
+            ordinal: r.get(1)?,
+            title: r.get(2)?,
+            extracted: matches!(r.get::<_, String>(3)?.as_str(), "done" | "skipped"),
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+// ---------------------------------------------------------------- paragraphs
+
+#[derive(Debug, Clone)]
+pub struct ParagraphRow {
+    pub id: String,
+    pub chunk_id: Option<String>,
+    pub ordinal: u32,
+    pub kind: ParagraphKind,
+    pub source_text: String,
+    pub source_hash: String,
+    pub token_map: TokenMap,
+    pub doc_path: String,
+    pub span: Range<usize>,
+    pub translated: Option<String>,
+    pub human_edited: bool,
+    pub revision: u32,
+}
+
+const PARAGRAPH: &str = "SELECT id,chunk_id,ordinal,kind,source_text,source_hash,token_map,doc_path,byte_start,byte_end,translated_text,human_edited,revision FROM paragraphs";
+
+fn paragraph(r: &Row) -> rusqlite::Result<ParagraphRow> {
+    Ok(ParagraphRow {
+        id: r.get(0)?,
+        chunk_id: r.get(1)?,
+        ordinal: r.get(2)?,
+        kind: parse(&r.get::<_, String>(3)?)?,
+        source_text: r.get(4)?,
+        source_hash: r.get(5)?,
+        token_map: json(&r.get::<_, String>(6)?)?,
+        doc_path: r.get(7)?,
+        span: r.get::<_, i64>(8)? as usize..r.get::<_, i64>(9)? as usize,
+        translated: r.get(10)?,
+        human_edited: r.get(11)?,
+        revision: r.get(12)?,
+    })
+}
+
+pub fn chapter_paragraphs(db: &Connection, chapter: &str) -> Result<Vec<ParagraphRow>> {
+    let mut q = db.prepare(&format!("{PARAGRAPH} WHERE chapter_id=?1 ORDER BY ordinal"))?;
+    Ok(q.query_map([chapter], paragraph)?.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn all_paragraphs(db: &Connection) -> Result<Vec<ParagraphRow>> {
+    let mut q = db.prepare(PARAGRAPH)?;
+    Ok(q.query_map([], paragraph)?.collect::<rusqlite::Result<_>>()?)
+}
+
+fn keep_version(tx: &Transaction, id: &str, text: &str, origin: TextOrigin, batch: Option<&str>) -> Result<()> {
+    tx.execute(
+        "INSERT INTO paragraph_versions(paragraph_id,text,origin,batch_id,created_at) VALUES(?1,?2,?3,?4,?5)",
+        params![id, text, origin.as_str(), batch, now()],
+    )?;
+    Ok(())
+}
+
+pub struct MachineText {
+    pub id: String,
+    /// The revision the text was based on.
+    pub revision: u32,
+    pub text: String,
+    pub origin: TextOrigin,
+}
+
+/// Saves machine text if this attempt is still current. A paragraph a person
+/// changed meanwhile keeps their text; the machine's goes to history only.
+/// Returns the IDs actually changed, or `None` if the attempt was superseded.
+pub fn save_machine_text(
+    tx: &Transaction,
+    chunk: &str,
+    attempt: &str,
+    items: &[MachineText],
+) -> Result<Option<Vec<String>>> {
+    let current: Option<String> = tx.query_row("SELECT attempt_id FROM chunks WHERE id=?1", [chunk], |r| r.get(0))?;
+    if current.as_deref() != Some(attempt) {
+        return Ok(None);
+    }
+    let mut saved = Vec::new();
+    for i in items {
+        let n = tx.execute(
+            "UPDATE paragraphs SET translated_text=?1, text_origin=?2, revision=revision+1, updated_at=?3
+             WHERE id=?4 AND chunk_id=?5 AND revision=?6 AND human_edited=0",
+            params![i.text, i.origin.as_str(), now(), i.id, chunk, i.revision],
+        )?;
+        keep_version(tx, &i.id, &i.text, i.origin, None)?;
+        if n == 1 {
+            saved.push(i.id.clone());
+        }
+    }
+    Ok(Some(saved))
+}
+
+/// Saves a person's edit and locks the paragraph. The caller validates tokens.
+pub fn save_human_text(tx: &Transaction, id: &str, text: &str, expected: u32) -> Result<bool> {
+    let n = tx.execute(
+        "UPDATE paragraphs SET translated_text=?1, text_origin='human', human_edited=1, revision=revision+1, updated_at=?2
+         WHERE id=?3 AND revision=?4",
+        params![text, now(), id, expected],
+    )?;
+    if n == 1 {
+        keep_version(tx, id, text, TextOrigin::Human, None)?;
+        unapprove_for(tx, id)?;
+    }
+    Ok(n == 1)
+}
+
+/// Approval covers exact text, so any change to it withdraws the approval.
+fn unapprove_for(tx: &Transaction, paragraph: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE chunks SET status='translated', approved_at=NULL, approved_via=NULL
+         WHERE status='approved' AND id=(SELECT chunk_id FROM paragraphs WHERE id=?1)",
+        [paragraph],
+    )?;
+    Ok(())
+}
+
+/// Applies one rename as a group. Locked or since-changed paragraphs are skipped.
+/// Input is (paragraph, revision it was computed from, new text).
+pub fn apply_rename(tx: &Transaction, batch: &str, changes: &[(String, u32, String)]) -> Result<usize> {
+    let mut done = 0;
+    for (id, revision, text) in changes {
+        let n = tx.execute(
+            "UPDATE paragraphs SET translated_text=?1, text_origin='rename', revision=revision+1, updated_at=?2
+             WHERE id=?3 AND revision=?4 AND human_edited=0",
+            params![text, now(), id, revision],
+        )?;
+        if n == 1 {
+            keep_version(tx, id, text, TextOrigin::Rename, Some(batch))?;
+            unapprove_for(tx, id)?;
+            done += 1;
+        }
+    }
+    Ok(done)
+}
+
+/// Restores the text from before a rename wherever nothing changed afterwards.
+pub fn undo_rename(tx: &Transaction, batch: &str) -> Result<usize> {
+    let mut q = tx.prepare(
+        "SELECT p.id, (SELECT o.text FROM paragraph_versions o WHERE o.paragraph_id=p.id AND o.id<v.id ORDER BY o.id DESC LIMIT 1)
+         FROM paragraph_versions v JOIN paragraphs p ON p.id=v.paragraph_id
+         WHERE v.batch_id=?1 AND p.human_edited=0 AND p.translated_text=v.text",
+    )?;
+    let old = q
+        .query_map([batch], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(String, Option<String>)>>>()?;
+    let mut done = 0;
+    for (id, text) in old {
+        let Some(text) = text else { continue };
+        tx.execute(
+            "UPDATE paragraphs SET translated_text=?1, text_origin='rename', revision=revision+1, updated_at=?2 WHERE id=?3",
+            params![text, now(), id],
+        )?;
+        keep_version(tx, &id, &text, TextOrigin::Rename, None)?;
+        unapprove_for(tx, &id)?;
+        done += 1;
+    }
+    Ok(done)
+}
+
+// ---------------------------------------------------------------- chunks
+
+#[derive(Debug, Clone)]
+pub struct ChunkRow {
+    pub id: String,
+    pub ordinal: u32,
+    pub status: ChunkStatus,
+    pub critic_state: CriticState,
+    pub auto_fix_count: u32,
+}
+
+pub fn chunks(db: &Connection, chapter: &str) -> Result<Vec<ChunkRow>> {
+    let mut q = db.prepare(
+        "SELECT id,ordinal,status,critic_state,auto_fix_count FROM chunks WHERE chapter_id=?1 ORDER BY ordinal",
+    )?;
+    let rows = q.query_map([chapter], |r| {
+        Ok(ChunkRow {
+            id: r.get(0)?,
+            ordinal: r.get(1)?,
+            status: parse(&r.get::<_, String>(2)?)?,
+            critic_state: parse(&r.get::<_, String>(3)?)?,
+            auto_fix_count: r.get(4)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Divides a chapter. `groups` holds paragraph IDs. Once a chapter has any
+/// translated text its chunks are frozen, and this does nothing.
+pub fn create_chunks(tx: &Transaction, chapter: u32, groups: &[Vec<String>]) -> Result<()> {
+    let ch = chapter_id(chapter);
+    let started: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM chunks WHERE chapter_id=?1 AND status<>'pending')
+             OR EXISTS(SELECT 1 FROM paragraphs WHERE chapter_id=?1 AND chunk_id IS NOT NULL AND translated_text IS NOT NULL)",
+        [&ch],
+        |r| r.get(0),
+    )?;
+    let mut current: Vec<Vec<String>> = Vec::new();
+    for c in chunks(tx, &ch)? {
+        let mut q = tx.prepare("SELECT id FROM paragraphs WHERE chunk_id=?1 ORDER BY ordinal")?;
+        current.push(q.query_map([&c.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?);
+    }
+    if started || current == groups {
+        return Ok(());
+    }
+    tx.execute("DELETE FROM chunks WHERE chapter_id=?1", [&ch])?;
+    for (i, ids) in groups.iter().enumerate() {
+        let id = chunk_id(chapter, i as u32);
+        tx.execute(
+            "INSERT INTO chunks(id,chapter_id,ordinal,updated_at) VALUES(?1,?2,?3,?4)",
+            params![id, ch, i as i64, now()],
+        )?;
+        for p in ids {
+            tx.execute("UPDATE paragraphs SET chunk_id=?1 WHERE id=?2", params![id, p])?;
+        }
+    }
+    Ok(())
+}
+
+pub fn set_status(tx: &Transaction, chunk: &str, next: ChunkStatus) -> Result<()> {
+    let now_is: String = tx
+        .query_row("SELECT status FROM chunks WHERE id=?1", [chunk], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| StoreError::NotFound(chunk.into()))?;
+    let from: ChunkStatus = parse(&now_is)?;
+    if from != next && !from.can_become(next) {
+        return Err(StoreError::IllegalTransition(from, next));
+    }
+    tx.execute("UPDATE chunks SET status=?1, updated_at=?2 WHERE id=?3", params![next.as_str(), now(), chunk])?;
+    Ok(())
+}
+
+pub fn start_attempt(
+    tx: &Transaction,
+    chunk: &str,
+    attempt: &str,
+    overlap: &[String],
+    lore: &[String],
+    summary: Option<i64>,
+) -> Result<()> {
+    set_status(tx, chunk, ChunkStatus::Translating)?;
+    tx.execute(
+        "UPDATE chunks SET attempt_id=?1, overlap_paragraph_ids=?2, injected_lore_ids=?3, summary_id=?4,
+           last_error_code=NULL, stale_reason=NULL, critic_state='not_run' WHERE id=?5",
+        params![attempt, text(&overlap), text(&lore), summary, chunk],
+    )?;
+    Ok(())
+}
+
+pub fn count_retry(tx: &Transaction, chunk: &str) -> Result<()> {
+    tx.execute("UPDATE chunks SET retry_count=retry_count+1 WHERE id=?1", [chunk])?;
+    Ok(())
+}
+
+pub fn finish_chunk(tx: &Transaction, chunk: &str, failed: bool, error: Option<ErrorCode>) -> Result<()> {
+    set_status(tx, chunk, if failed { ChunkStatus::QaFailedDeterministic } else { ChunkStatus::Translated })?;
+    tx.execute("UPDATE chunks SET last_error_code=?1 WHERE id=?2", params![error.map(ErrorCode::as_str), chunk])?;
+    Ok(())
+}
+
+pub fn set_critic(tx: &Transaction, chunk: &str, state: CriticState) -> Result<()> {
+    tx.execute("UPDATE chunks SET critic_state=?1 WHERE id=?2", params![state.as_str(), chunk])?;
+    Ok(())
+}
+
+/// Puts back anything a crash or a cancel left half done.
+pub fn recover(tx: &Transaction) -> Result<usize> {
+    let n = tx.execute("UPDATE chunks SET status='pending', attempt_id=NULL WHERE status='translating'", [])?;
+    tx.execute("UPDATE chapters SET extract_state='pending' WHERE extract_state='running'", [])?;
+    tx.execute("UPDATE jobs SET state='interrupted', updated_at=?1 WHERE state='running'", [now()])?;
+    Ok(n)
+}
+
+/// Lets failed chunks run again, for example with another model.
+pub fn reset_failed(tx: &Transaction) -> Result<usize> {
+    Ok(tx.execute("UPDATE chunks SET status='pending' WHERE status='qa_failed_deterministic'", [])?)
+}
+
+/// (finished or failed, total)
+pub fn progress(db: &Connection) -> Result<(u32, u32)> {
+    Ok(db.query_row(
+        "SELECT coalesce(sum(status NOT IN ('pending','translating')),0), count(*) FROM chunks",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?)
+}
+
+// ---------------------------------------------------------------- quality reports
+
+pub struct NewIssue {
+    pub paragraph_id: Option<String>,
+    pub category: String,
+    pub severity: Severity,
+    pub explanation: String,
+    pub suggested_revision: Option<String>,
+    pub based_on_revision: Option<u32>,
+}
+
+/// What a review decided about one chunk.
+pub struct ReviewResult {
+    pub issues: Vec<NewIssue>,
+    /// Corrected paragraphs that turned out better than the text they replace.
+    pub fixes: Vec<MachineText>,
+    pub tried_fix: bool,
+}
+
+/// Stores a review in one step. It changes nothing if the chunk was retried or
+/// approved meanwhile, and drops remarks about text a person has since changed.
+pub fn apply_review(tx: &Transaction, chunk: &str, attempt: &str, r: ReviewResult) -> Result<Option<ChunkStatus>> {
+    let (status, current): (String, Option<String>) =
+        tx.query_row("SELECT status,attempt_id FROM chunks WHERE id=?1", [chunk], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    if status != ChunkStatus::Translated.as_str() || current.as_deref() != Some(attempt) {
+        return Ok(None);
+    }
+    save_machine_text(tx, chunk, attempt, &r.fixes)?;
+    let mut issues = Vec::new();
+    for i in r.issues {
+        let revision: Option<u32> = match &i.paragraph_id {
+            Some(p) => Some(tx.query_row("SELECT revision FROM paragraphs WHERE id=?1", [p], |r| r.get(0))?),
+            None => None,
+        };
+        if revision == i.based_on_revision {
+            issues.push(i);
+        }
+    }
+    let flagged = issues.iter().any(|i| i.severity == Severity::Major);
+    add_report(tx, chunk, attempt, "critic", &issues)?;
+    set_critic(tx, chunk, if flagged { CriticState::Flagged } else { CriticState::Passed })?;
+    if r.tried_fix {
+        tx.execute("UPDATE chunks SET auto_fix_count=auto_fix_count+1 WHERE id=?1", [chunk])?;
+    }
+    let status = if flagged { ChunkStatus::QaFlaggedLlm } else { ChunkStatus::Translated };
+    set_status(tx, chunk, status)?;
+    Ok(Some(status))
+}
+
+/// Records a report. Open issues from earlier reports of the same kind are closed.
+pub fn add_report(tx: &Transaction, chunk: &str, attempt: &str, pass: &str, issues: &[NewIssue]) -> Result<()> {
+    tx.execute(
+        "UPDATE qa_issues SET resolution='superseded' WHERE resolution='open'
+         AND report_id IN (SELECT id FROM qa_reports WHERE chunk_id=?1 AND pass=?2)",
+        [chunk, pass],
+    )?;
+    tx.execute(
+        "INSERT INTO qa_reports(chunk_id,attempt_id,pass,ok,created_at) VALUES(?1,?2,?3,?4,?5)",
+        params![chunk, attempt, pass, issues.is_empty(), now()],
+    )?;
+    let report = tx.last_insert_rowid();
+    for i in issues {
+        tx.execute(
+            "INSERT INTO qa_issues(report_id,paragraph_id,category,severity,explanation,suggested_revision,based_on_revision) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![report, i.paragraph_id, i.category, i.severity.as_str(), i.explanation, i.suggested_revision, i.based_on_revision],
+        )?;
+    }
+    Ok(())
+}
+
+/// Paragraphs with a serious open issue: what readers see as uncertain passages.
+pub fn uncertain(db: &Connection) -> Result<Vec<(String, String)>> {
+    let mut q = db.prepare(
+        "SELECT p.id, i.explanation FROM qa_issues i JOIN paragraphs p ON p.id=i.paragraph_id JOIN chapters c ON c.id=p.chapter_id
+         WHERE i.resolution='open' AND i.severity='major' ORDER BY c.ordinal, p.ordinal",
+    )?;
+    Ok(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
+}
+
+// ---------------------------------------------------------------- lorebook
+
+pub fn lore(db: &Connection) -> Result<Vec<LoreEntry>> {
+    let mut aliases: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut q = db.prepare("SELECT entry_id,alias FROM lorebook_aliases ORDER BY alias")?;
+    for row in q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let (id, alias): (String, String) = row?;
+        aliases.entry(id).or_default().push(alias);
+    }
+    let mut q = db.prepare(
+        "SELECT id,type,source_term,target_term,pronouns,speech_style,notes,match_mode,status,supersedes_id,origin,evidence_paragraph_id,revision
+         FROM lorebook_entries ORDER BY id",
+    )?;
+    let rows = q.query_map([], |r| {
+        let id: String = r.get(0)?;
+        Ok(LoreEntry {
+            aliases: aliases.remove(&id).unwrap_or_default(),
+            id,
+            entry_type: parse(&r.get::<_, String>(1)?)?,
+            source_term: r.get(2)?,
+            target_term: r.get(3)?,
+            pronouns: r.get(4)?,
+            speech_style: r.get(5)?,
+            notes: r.get(6)?,
+            match_mode: parse(&r.get::<_, String>(7)?)?,
+            status: parse(&r.get::<_, String>(8)?)?,
+            supersedes_id: r.get(9)?,
+            origin: parse(&r.get::<_, String>(10)?)?,
+            evidence_paragraph_id: r.get(11)?,
+            revision: r.get(12)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn add_lore(tx: &Transaction, e: &LoreEntry) -> Result<()> {
+    tx.execute(
+        "INSERT INTO lorebook_entries(id,project_id,type,source_term,target_term,pronouns,speech_style,notes,match_mode,status,supersedes_id,origin,evidence_paragraph_id,updated_at)
+         VALUES(?1,(SELECT id FROM projects),?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+        params![
+            e.id, e.entry_type.as_str(), e.source_term, e.target_term, e.pronouns, e.speech_style, e.notes,
+            e.match_mode.as_str(), e.status.as_str(), e.supersedes_id, e.origin.as_str(), e.evidence_paragraph_id, now()
+        ],
+    )?;
+    for a in &e.aliases {
+        tx.execute(
+            "INSERT OR IGNORE INTO lorebook_aliases(entry_id,alias,alias_norm) VALUES(?1,?2,?3)",
+            params![e.id, a, a.to_lowercase()],
+        )?;
+    }
+    Ok(())
+}
+
+/// A person's decision. Approving a proposed change replaces the entry it is for.
+pub fn review_lore(tx: &Transaction, id: &str, approve: bool) -> Result<()> {
+    let status = if approve { LoreStatus::Approved } else { LoreStatus::Rejected };
+    let n = tx.execute(
+        "UPDATE lorebook_entries SET status=?1, revision=revision+1, updated_at=?2 WHERE id=?3",
+        params![status.as_str(), now(), id],
+    )?;
+    if n == 0 {
+        return Err(StoreError::NotFound(id.into()));
+    }
+    let replaces: Option<String> =
+        tx.query_row("SELECT supersedes_id FROM lorebook_entries WHERE id=?1", [id], |r| r.get(0))?;
+    // Text already translated with this term, or with the one it replaces, may now be wrong.
+    for used in [Some(id.to_string()).filter(|_| !approve), replaces.clone().filter(|_| approve)].into_iter().flatten()
+    {
+        tx.execute(
+            "UPDATE chunks SET stale_reason='lore_changed' WHERE status<>'pending'
+             AND EXISTS (SELECT 1 FROM json_each(injected_lore_ids) WHERE value=?1)",
+            [used],
+        )?;
+    }
+    if let (true, Some(old)) = (approve, replaces) {
+        tx.execute("UPDATE lorebook_entries SET supersedes_id=NULL WHERE id=?1", [id])?;
+        tx.execute("DELETE FROM lorebook_entries WHERE id=?1", [old])?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- summaries
+
+#[derive(Debug, Clone, Default)]
+pub struct Memory {
+    pub story: Option<(i64, String)>,
+    /// Most recent last.
+    pub digests: Vec<String>,
+}
+
+/// What came before this chapter: the running story and the latest digests.
+pub fn memory(db: &Connection, before: u32, digests: u32) -> Result<Memory> {
+    let sql = "SELECT s.id,s.body FROM summaries s JOIN chapters c ON c.id=s.chapter_id
+               WHERE s.kind=?1 AND s.is_current=1 AND c.ordinal BETWEEN 1 AND ?2 ORDER BY c.ordinal DESC LIMIT ?3";
+    let Some(last) = before.checked_sub(1) else { return Ok(Memory::default()) };
+    let mut q = db.prepare(sql)?;
+    let story = q.query_row(params!["story_so_far", last, 1], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let mut list =
+        q.query_map(params!["chapter_digest", last, digests], |r| r.get(1))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    list.reverse();
+    Ok(Memory { story, digests: list })
+}
+
+/// Machine summaries never replace one a person wrote.
+pub fn save_summary(tx: &Transaction, chapter: &str, kind: SummaryKind, body: &str, human: bool) -> Result<bool> {
+    let locked: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM summaries WHERE chapter_id=?1 AND kind=?2 AND is_current=1 AND human_edited=1)",
+        [chapter, kind.as_str()],
+        |r| r.get(0),
+    )?;
+    if locked && !human {
+        return Ok(false);
+    }
+    tx.execute("UPDATE summaries SET is_current=0 WHERE chapter_id=?1 AND kind=?2", [chapter, kind.as_str()])?;
+    tx.execute(
+        "INSERT INTO summaries(chapter_id,kind,body,human_edited,created_at) VALUES(?1,?2,?3,?4,?5)",
+        params![chapter, kind.as_str(), body, human, now()],
+    )?;
+    Ok(true)
+}
+
+pub fn set_extract_state(tx: &Transaction, chapter: &str, state: &str) -> Result<()> {
+    tx.execute("UPDATE chapters SET extract_state=?1 WHERE id=?2", [state, chapter])?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------- jobs
+
+pub fn create_job(tx: &Transaction, id: &str, kind: JobKind, scope: &serde_json::Value) -> Result<()> {
+    tx.execute(
+        "INSERT INTO jobs(id,project_id,kind,scope,state,created_at,updated_at) VALUES(?1,(SELECT id FROM projects),?2,?3,'running',?4,?4)",
+        params![id, kind.as_str(), scope.to_string(), now()],
+    )?;
+    Ok(())
+}
+
+pub fn set_job(
+    tx: &Transaction,
+    id: &str,
+    state: JobState,
+    pause: Option<PauseReason>,
+    error: Option<ErrorCode>,
+) -> Result<()> {
+    let pause = pause.map(|p| serde_json::to_value(p).unwrap().as_str().unwrap().to_string());
+    tx.execute(
+        "UPDATE jobs SET state=?1, pause_reason=?2, error_code=?3, updated_at=?4 WHERE id=?5",
+        params![state.as_str(), pause, error.map(ErrorCode::as_str), now(), id],
+    )?;
+    Ok(())
+}
+
+pub struct Call {
+    pub job_id: Option<String>,
+    pub chunk_id: Option<String>,
+    pub attempt_id: String,
+    pub stage: Stage,
+    pub model: String,
+    pub prompt_version: &'static str,
+    pub input_tokens: u64,
+    pub cached_tokens: u64,
+    pub output_tokens: u64,
+    pub estimated: bool,
+    pub cost_micros: Option<i64>,
+    pub latency_ms: u64,
+    pub outcome: String,
+    pub raw_response: Option<String>,
+}
+
+pub fn record_call(tx: &Transaction, c: &Call) -> Result<()> {
+    tx.execute(
+        "INSERT INTO llm_calls(job_id,chunk_id,attempt_id,stage,model,prompt_version,input_tokens,cached_tokens,output_tokens,usage_estimated,cost_micros,latency_ms,outcome,raw_response,created_at)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+        params![
+            c.job_id, c.chunk_id, c.attempt_id, c.stage.as_str(), c.model, c.prompt_version, c.input_tokens as i64,
+            c.cached_tokens as i64, c.output_tokens as i64, c.estimated, c.cost_micros, c.latency_ms as i64, c.outcome,
+            c.raw_response, now()
+        ],
+    )?;
+    Ok(())
+}
+
+/// Continues the book's unfinished translation job, or starts one.
+pub fn open_job(tx: &Transaction, new_id: &str, scope: &serde_json::Value) -> Result<String> {
+    let old: Option<String> = tx
+        .query_row(
+            "SELECT id FROM jobs WHERE kind='translate' AND state IN ('paused','interrupted') ORDER BY created_at DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match old {
+        Some(id) => {
+            set_job(tx, &id, JobState::Running, None, None)?;
+            Ok(id)
+        }
+        None => create_job(tx, new_id, JobKind::Translate, scope).map(|()| new_id.to_string()),
+    }
+}
+
+/// Total spent on this book so far, in millionths of a dollar.
+pub fn spent(db: &Connection) -> Result<i64> {
+    Ok(db.query_row("SELECT coalesce(sum(cost_micros),0) FROM llm_calls", [], |r| r.get(0))?)
+}
+
+// ---------------------------------------------------------------- questions
+
+pub struct NewQuestion {
+    pub entry_id: String,
+    pub kind: QuestionKind,
+    pub options: Vec<String>,
+    pub best_guess: String,
+}
+
+pub fn add_question(tx: &Transaction, chapter: &str, q: &NewQuestion) -> Result<()> {
+    tx.execute(
+        "INSERT OR IGNORE INTO reader_questions(chapter_id,entry_id,kind,options,best_guess,created_at) VALUES(?1,?2,?3,?4,?5,?6)",
+        params![chapter, q.entry_id, q.kind.as_str(), text(&q.options), q.best_guess, now()],
+    )?;
+    Ok(())
+}
+
+pub fn open_questions(db: &Connection) -> Result<Vec<(i64, NewQuestion)>> {
+    let mut q =
+        db.prepare("SELECT id,entry_id,kind,options,best_guess FROM reader_questions WHERE state='open' ORDER BY id")?;
+    let rows = q.query_map([], |r| {
+        let kind = parse(&r.get::<_, String>(2)?)?;
+        let options = json(&r.get::<_, String>(3)?)?;
+        Ok((r.get(0)?, NewQuestion { entry_id: r.get(1)?, kind, options, best_guess: r.get(4)? }))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// An answer is a human decision, so it approves the entry it is about.
+pub fn answer_question(tx: &Transaction, id: i64, answer: &str) -> Result<()> {
+    let (entry, kind): (String, String) = tx
+        .query_row("SELECT entry_id,kind FROM reader_questions WHERE id=?1 AND state='open'", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?
+        .ok_or_else(|| StoreError::NotFound(format!("question {id}")))?;
+    let column = match parse::<QuestionKind>(&kind)? {
+        QuestionKind::Pronouns => "pronouns",
+        QuestionKind::SpeechStyle => "speech_style",
+        QuestionKind::Spelling | QuestionKind::TermChoice => "target_term",
+    };
+    let changed = tx.execute(
+        &format!("UPDATE lorebook_entries SET {column}=?1 WHERE id=?2 AND {column} IS NOT ?1"),
+        [answer, &entry],
+    )?;
+    tx.execute("UPDATE reader_questions SET state='answered', answer=?1 WHERE id=?2", params![answer, id])?;
+    if changed == 1 {
+        tx.execute(
+            "UPDATE chunks SET stale_reason='lore_changed' WHERE status<>'pending'
+             AND EXISTS (SELECT 1 FROM json_each(injected_lore_ids) WHERE value=?1)",
+            [&entry],
+        )?;
+    }
+    review_lore(tx, &entry, true)
+}
