@@ -1,0 +1,100 @@
+//! Translates one book without the app, for testing.
+//!
+//! iveq-headless INPUT OUTPUT.epub ja|zh|ko [--mock MILLISECONDS] [--stop-after-first]
+//!               [--limit DOLLARS] [--no-critic]
+//!
+//! Progress is kept in OUTPUT.iveq; run it again to continue. Without `--mock` it
+//! uses IVEQ_BASE_URL and IVEQ_API_KEY, and IVEQ_MODEL if set.
+
+use iveq_ingest::book::{TextRules, import_epub, import_html, import_text};
+use iveq_llm::{client::HttpChat, cost::known_price};
+use iveq_pipeline::{
+    Engine, Outcome, Settings, StageModel,
+    book::{ExportMode, export_book, save_new},
+    mock::Mock,
+};
+use iveq_store::{Store, repo};
+use iveq_types::*;
+use std::{path::Path, sync::Arc, time::Duration};
+use tokio_util::sync::CancellationToken;
+
+type AnyError = Box<dyn std::error::Error>;
+
+#[tokio::main]
+async fn main() -> Result<(), AnyError> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let option = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
+    let flag = |name: &str| args.iter().any(|a| a == name);
+    let [input, output, lang] = args.get(..3).ok_or("usage: INPUT OUTPUT.epub ja|zh|ko [options]")? else {
+        unreachable!()
+    };
+    let (input, output, lang) = (Path::new(input), Path::new(output), lang.parse::<SourceLang>()?);
+
+    let store = Store::open(&output.with_extension("iveq"))?;
+    if store.read(|db| Ok(db.query_row("SELECT count(*) FROM projects", [], |r| r.get::<_, u32>(0))?))? == 0 {
+        let bytes = std::fs::read(input)?;
+        let name = input.file_stem().unwrap_or_default().to_string_lossy();
+        let folder = input.parent().unwrap_or(Path::new("")).to_path_buf();
+        let book = match input.extension().and_then(|e| e.to_str()) {
+            Some("epub") => import_epub(bytes)?,
+            Some("txt") => import_text(&bytes, &name, &TextRules::default())?,
+            _ => import_html(bytes, &name, &|p| {
+                let safe = Path::new(p).components().all(|c| matches!(c, std::path::Component::Normal(_)));
+                safe.then(|| std::fs::read(folder.join(p)).ok())?
+            })?,
+        };
+        save_new(&store, "book", lang, book).await?;
+    }
+
+    let mock = option("--mock").map(|ms| ms.parse()).transpose()?.map(Duration::from_millis);
+    let translator = match mock {
+        Some(delay) => StageModel {
+            chat: Arc::new(Mock { delay, imperfect: true, ..Mock::default() }),
+            model: "mock".into(),
+            thinking: false,
+            temperature: None,
+            price: None,
+        },
+        None => {
+            let url = std::env::var("IVEQ_BASE_URL")?;
+            let kind = match &url {
+                u if u.contains("deepseek.com") => ProviderKind::Deepseek,
+                u if u.contains("opencode.ai") => ProviderKind::Opencode,
+                u if u.contains(":11434") => ProviderKind::Ollama,
+                _ => ProviderKind::OpenaiCompatible,
+            };
+            let model = std::env::var("IVEQ_MODEL").unwrap_or_else(|_| "deepseek-flash".into());
+            StageModel {
+                price: known_price(kind, &model),
+                chat: Arc::new(HttpChat::new(kind, &url, std::env::var("IVEQ_API_KEY").ok())?),
+                model,
+                thinking: false,
+                temperature: None,
+            }
+        }
+    };
+    let mut settings = Settings::new(translator);
+    settings.pause_after_first_chapter = flag("--stop-after-first");
+    if let Some(limit) = option("--limit") {
+        settings.spending_limit_micros = Some((limit.parse::<f64>()? * 1e6) as i64);
+    }
+    if flag("--no-critic") {
+        settings.critic = None;
+    }
+
+    let cancel = CancellationToken::new();
+    let engine = Engine::new(store.clone(), settings, cancel, |e| {
+        if let AppEvent::JobProgress { done, total, .. } = e {
+            eprintln!("{done}/{total}");
+        }
+    });
+    let outcome = engine.run().await?;
+    let (spent, uncertain) = store.read(|db| Ok((repo::spent(db)?, repo::uncertain(db)?.len())))?;
+    println!("{outcome:?}; ${:.4} so far; {uncertain} uncertain remarks", spent as f64 / 1e6);
+    if outcome == (Outcome::Finished { failed: 0 }) {
+        std::fs::write(output, export_book(&store, ExportMode::AcceptAsReader, true).await?)?;
+        println!("wrote {}", output.display());
+        return Ok(());
+    }
+    std::process::exit(3)
+}

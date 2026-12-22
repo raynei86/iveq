@@ -1,0 +1,396 @@
+//! Runs a whole book. Every step is saved before the next begins, so stopping at
+//! any moment, including a power cut, loses at most the requests in flight.
+
+use crate::{chunk, extract, prompt, review, translate};
+use iveq_llm::{
+    client::{Chat, ChatReply, ChatRequest, LlmError},
+    cost::Price,
+    wire::Wire,
+};
+use iveq_store::{Store, StoreError, repo};
+use iveq_types::*;
+use serde_json::Value;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
+
+const NETWORK_TRIES: u32 = 6;
+const FAILURES_BEFORE_PAUSE: u32 = 3;
+
+#[derive(Clone)]
+pub struct StageModel {
+    pub chat: Arc<dyn Chat>,
+    pub model: String,
+    pub thinking: bool,
+    pub temperature: Option<f32>,
+    pub price: Option<Price>,
+}
+
+#[derive(Clone)]
+pub struct Settings {
+    pub translator: StageModel,
+    pub extractor: StageModel,
+    /// `None` skips the review for meaning.
+    pub critic: Option<StageModel>,
+    /// Reader view fixes serious remarks once and keeps going; Editor view leaves
+    /// every decision to the person. Fixed for the length of a run.
+    pub policy: ViewMode,
+    pub pause_after_first_chapter: bool,
+    pub spending_limit_micros: Option<i64>,
+    pub chunk_tokens: u32,
+    pub reviews_at_once: usize,
+    /// First network retry delay; it doubles each time.
+    pub backoff: Duration,
+}
+
+impl Settings {
+    pub fn new(translator: StageModel) -> Self {
+        let critic = StageModel { thinking: true, temperature: None, ..translator.clone() };
+        Self {
+            extractor: translator.clone(),
+            critic: Some(critic),
+            translator,
+            policy: ViewMode::Reader,
+            pause_after_first_chapter: true,
+            spending_limit_micros: None,
+            chunk_tokens: chunk::TARGET_TOKENS,
+            reviews_at_once: 3,
+            backoff: Duration::from_secs(2),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    /// `failed` chunks still need another try or a person.
+    Finished {
+        failed: u32,
+    },
+    Paused(PauseReason, Option<ErrorCode>),
+    Cancelled,
+}
+
+/// Why work cannot go on. Problems with a single passage are not in here.
+pub(crate) enum Stop {
+    Cancelled,
+    Pause(PauseReason, Option<ErrorCode>),
+    Store(StoreError),
+}
+
+impl From<StoreError> for Stop {
+    fn from(e: StoreError) -> Self {
+        Stop::Store(e)
+    }
+}
+
+type Events = Arc<dyn Fn(AppEvent) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct Engine {
+    pub(crate) store: Store,
+    pub(crate) settings: Arc<Settings>,
+    events: Events,
+    cancel: CancellationToken,
+}
+
+/// Facts about the book that hold for a whole run.
+pub(crate) struct Run {
+    pub job: String,
+    pub lang: SourceLang,
+    pub wire: Wire,
+    pub system: String,
+}
+
+/// Unique across restarts, so a late result can never match a newer attempt.
+pub(crate) fn new_id(prefix: &str) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nanos = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    format!("{prefix}_{nanos:x}_{}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+impl Engine {
+    pub fn new(
+        store: Store,
+        settings: Settings,
+        cancel: CancellationToken,
+        events: impl Fn(AppEvent) + Send + Sync + 'static,
+    ) -> Self {
+        Self { store, settings: Arc::new(settings), events: Arc::new(events), cancel }
+    }
+
+    pub(crate) fn emit(&self, e: AppEvent) {
+        (self.events)(e);
+    }
+
+    /// Translates everything that is still pending, or continues after a stop.
+    pub async fn run(&self) -> Result<Outcome, StoreError> {
+        let scope = serde_json::json!({"policy": self.settings.policy});
+        let job = self
+            .store
+            .write(move |tx| {
+                repo::recover(tx)?;
+                repo::open_job(tx, &new_id("job"), &scope)
+            })
+            .await?;
+        let mut reviews = JoinSet::new();
+        let result = self.work(&job, &mut reviews).await;
+        reviews.shutdown().await;
+        let (outcome, state, pause, error) = match result {
+            Ok(failed) => (Outcome::Finished { failed }, JobState::Succeeded, None, None),
+            Err(Stop::Cancelled) => (Outcome::Cancelled, JobState::Cancelled, None, None),
+            Err(Stop::Pause(p, e)) => (Outcome::Paused(p, e), JobState::Paused, Some(p), e),
+            Err(Stop::Store(e)) => {
+                // Best effort: the disk may be the problem.
+                let id = job.clone();
+                let code = e.code();
+                let _ = self
+                    .store
+                    .write(move |tx| repo::set_job(tx, &id, JobState::Paused, Some(PauseReason::Storage), Some(code)))
+                    .await;
+                return Err(e);
+            }
+        };
+        let id = job.clone();
+        self.store
+            .write(move |tx| {
+                repo::set_job(tx, &id, state, pause, error)?;
+                repo::recover(tx)
+            })
+            .await?;
+        self.emit_job(&job, state, pause, error)?;
+        Ok(outcome)
+    }
+
+    async fn work(&self, job: &str, reviews: &mut JoinSet<Result<(), Stop>>) -> Result<u32, Stop> {
+        let run = Arc::new(self.prepare(job).await?);
+        self.emit_job(job, JobState::Running, None, None)?;
+        let mut in_a_row = 0;
+        for chapter in self.store.read(repo::chapters_to_translate)? {
+            for c in self.store.read(|db| repo::chunks(db, &chapter.id))? {
+                if self.cancel.is_cancelled() {
+                    return Err(Stop::Cancelled);
+                }
+                let mut status = c.status;
+                if status == ChunkStatus::Pending {
+                    status = translate::chunk(self, &run, &chapter, &c.id).await?;
+                    self.progress(job, &c.id, status)?;
+                    in_a_row = if status == ChunkStatus::QaFailedDeterministic { in_a_row + 1 } else { 0 };
+                    if in_a_row >= FAILURES_BEFORE_PAUSE {
+                        return Err(Stop::Pause(PauseReason::RepeatedFailures, None));
+                    }
+                }
+                let wanted = status == ChunkStatus::Translated && c.critic_state == CriticState::NotRun;
+                if wanted && self.settings.critic.is_some() && chapter.ordinal > 0 {
+                    if reviews.len() >= self.settings.reviews_at_once {
+                        finish(reviews.join_next().await)?;
+                    }
+                    let (engine, run, chapter) = (self.clone(), run.clone(), chapter.id.clone());
+                    reviews.spawn(async move { review::chunk(&engine, &run, &chapter, &c.id).await });
+                }
+            }
+            // The chapter notes should describe the corrected text.
+            while let Some(r) = reviews.join_next().await {
+                finish(Some(r))?;
+            }
+            if chapter.ordinal > 0 && !chapter.extracted {
+                extract::chapter(self, &run, &chapter).await?;
+            }
+        }
+        let failed = self.store.read(|db| {
+            Ok(db.query_row("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'", [], |r| r.get(0))?)
+        })?;
+        Ok(failed)
+    }
+
+    async fn prepare(&self, job: &str) -> Result<Run, Stop> {
+        let (info, paragraphs, chapters) =
+            self.store.read(|db| Ok((repo::book(db)?, repo::all_paragraphs(db)?, repo::chapters_to_translate(db)?)))?;
+        let sources: Vec<&str> = paragraphs.iter().map(|p| p.source_text.as_str()).collect();
+        // One spelling for the whole book keeps the cached prompt prefix identical.
+        let wire = Wire::safe_for(&sources);
+        let style = info.style.unwrap_or_else(|| prompt::default_style(info.source_lang));
+        let target = self.settings.chunk_tokens;
+        self.store
+            .write(move |tx| {
+                for c in chapters {
+                    let ps: Vec<(String, String)> =
+                        repo::chapter_paragraphs(tx, &c.id)?.into_iter().map(|p| (p.id, p.source_text)).collect();
+                    repo::create_chunks(tx, c.ordinal, &chunk::group(&ps, target))?;
+                }
+                Ok(())
+            })
+            .await?;
+        let system = prompt::translator_system(&style, wire);
+        Ok(Run { job: job.into(), lang: info.source_lang, wire, system })
+    }
+
+    /// One request, with waiting and retrying for network trouble. The inner error
+    /// is about this text only; anything that affects the whole job is a `Stop`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn call(
+        &self,
+        run: &Run,
+        stage: Stage,
+        chunk: Option<&str>,
+        attempt: &str,
+        system: &str,
+        user: &impl serde::Serialize,
+        output_tokens: u32,
+        schema: (&'static str, Value),
+    ) -> Result<Result<ChatReply, LlmError>, Stop> {
+        let with = match stage {
+            Stage::Translator => &self.settings.translator,
+            Stage::Extractor => &self.settings.extractor,
+            Stage::Critic => self.settings.critic.as_ref().unwrap_or(&self.settings.translator),
+        };
+        let user = serde_json::to_string(user).expect("prompt data serializes");
+        let request = ChatRequest {
+            model: with.model.clone(),
+            system: system.into(),
+            estimated_input: chunk::estimate_tokens(system) + chunk::estimate_tokens(&user),
+            user,
+            temperature: with.temperature,
+            thinking: with.thinking,
+            // Thinking counts as output.
+            max_tokens: output_tokens + if with.thinking { 16_000 } else { 0 },
+            schema_name: schema.0,
+            schema: schema.1,
+        };
+        for attempt_no in 1.. {
+            if let Some(limit) = self.settings.spending_limit_micros
+                && self.store.read(repo::spent)? >= limit
+            {
+                return Err(Stop::Pause(PauseReason::SpendingLimit, Some(ErrorCode::BudgetReached)));
+            }
+            let result = tokio::select! {
+                r = with.chat.chat(&request) => r,
+                () = self.cancel.cancelled() => return Err(Stop::Cancelled),
+            };
+            self.record(run, stage, chunk, attempt, with, &result).await?;
+            let error = match result {
+                Ok(r) => return Ok(Ok(r)),
+                Err(e) => e,
+            };
+            let code = Some(error.code());
+            match &error {
+                LlmError::Refused | LlmError::ContextTruncated => return Ok(Err(error)),
+                LlmError::KeyInvalid => return Err(Stop::Pause(PauseReason::KeyProblem, code)),
+                LlmError::NoCredit => return Err(Stop::Pause(PauseReason::NoCredit, code)),
+                LlmError::BadRequest(_) => return Err(Stop::Pause(PauseReason::RepeatedFailures, code)),
+                LlmError::RateLimited(_) | LlmError::Unreachable(_) if attempt_no >= NETWORK_TRIES => {
+                    return Err(Stop::Pause(PauseReason::ProviderUnreachable, code));
+                }
+                LlmError::RateLimited(asked) => self.wait(run, attempt_no, *asked, error.code()).await?,
+                LlmError::Unreachable(_) => self.wait(run, attempt_no, None, error.code()).await?,
+            }
+        }
+        unreachable!("the loop only ends by returning")
+    }
+
+    async fn wait(&self, run: &Run, attempt: u32, asked: Option<Duration>, reason: ErrorCode) -> Result<(), Stop> {
+        let mut delay = self.settings.backoff * 2u32.pow(attempt - 1);
+        // Spread requests out so parallel ones do not all return together.
+        delay += delay.mul_f64(f64::from(chrono::Utc::now().timestamp_subsec_micros() % 1000) / 4000.0);
+        if let Some(a) = asked {
+            delay = delay.max(a.min(Duration::from_secs(300)));
+        }
+        let at = chrono::Utc::now() + delay;
+        self.emit(AppEvent::JobBackoff {
+            job_id: run.job.clone(),
+            provider_id: String::new(),
+            resume_at: at.to_rfc3339(),
+            reason,
+        });
+        tokio::select! {
+            () = tokio::time::sleep(delay) => Ok(()),
+            () = self.cancel.cancelled() => Err(Stop::Cancelled),
+        }
+    }
+
+    async fn record(
+        &self,
+        run: &Run,
+        stage: Stage,
+        chunk: Option<&str>,
+        attempt: &str,
+        with: &StageModel,
+        result: &Result<ChatReply, LlmError>,
+    ) -> Result<(), Stop> {
+        let ok = result.as_ref().ok();
+        let usage = ok.map(|r| r.usage).unwrap_or_default();
+        let cost = with.price.map(|p| p.cost_micros(&usage, chrono::Utc::now()));
+        let call = repo::Call {
+            job_id: Some(run.job.clone()),
+            chunk_id: chunk.map(Into::into),
+            attempt_id: attempt.into(),
+            stage,
+            model: with.model.clone(),
+            prompt_version: prompt::VERSION,
+            input_tokens: usage.input,
+            cached_tokens: usage.cached,
+            output_tokens: usage.output,
+            estimated: usage.estimated,
+            cost_micros: cost,
+            latency_ms: ok.map_or(0, |r| r.latency_ms),
+            outcome: match result {
+                Ok(r) if r.truncated => "truncated".into(),
+                Ok(_) => "ok".into(),
+                Err(e) => e.code().as_str().into(),
+            },
+            raw_response: ok.filter(|r| r.truncated).map(|r| r.text.clone()),
+        };
+        self.store.write(move |tx| repo::record_call(tx, &call)).await?;
+        if ok.is_some() {
+            self.emit(AppEvent::JobUsage {
+                job_id: run.job.clone(),
+                input_tokens: usage.input,
+                cached_tokens: usage.cached,
+                output_tokens: usage.output,
+                cost_micros: cost.unwrap_or(0),
+                estimated: usage.estimated || cost.is_none(),
+            });
+        }
+        Ok(())
+    }
+
+    fn progress(&self, job: &str, chunk: &str, status: ChunkStatus) -> Result<(), Stop> {
+        let (done, total) = self.store.read(repo::progress)?;
+        self.emit(AppEvent::JobProgress { job_id: job.into(), done, total, current_chunk_id: Some(chunk.into()) });
+        self.chunk_changed(chunk, status, CriticState::NotRun, 0);
+        Ok(())
+    }
+
+    pub(crate) fn chunk_changed(&self, id: &str, status: ChunkStatus, critic_state: CriticState, open_issues: u32) {
+        self.emit(AppEvent::ChunkChanged { chunk_id: id.into(), status, critic_state, open_issues });
+    }
+
+    fn emit_job(
+        &self,
+        id: &str,
+        state: JobState,
+        pause_reason: Option<PauseReason>,
+        error_code: Option<ErrorCode>,
+    ) -> Result<(), StoreError> {
+        let (done, total) = self.store.read(repo::progress)?;
+        let policy = self.settings.policy;
+        let kind = JobKind::Translate;
+        self.emit(AppEvent::JobState {
+            job: JobView { id: id.into(), kind, state, policy, done, total, pause_reason, error_code },
+        });
+        Ok(())
+    }
+}
+
+fn finish(r: Option<Result<Result<(), Stop>, tokio::task::JoinError>>) -> Result<(), Stop> {
+    match r {
+        Some(Ok(r)) => r,
+        Some(Err(e)) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+        _ => Ok(()),
+    }
+}

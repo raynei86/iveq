@@ -1,0 +1,22 @@
+[package]
+name = "iveq-pipeline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+iveq-types.workspace = true
+iveq-ingest.workspace = true
+iveq-store.workspace = true
+iveq-llm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+aho-corasick.workspace = true
+unicode-normalization.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

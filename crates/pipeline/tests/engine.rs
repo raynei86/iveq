@@ -1,0 +1,297 @@
+//! The whole pipeline against a stand-in provider.
+
+use iveq_ingest::book::import_html;
+use iveq_llm::client::{ChatReply, ChatRequest, LlmError};
+use iveq_pipeline::{
+    Engine, Outcome, Settings, StageModel,
+    book::{BookError, ExportMode, export_book, save_new},
+    mock::{Mock, answer, reply},
+    rename,
+};
+use iveq_store::{Store, repo};
+use iveq_types::*;
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio_util::sync::CancellationToken;
+
+struct Book {
+    _dir: tempfile::TempDir,
+    store: Store,
+    mock: Arc<Mock>,
+    settings: Settings,
+}
+
+type Hook = fn(&ChatRequest, usize) -> Option<Result<ChatReply, LlmError>>;
+
+async fn book(chapters: usize, paragraphs: usize, imperfect: bool, hook: Option<Hook>) -> Book {
+    let mut html = String::from("<html><head><title>雨の本</title></head><body>");
+    for c in 1..=chapters {
+        html += &format!("<h1>第{c}章　雨の夜</h1>");
+        for p in 1..=paragraphs {
+            html += &format!(
+                "<p>黒崎は<em>第{c}の門</em>の下で{p}度目の雨やみを静かに待っていた。<ruby>朽木<rt>くちき</rt></ruby>は何も言わずに空を見上げている。</p>"
+            );
+        }
+        html += "<p>＊　＊　＊</p>";
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("b.iveq")).unwrap();
+    save_new(&store, "b", SourceLang::Ja, import_html(html.into_bytes(), "b", &|_| None).unwrap()).await.unwrap();
+    let mock = Arc::new(Mock { imperfect, hook: hook.map(|h| Box::new(h) as Box<_>), ..Mock::default() });
+    let model = StageModel { chat: mock.clone(), model: "m".into(), thinking: false, temperature: None, price: None };
+    let mut settings = Settings::new(model);
+    settings.pause_after_first_chapter = false;
+    settings.backoff = Duration::from_millis(1);
+    settings.chunk_tokens = 400;
+    Book { _dir: dir, store, mock, settings }
+}
+
+impl Book {
+    async fn run(&self) -> Outcome {
+        Engine::new(self.store.clone(), self.settings.clone(), CancellationToken::new(), |_| {}).run().await.unwrap()
+    }
+    fn count(&self, sql: &str) -> u32 {
+        self.store.read(|db| Ok(db.query_row(sql, [], |r| r.get(0))?)).unwrap()
+    }
+    fn paragraphs(&self) -> Vec<repo::ParagraphRow> {
+        self.store.read(repo::all_paragraphs).unwrap()
+    }
+}
+
+const DONE: Outcome = Outcome::Finished { failed: 0 };
+
+#[tokio::test]
+async fn translates_checks_fixes_and_exports() {
+    let b = book(3, 40, true, None).await;
+    assert_eq!(b.run().await, DONE);
+    for p in b.paragraphs() {
+        let t = p.translated.unwrap_or_else(|| panic!("{} is empty", p.id));
+        assert!(validate(&p.source_text, &t).is_empty(), "{}", p.id);
+        assert!(!t.contains('漢') && !t.contains("TAG_99"), "{}: {t}", p.id);
+    }
+    assert!(b.count("SELECT sum(retry_count) FROM chunks") > 0);
+    assert!(b.count("SELECT sum(auto_fix_count) FROM chunks") > 0);
+    assert_eq!(b.count("SELECT count(*) FROM summaries WHERE is_current"), 6);
+    assert_eq!(b.count("SELECT count(*) FROM jobs WHERE state='succeeded'"), 1);
+    // Fixed text is only kept once the critic is satisfied with it.
+    let fixed = b.paragraphs().iter().filter(|p| p.translated.as_deref().unwrap().starts_with("Revised.")).count();
+    assert!(fixed > 0);
+
+    assert!(matches!(export_book(&b.store, ExportMode::Approved, true).await, Err(BookError::NotReady(_))));
+    let epub = export_book(&b.store, ExportMode::AcceptAsReader, true).await.unwrap();
+    assert!(epub.starts_with(b"PK"));
+    assert_eq!(b.count("SELECT count(*) FROM chunks WHERE approved_via IS NOT 'reader_accepted'"), 0);
+}
+
+#[tokio::test]
+async fn context_reaches_the_model() {
+    let b = book(2, 30, false, None).await;
+    let lore = LoreEntry {
+        id: "l1".into(),
+        entry_type: LoreType::Character,
+        source_term: "黒崎".into(),
+        target_term: Some("Kurosaki".into()),
+        aliases: vec![],
+        pronouns: Some("he/him".into()),
+        speech_style: None,
+        notes: None,
+        match_mode: MatchMode::Auto,
+        status: LoreStatus::Approved,
+        supersedes_id: None,
+        origin: LoreOrigin::Human,
+        evidence_paragraph_id: None,
+        revision: 0,
+    };
+    b.store.write(move |tx| repo::add_lore(tx, &lore)).await.unwrap();
+    assert_eq!(b.run().await, DONE);
+    let sent = b.mock.requests("translation");
+    assert!(sent[0]["story_so_far"].is_null() && sent[0]["read_only"].is_null());
+    assert_eq!(sent[0]["glossary"][0]["english"], "Kurosaki");
+    assert_eq!(sent[0]["translate"][1]["readings"][0], "朽木 = くちき");
+    assert_eq!(sent[1]["read_only"].as_array().unwrap().len(), 2);
+    assert!(sent[1]["read_only"][0]["translation"].as_str().unwrap().contains("<t1>"));
+    let second = sent.iter().find(|r| r["translate"][0]["id"] == "ch03_p001").unwrap();
+    assert!(second["read_only"].is_null(), "overlap must not cross chapters");
+    assert!(second["story_so_far"].as_str().unwrap().starts_with("Story"));
+    // Contents labels copy the translated headings instead of asking again.
+    let ps = b.paragraphs();
+    let heading = ps.iter().find(|p| p.id == "ch02_p001").unwrap();
+    let label = ps.iter().find(|p| p.kind == ParagraphKind::TocLabel && p.source_text == heading.source_text).unwrap();
+    assert_eq!(label.translated, heading.translated);
+}
+
+#[tokio::test]
+async fn pauses_once_for_questions_then_continues() {
+    let mut b = book(3, 20, false, None).await;
+    b.settings.pause_after_first_chapter = true;
+    assert_eq!(b.run().await, Outcome::Paused(PauseReason::QuestionsAfterChapterOne, None));
+    assert_eq!(b.count("SELECT count(*) FROM jobs WHERE state='paused'"), 1);
+    let (id, q) = b.store.read(repo::open_questions).unwrap().remove(0);
+    assert_eq!(q.kind, QuestionKind::Pronouns);
+    b.store.write(move |tx| repo::answer_question(tx, id, "she/her")).await.unwrap();
+    let l = b.store.read(repo::lore).unwrap().into_iter().find(|l| l.id == q.entry_id).unwrap();
+    assert_eq!((l.status, l.pronouns.as_deref()), (LoreStatus::Approved, Some("she/her")));
+    assert_eq!(b.run().await, DONE);
+    assert_eq!(b.count("SELECT count(*) FROM jobs"), 1, "the paused job continues");
+}
+
+#[tokio::test]
+async fn account_problems_pause_and_lose_nothing() {
+    for (error, reason) in [
+        (LlmError::KeyInvalid, PauseReason::KeyProblem),
+        (LlmError::NoCredit, PauseReason::NoCredit),
+        (LlmError::Unreachable("x".into()), PauseReason::ProviderUnreachable),
+    ] {
+        let mut b = book(2, 30, false, None).await;
+        let e = error.clone();
+        let failing = Mock { hook: Some(Box::new(move |_, n| (n > 2).then(|| Err(e.clone())))), ..Mock::default() };
+        let good = b.settings.translator.clone();
+        let chat: Arc<Mock> = Arc::new(failing);
+        b.settings.translator.chat = chat.clone();
+        b.settings.critic = None;
+        assert!(matches!(b.run().await, Outcome::Paused(r, Some(_)) if r == reason), "{error}");
+        assert_eq!(chat.seen.lock().unwrap().len(), if error.is_temporary() { 8 } else { 3 });
+        assert_eq!(b.count("SELECT count(*) FROM chunks WHERE status='translating'"), 0);
+        let before = b.count("SELECT count(*) FROM paragraphs WHERE translated_text IS NOT NULL");
+        assert!(before > 0);
+        b.settings.translator = good;
+        assert_eq!(b.run().await, DONE);
+        let again = b.mock.requests("translation").iter().any(|r| r["translate"][0]["id"] == "ch02_p001");
+        assert!(!again, "finished text is not paid for twice");
+    }
+}
+
+#[tokio::test]
+async fn short_outages_are_waited_out() {
+    let b = book(1, 10, false, Some(|_, n| (n % 2 == 1).then_some(Err(LlmError::RateLimited(None))))).await;
+    assert_eq!(b.run().await, DONE);
+    assert_eq!(b.count("SELECT sum(retry_count) FROM chunks"), 0);
+}
+
+#[tokio::test]
+async fn oversized_replies_are_split() {
+    fn cut(r: &ChatRequest, _: usize) -> Option<Result<ChatReply, LlmError>> {
+        let v: serde_json::Value = serde_json::from_str(&r.user).unwrap();
+        (r.schema_name == "translation" && v["translate"].as_array().unwrap().len() > 3)
+            .then(|| Ok(ChatReply { truncated: true, ..reply("{\"paragraphs\":[{".into()) }))
+    }
+    let b = book(1, 20, false, Some(cut)).await;
+    assert_eq!(b.run().await, DONE);
+    assert_eq!(b.count("SELECT sum(retry_count) FROM chunks"), 0);
+}
+
+#[tokio::test]
+async fn hopeless_models_stop_early_and_block_export() {
+    let b = book(2, 40, false, Some(|r, _| (r.schema_name == "translation").then(|| Ok(reply("   ".into()))))).await;
+    assert_eq!(b.run().await, Outcome::Paused(PauseReason::RepeatedFailures, None));
+    assert_eq!(b.count("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'"), 3);
+    assert!(matches!(export_book(&b.store, ExportMode::AcceptAsReader, true).await, Err(BookError::NotReady(_))));
+    assert!(export_book(&b.store, ExportMode::Draft, true).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_refused_passage_does_not_stop_the_book() {
+    fn refuse(r: &ChatRequest, _: usize) -> Option<Result<ChatReply, LlmError>> {
+        (r.schema_name == "translation" && r.user.contains("\"id\":\"ch02_p001\",\"text\""))
+            .then_some(Err(LlmError::Refused))
+    }
+    let b = book(2, 30, false, Some(refuse)).await;
+    assert_eq!(b.run().await, Outcome::Finished { failed: 1 });
+    assert_eq!(b.count("SELECT count(*) FROM chunks WHERE last_error_code='provider_refusal'"), 1);
+}
+
+#[tokio::test]
+async fn spending_limit_and_cancel_stop_the_job() {
+    let mut b = book(2, 40, false, None).await;
+    b.settings.critic = None;
+    let price = iveq_llm::cost::Price { input: 1.0, cached: 1.0, output: 1.0, deepseek_peak: 1.0 };
+    b.settings.translator.price = Some(price);
+    b.settings.spending_limit_micros = Some(3000);
+    assert_eq!(b.run().await, Outcome::Paused(PauseReason::SpendingLimit, Some(ErrorCode::BudgetReached)));
+    assert_eq!(b.mock.seen.lock().unwrap().len(), 2);
+    b.settings.spending_limit_micros = None;
+    let token = CancellationToken::new();
+    let stop = token.clone();
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), token, move |e| {
+        if matches!(e, AppEvent::JobProgress { .. }) {
+            stop.cancel();
+        }
+    });
+    assert_eq!(engine.run().await.unwrap(), Outcome::Cancelled);
+    assert_eq!(b.run().await, DONE);
+}
+
+#[tokio::test]
+async fn an_edit_made_during_a_run_always_wins() {
+    let b = book(1, 40, true, None).await;
+    let edited: Arc<Mutex<Vec<String>>> = Arc::default();
+    let (store, list) = (b.store.clone(), edited.clone());
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), move |e| {
+        // Edit every paragraph the moment it appears, while its chunk is in work.
+        if let AppEvent::ParagraphChanged { paragraph_id, revision } = e {
+            let (store, list) = (store.clone(), list.clone());
+            tokio::spawn(async move {
+                let id = paragraph_id.clone();
+                if store.write(move |tx| repo::save_human_text(tx, &id, "Mine.", revision)).await.unwrap() {
+                    list.lock().unwrap().push(paragraph_id);
+                }
+            });
+        }
+    });
+    assert!(matches!(engine.run().await.unwrap(), Outcome::Finished { .. }));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let edited = edited.lock().unwrap().clone();
+    assert!(edited.len() > 20);
+    for p in b.paragraphs().iter().filter(|p| edited.contains(&p.id)) {
+        assert_eq!(p.translated.as_deref(), Some("Mine."), "{}", p.id);
+    }
+}
+
+#[tokio::test]
+async fn editor_view_leaves_decisions_to_the_person() {
+    let mut b = book(2, 40, true, None).await;
+    b.settings.policy = ViewMode::Editor;
+    assert!(matches!(b.run().await, Outcome::Finished { .. }));
+    assert_eq!(b.count("SELECT sum(auto_fix_count) FROM chunks"), 0);
+    assert!(b.count("SELECT count(*) FROM chunks WHERE status='qa_flagged_llm'") > 0);
+    assert_eq!(b.count("SELECT count(*) FROM chunks WHERE status='approved'"), 0);
+}
+
+#[tokio::test]
+async fn an_unusable_critic_never_blocks() {
+    let b = book(1, 20, false, Some(|r, _| (r.schema_name == "review").then(|| Ok(reply("no idea".into()))))).await;
+    assert_eq!(b.run().await, DONE);
+    assert!(b.count("SELECT count(*) FROM chunks WHERE critic_state='error'") > 0);
+}
+
+#[tokio::test]
+async fn a_fix_the_critic_dislikes_is_thrown_away() {
+    fn grumble(r: &ChatRequest, _: usize) -> Option<Result<ChatReply, LlmError>> {
+        let mut v = answer(r, false);
+        if r.schema_name == "review" {
+            let input: serde_json::Value = serde_json::from_str(&r.user).unwrap();
+            v["issues"] = serde_json::json!([{"paragraph_id": input["paragraphs"][0]["id"], "category": "omission", "severity": "major", "explanation": "x"}]);
+        }
+        Some(Ok(reply(v.to_string())))
+    }
+    let b = book(1, 20, false, Some(grumble)).await;
+    assert_eq!(b.run().await, DONE);
+    assert!(b.paragraphs().iter().all(|p| !p.translated.as_deref().unwrap_or("").starts_with("Revised.")));
+    assert!(!b.store.read(repo::uncertain).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn rename_can_be_undone() {
+    let b = book(1, 20, false, None).await;
+    assert_eq!(b.run().await, DONE);
+    let before: Vec<_> = b.paragraphs().into_iter().map(|p| p.translated).collect();
+    b.store.write(|tx| Ok(tx.execute("UPDATE paragraphs SET human_edited=1 WHERE id='ch02_p003'", [])?)).await.unwrap();
+    let plan = rename::preview(&b.store, "rain", "snow").unwrap();
+    assert!(plan.matches.len() > 3 && plan.matches.iter().all(|m| m.paragraph_id != "ch02_p003"));
+    let batch = rename::apply(&b.store, plan).await.unwrap();
+    assert!(b.paragraphs().iter().any(|p| p.translated.as_deref().unwrap().contains("snow")));
+    rename::undo(&b.store, batch).await.unwrap();
+    assert_eq!(before, b.paragraphs().into_iter().map(|p| p.translated).collect::<Vec<_>>());
+}
