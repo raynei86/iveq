@@ -91,6 +91,16 @@ mod tests {
     }
 
     #[test]
+    fn a_real_listing_from_b13633_is_understood() {
+        let list = "Available devices:\n  Vulkan0: AMD Radeon Graphics (RADV RENOIR) (9507 MiB, 7871 MiB free)\n";
+        let gpu = best_gpu(list).unwrap();
+        assert_eq!((gpu.name.as_str(), gpu.mib, gpu.shared), ("AMD Radeon Graphics (RADV RENOIR)", 9507, true));
+        // Built-in graphics report plenty of memory, but it is the computer's own.
+        let h = Hardware { gpu: Some(gpu), memory_mib: 12_870 };
+        assert_eq!(h.choose(&Catalog::official().models).unwrap().id, "gemma-4-e2b");
+    }
+
+    #[test]
     fn the_model_matches_the_computer() {
         let card = |mib: u64| format!("  Vulkan0: NVIDIA GeForce (  {mib} MiB, 1 MiB free)").replace("(  ", "(");
         assert_eq!(pick(&card(24564), 32).as_deref(), Some("gemma-4-26b"));
