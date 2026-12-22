@@ -381,3 +381,116 @@ async fn downloads_can_be_stopped_continued_and_are_checked() {
     assert_eq!((&s["models"][0]["downloaded"], &s["active"]), (&json!(false), &json!("small")));
     t.app.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_editor_checks_corrects_and_approves_a_book() {
+    let mut t = Test::new();
+    t.provider("good", 0).await;
+    let id = t.import(&[]).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    // Something to read before anything is translated.
+    let before = t.call("chapter_view", json!({"chapterId": "ch01"})).await;
+    assert_eq!((before[0]["id"].as_str(), before[0]["status"].as_str()), (Some("ch01"), Some("pending")));
+    t.call("view_set", json!({"view": "editor"})).await;
+    t.start().await;
+    assert_eq!(t.until_stopped().await, (JobState::Paused, json!("term_review_after_chapter_one")));
+
+    // The glossary: decide on what was found, add a term, export it, import it again.
+    let filter = |status: Value| json!({"filter": {"status": status, "entryType": null, "query": null, "page": 0}});
+    let found = t.call("lore_list", filter(json!("pending_review"))).await["entries"].clone();
+    let ids: Vec<&str> = found.as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
+    assert!(!ids.is_empty());
+    t.call("lore_review", json!({"ids": ids, "decision": "approve"})).await;
+    assert!(t.call("question_list", json!({"state": "open"})).await.as_array().unwrap().is_empty());
+    let mut entry = found[0].clone();
+    for (k, v) in [("id", ""), ("sourceTerm", " 朽木 "), ("targetTerm", "Kuchiki"), ("status", "approved")] {
+        entry[k] = json!(v);
+    }
+    entry["supersedesId"] = Value::Null;
+    let mut added = t.call("lore_upsert", json!({"entry": entry, "expectedRevision": 0})).await;
+    assert_eq!((added["sourceTerm"].as_str(), added["origin"].as_str()), (Some("朽木"), Some("human")));
+    assert_eq!(t.fails("lore_upsert", json!({"entry": entry, "expectedRevision": 0})).await, ErrorCode::InvalidInput);
+    let affected = t.call("lore_impact", json!({"id": added["id"]})).await;
+    assert!(affected.as_array().unwrap().iter().all(|c| c.as_str().unwrap().starts_with("ch01_")), "{affected}");
+    assert!(!affected.as_array().unwrap().is_empty());
+    let file = t.dir.path().join("terms.json");
+    *t.desk.save.lock().unwrap() = Some(file.clone());
+    t.call("lore_export", json!({})).await;
+    *t.desk.open.lock().unwrap() = Some(file.clone());
+    let p = t.call("lore_import", json!({})).await;
+    assert!(p["entries"].as_array().unwrap().is_empty(), "nothing new: {p}");
+    std::fs::write(&file, std::fs::read_to_string(&file).unwrap().replace("Kuchiki", "Kutsuki")).unwrap();
+    let p = t.call("lore_import", json!({})).await;
+    assert_eq!((p["entries"].as_array().unwrap().len(), p["conflicts"].as_u64()), (1, Some(1)));
+    t.call("lore_import_commit", json!({"previewId": p["previewId"], "approveAll": true})).await;
+    let all = t.call("lore_list", filter(json!("approved"))).await["entries"].clone();
+    let names: Vec<&str> = all.as_array().unwrap().iter().filter_map(|e| e["targetTerm"].as_str()).collect();
+    assert!(names.contains(&"Kutsuki") && !names.contains(&"Kuchiki"), "{names:?}");
+    added["targetTerm"] = json!("X");
+    assert_eq!(t.fails("lore_upsert", json!({"entry": added, "expectedRevision": 0})).await, ErrorCode::NotFound);
+
+    let s = t.call("summary_get", json!({"chapterId": "ch01"})).await;
+    assert!(s["storySoFar"].is_string() && s["humanEdited"] == false);
+    t.call("summary_set", json!({"chapterId": "ch01", "kind": "story_so_far", "body": "Mine."})).await;
+    assert_eq!(t.call("summary_get", json!({"chapterId": "ch01"})).await["storySoFar"], "Mine.");
+
+    t.call("job_resume", json!({})).await;
+    let (state, reason) = t.until_stopped().await;
+    assert_eq!(state, JobState::Succeeded, "{reason}");
+
+    // Editing: broken formatting and old revisions are refused, and nothing is approved by itself.
+    let rows = t.call("chapter_view", json!({"chapterId": "ch02"})).await;
+    let p = rows[0]["paragraphs"][1].clone();
+    let save =
+        |text: &str, revision: &Value| json!({"paragraphId": p["id"], "text": text, "expectedRevision": revision});
+    assert_eq!(t.fails("paragraph_save", save("a [[TAG_09]]", &p["revision"])).await, ErrorCode::TokensInvalid);
+    assert_eq!(t.fails("paragraph_save", save(" ", &p["revision"])).await, ErrorCode::InvalidInput);
+    let same = t.call("paragraph_save", save(p["translatedText"].as_str().unwrap(), &p["revision"])).await;
+    assert_eq!(same["humanEdited"], false, "nothing was changed");
+    let saved = t.call("paragraph_save", save("Mine\nnow.", &p["revision"])).await;
+    assert_eq!((saved["translatedText"].as_str(), saved["humanEdited"].as_bool()), (Some("Mine now."), Some(true)));
+    assert_eq!(t.fails("paragraph_save", save("Late.", &p["revision"])).await, ErrorCode::RevisionConflict);
+    let blocked = t.call("export_check", json!({})).await["blockers"].as_array().unwrap().len();
+    assert!(blocked > 4, "nothing is approved yet");
+    let options = |draft| json!({"options": {"allowDraft": draft, "acceptAsReader": false, "layoutOverride": true}});
+    assert_eq!(t.fails("export_run", options(false)).await, ErrorCode::ExportBlocked);
+
+    // A comment and another try for one passage.
+    let other = rows[0]["paragraphs"][2]["id"].clone();
+    t.call("comment_add", json!({"paragraphId": other, "category": "other", "body": "Softer."})).await;
+    assert_eq!(t.call("chunk_retry", json!({"chunkIds": [rows[0]["id"]]})).await, 1);
+    let rows = t.call("chapter_view", json!({"chapterId": "ch02"})).await;
+    assert!(rows[0]["paragraphs"][2]["translatedText"].as_str().unwrap().starts_with("Revised."));
+    assert!(rows[0]["paragraphs"][2]["comments"].as_array().unwrap().is_empty());
+    assert_eq!(rows[0]["paragraphs"][1]["translatedText"], "Mine now.");
+
+    // Whatever is clean goes in one step; the rest is looked at.
+    let tree = t.call("chapter_tree", json!({})).await;
+    let parts = || tree.as_array().unwrap().iter().flat_map(|c| c["chunks"].as_array().unwrap());
+    let clean = parts().filter(|c| c["clean"] == true).count();
+    assert_eq!(t.call("chunk_approve_clean", json!({"chapterId": null})).await, clean as u64);
+    let rest: Vec<Value> = parts().filter(|c| c["clean"] == false).map(|c| c["id"].clone()).collect();
+    assert_eq!(t.call("export_check", json!({})).await["blockers"].as_array().unwrap().len(), rest.len());
+    for id in &rest {
+        for c in t
+            .call("chapter_view", json!({"chapterId": id.as_str().unwrap().split('_').next()}))
+            .await
+            .as_array()
+            .unwrap()
+        {
+            for i in c["paragraphs"].as_array().unwrap().iter().flat_map(|p| p["issues"].as_array().unwrap()) {
+                match t.app.call("issue_accept", json!({"issueId": i["id"]})).await {
+                    Ok(p) => assert!(p["translatedText"].as_str().unwrap().starts_with("Suggested.")),
+                    Err(_) => drop(t.app.call("issue_dismiss", json!({"issueId": i["id"]})).await),
+                }
+            }
+        }
+        if t.app.call("chunk_approve", json!({"chunkIds": [id]})).await.is_err() {
+            t.call("chunk_retry", json!({"chunkIds": [id]})).await;
+            t.call("chunk_approve", json!({"chunkIds": [id]})).await;
+        }
+    }
+    *t.desk.save.lock().unwrap() = Some(t.dir.path().join("out.epub"));
+    assert!(t.call("export_check", json!({})).await["blockers"].as_array().unwrap().is_empty());
+    assert!(t.call("export_run", options(false)).await.is_string());
+}

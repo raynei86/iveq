@@ -25,7 +25,11 @@ struct Desk {
 
 impl Host for Desk {
     fn pick_open(&self, what: Pick) -> Asked {
-        let p = if matches!(what, Pick::Model) { self.open.with_extension("gguf") } else { self.open.clone() };
+        let p = match what {
+            Pick::Model => self.open.with_extension("gguf"),
+            Pick::Glossary => self.open.with_extension("json"),
+            Pick::Novel | Pick::Project => self.open.clone(),
+        };
         Box::pin(async { Some(p) })
     }
     fn pick_save(&self, name: String) -> Asked {

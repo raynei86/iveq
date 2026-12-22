@@ -42,7 +42,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 }
 
 /// A file name that every system accepts.
-fn file_name(title: &str) -> String {
+pub(crate) fn file_name(title: &str) -> String {
     let clean: String =
         title.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).collect();
     let short: String = clean.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(100).collect();
@@ -51,7 +51,7 @@ fn file_name(title: &str) -> String {
 }
 
 /// Writes beside the target first, so a failure never leaves half a file.
-fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let part = path.with_extension(format!("{}.part", new_id("tmp")));
     let result = std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, path));
     if result.is_err() {
@@ -121,6 +121,7 @@ impl App {
     }
 
     pub(crate) async fn project_delete(&self, id: String) -> Result<(), Fail> {
+        self.chunk_retry_end().await;
         if self.current().is_ok_and(|o| o.id == id) {
             self.job_pause().await;
             *self.s.open.lock().unwrap() = None;
@@ -290,20 +291,33 @@ impl App {
 
     pub(crate) fn export_check(&self) -> Result<ExportCheck, Fail> {
         let book = self.current()?;
-        let blocked = blockers(&book.store, ExportMode::AcceptAsReader)?;
+        let view = book.store.read(repo::settings)?.view.unwrap_or(ViewMode::Reader);
+        let mode = if view == ViewMode::Editor { ExportMode::Approved } else { ExportMode::AcceptAsReader };
+        let blocked = blockers(&book.store, mode)?;
         let mut uncertain: Vec<String> = book.store.read(repo::uncertain)?.into_iter().map(|u| u.0).collect();
         uncertain.dedup();
         let blockers = (blocked.into_iter())
             .map(|(chunk, status)| ExportProblem {
                 message: match status {
                     ChunkStatus::QaFailedDeterministic => "A passage could not be translated.".into(),
+                    ChunkStatus::QaFlaggedLlm => "This part has an open problem.".into(),
+                    ChunkStatus::Translated => "This part is not approved yet.".into(),
                     _ => "A passage has not been translated yet.".into(),
                 },
                 chunk_id: Some(chunk),
                 allows_draft: true,
             })
             .collect();
-        Ok(ExportCheck { blockers, warnings: vec![], uncertain: uncertain.len() as u32 })
+        // Approved before a term changed, so somebody should know.
+        let stale = if view == ViewMode::Editor { book.store.read(repo::stale)? } else { vec![] };
+        let warnings = (stale.into_iter())
+            .map(|chunk| ExportProblem {
+                chunk_id: Some(chunk),
+                message: "The glossary changed after this part was translated.".into(),
+                allows_draft: true,
+            })
+            .collect();
+        Ok(ExportCheck { blockers, warnings, uncertain: uncertain.len() as u32 })
     }
 
     pub(crate) async fn export_run(&self, o: ExportOptions) -> Result<Option<String>, Fail> {

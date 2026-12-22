@@ -82,18 +82,10 @@ impl App {
             return Ok(NoteOutcome::NeedsUnlock { paragraph_id: id });
         }
         let said = body.unwrap_or_default().trim().chars().take(1000).collect::<String>();
-        let opening = match category {
-            NoteCategory::WrongSpeaker => {
-                "The reader thinks the wrong person speaks or acts here. Check who does what."
-            }
-            NoteCategory::Confusing => {
-                "The reader finds this confusing. Make the meaning clear without adding anything."
-            }
-            NoteCategory::TooStiff => "The reader finds this stiff. Make it sound like natural modern fiction.",
-            _ if said.is_empty() => return Err(Fail::new(ErrorCode::InvalidInput, "Please say what is wrong.")),
-            _ => "",
-        };
-        let comment = format!("{opening} {said}").trim().to_string();
+        if category == NoteCategory::Other && said.is_empty() {
+            return Err(Fail::new(ErrorCode::InvalidInput, "Please say what is wrong."));
+        }
+        let comment = format!("{} {said}", category.instruction()).trim().to_string();
         let versions = book.store.read(|db| repo::history(db, &id))?;
         let previous_version = versions.iter().find(|v| v.text == *text).map(|v| v.id);
         let settings = self.engine_settings(&book.store).await?;

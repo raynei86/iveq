@@ -2,6 +2,7 @@
 //! `App::call` is the only way in.
 
 mod books;
+mod editor;
 mod keys;
 mod local;
 mod providers;
@@ -35,6 +36,7 @@ pub enum Pick {
     Novel,
     Project,
     Model,
+    Glossary,
 }
 
 /// What only the real desktop can do.
@@ -119,6 +121,10 @@ struct State {
     renames: Mutex<HashMap<String, PendingRename>>,
     /// Finished renames, with the entry and its earlier spelling for undo.
     renamed: Mutex<HashMap<String, Option<(String, String)>>>,
+    /// The glossary file being looked at, and the book it is for.
+    terms: Mutex<Option<(String, LoreImportPreview)>>,
+    /// Set while passages are translated again on request.
+    retrying: Mutex<Option<CancellationToken>>,
     models: Mutex<HashMap<String, Vec<ModelInfo>>>,
     local: iveq_local::Local,
     setup: Mutex<local::Setup>,
@@ -169,6 +175,8 @@ impl App {
             imports: Mutex::default(),
             renames: Mutex::default(),
             renamed: Mutex::default(),
+            terms: Mutex::default(),
+            retrying: Mutex::default(),
             models: Mutex::default(),
             exported: Mutex::default(),
             events: Mutex::default(),
@@ -231,6 +239,41 @@ impl App {
                 "paragraph_history" => json!(self.history(arg(a, "paragraphId")?)?),
                 "paragraph_unlock" => json!(self.unlock(arg(a, "paragraphId")?).await?),
                 "paragraph_restore" => json!(self.restore(arg(a, "versionId")?).await?),
+                "chapter_tree" => json!(self.chapter_tree()?),
+                "chapter_view" => json!(self.chapter_view(arg(a, "chapterId")?)?),
+                "tokens_validate" => json!(self.tokens_validate(arg(a, "paragraphId")?, arg(a, "text")?)?),
+                "paragraph_save" => {
+                    json!(
+                        self.paragraph_save(arg(a, "paragraphId")?, arg(a, "text")?, arg(a, "expectedRevision")?)
+                            .await?
+                    )
+                }
+                "issue_accept" => json!(self.issue_accept(arg(a, "issueId")?).await?),
+                "issue_dismiss" => json!(self.issue_dismiss(arg(a, "issueId")?).await?),
+                "comment_add" => {
+                    json!(self.comment_add(arg(a, "paragraphId")?, arg(a, "category")?, arg(a, "body")?).await?)
+                }
+                "comment_update" => json!(self.comment_update(arg(a, "id")?, arg(a, "body")?).await?),
+                "comment_delete" => json!(self.comment_delete(arg(a, "id")?).await?),
+                "chunk_retry" => json!(self.chunk_retry(arg(a, "chunkIds")?).await?),
+                "chunk_retry_stop" => json!(self.chunk_retry_stop()),
+                "chunk_approve" => json!(self.chunk_approve(arg(a, "chunkIds")?).await?),
+                "chunk_unapprove" => json!(self.chunk_unapprove(arg(a, "chunkId")?).await?),
+                "chunk_approve_clean" => json!(self.chunk_approve_clean(arg(a, "chapterId")?).await?),
+
+                "lore_list" => json!(self.lore_list(arg(a, "filter")?)?),
+                "lore_upsert" => json!(self.lore_upsert(arg(a, "entry")?, arg(a, "expectedRevision")?).await?),
+                "lore_review" => json!(self.lore_review(arg(a, "ids")?, arg(a, "decision")?).await?),
+                "lore_delete" => json!(self.lore_delete(arg(a, "id")?).await?),
+                "lore_impact" => json!(self.lore_impact(arg(a, "id")?)?),
+                "lore_import" => json!(self.lore_import().await?),
+                "lore_import_commit" => {
+                    json!(self.lore_import_commit(arg(a, "previewId")?, arg(a, "approveAll")?).await?)
+                }
+                "lore_export" => json!(self.lore_export().await?),
+                "summary_get" => json!(self.summary_get(arg(a, "chapterId")?)?),
+                "summary_set" => json!(self.summary_set(arg(a, "chapterId")?, arg(a, "kind")?, arg(a, "body")?).await?),
+
                 "view_set" => json!(self.view_set(arg(a, "view")?).await?),
 
                 "export_check" => json!(self.export_check()?),
@@ -305,6 +348,7 @@ impl App {
     /// Stops a run and waits until everything is saved. Call before exiting.
     pub async fn shutdown(&self) {
         self.local_cancel();
+        self.chunk_retry_end().await;
         self.job_pause().await;
         self.s.local.stop().await;
         *self.s.open.lock().unwrap() = None;

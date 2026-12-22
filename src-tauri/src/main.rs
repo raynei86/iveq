@@ -32,6 +32,7 @@ impl Host for Desk {
         let dialog = match what {
             Pick::Novel => self.dialog().add_filter("Novels", &["epub", "txt", "html", "htm", "xhtml"]),
             Pick::Project => self.dialog().add_filter("iveq books", &["iveq"]),
+            Pick::Glossary => self.dialog().add_filter("Glossaries", &["json"]),
             Pick::Model => self.dialog().add_filter("Models", &["gguf"]),
         };
         chosen(|done| dialog.pick_file(done))
