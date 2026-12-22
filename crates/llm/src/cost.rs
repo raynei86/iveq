@@ -44,7 +44,9 @@ pub fn known_price(kind: ProviderKind, model: &str) -> Option<Price> {
     match (kind, model) {
         (ProviderKind::Deepseek, "deepseek-flash" | "deepseek-v4-flash") => p(0.15, 0.003, 0.6),
         (ProviderKind::Deepseek, "deepseek-v4-pro") => p(0.66, 0.022, 1.98),
-        (ProviderKind::Ollama, _) => Some(Price { input: 0.0, cached: 0.0, output: 0.0, deepseek_peak: 1.0 }),
+        (ProviderKind::Ollama | ProviderKind::Local, _) => {
+            Some(Price { input: 0.0, cached: 0.0, output: 0.0, deepseek_peak: 1.0 })
+        }
         _ => None,
     }
 }

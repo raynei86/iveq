@@ -111,8 +111,12 @@ impl HttpChat {
             "/api/chat"
         } else {
             // Elsewhere, models may think whether asked to or not, and that counts as output.
-            let spare = if self.kind == ProviderKind::Deepseek || r.thinking { 0 } else { 8000 };
+            let known = matches!(self.kind, ProviderKind::Deepseek | ProviderKind::Local);
+            let spare = if known || r.thinking { 0 } else { 8000 };
             body["max_tokens"] = (r.max_tokens + spare).into();
+            if self.kind == ProviderKind::Local {
+                body["chat_template_kwargs"] = json!({"enable_thinking": r.thinking});
+            }
             if self.extras.load(Ordering::Relaxed) {
                 if let Some(t) = r.temperature {
                     body["temperature"] = t.into();
@@ -137,6 +141,10 @@ impl HttpChat {
             "/chat/completions"
         };
         let mut post = self.http.post(format!("{}{path}", self.base_url)).json(&body);
+        if self.kind == ProviderKind::Local {
+            // Without a graphics card, one answer can take a very long time.
+            post = post.timeout(Duration::from_secs(3600));
+        }
         if let Some(k) = &self.key {
             post = post.bearer_auth(k);
         }
@@ -245,7 +253,9 @@ pub(crate) fn classify(status: u16, body: &str, wait: Option<Duration>) -> LlmEr
         _ if low.contains("content") && (low.contains("filter") || low.contains("policy") || low.contains("risk")) => {
             LlmError::Refused
         }
-        _ if low.contains("context length") || low.contains("maximum context") => LlmError::ContextTruncated,
+        _ if low.contains("context length") || low.contains("context size") || low.contains("maximum context") => {
+            LlmError::ContextTruncated
+        }
         _ => LlmError::BadRequest(message.chars().take(300).collect()),
     }
 }
