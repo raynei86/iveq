@@ -1,6 +1,6 @@
 # iveq: Design Brief, ADRs and Build Plan
 
-Status: M0 approved on 2026-12-22, M1 in progress; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
+Status: M0 approved on 2026-12-22, M1 in progress. The original brief is a tentative outline, and its choices are tested and changed on evidence; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
 
 ## 0. Summary and decisions
 
@@ -570,6 +570,7 @@ Output schema:
   "explanation":"...","suggested_revision":null}]}
 ```
 - Categories: `unnatural_dialogue`, `cadence`, `glossary_violation`, `tone_drift`, `mistranslation`, `omission`.
+- **Tested:** the critic checks meaning only (`mistranslation`, `omission`, `glossary_violation`) with thinking on by default. On `deepseek-flash` that found 26 of 28 planted errors, against 21 without thinking, for roughly $0.30 more per novel. Style categories are an Editor view option. See `docs/spikes/m1-decisions.md`.
 - Suggestions pass token validation first. An invalid one shows as an explanation without an Accept button.
 - "Accept Suggestion" counts as a human decision, so it sets `human_edited`. It is refused if the paragraph has changed since the critique.
 - Critic failure never blocks work: the chunk stays `translated` with `critic_state = error`.
