@@ -1,5 +1,6 @@
 //! SQLite storage. One file per book, plus one app-level file.
 
+pub mod editor;
 pub mod library;
 pub mod repo;
 mod writer;

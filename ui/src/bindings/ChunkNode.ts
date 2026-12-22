@@ -2,4 +2,4 @@
 import type { ChunkStatus } from "./ChunkStatus";
 import type { CriticState } from "./CriticState";
 
-export type ChunkNode = { id: string, ordinal: number, status: ChunkStatus, criticState: CriticState, openIssues: number, stale: boolean, };
+export type ChunkNode = { id: string, ordinal: number, status: ChunkStatus, criticState: CriticState, openIssues: number, stale: boolean, clean: boolean, };

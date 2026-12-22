@@ -64,6 +64,7 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &ChapterRow, id: &str)
         })
         .await?;
 
+    let tried: Vec<String> = todo.iter().map(|p| p.id.clone()).collect();
     let mut failed = Failures::new();
     for round in 0..3 {
         if todo.is_empty() {
@@ -93,7 +94,7 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &ChapterRow, id: &str)
             e.store.write(move |tx| repo::count_retry(tx, &c)).await?;
         }
     }
-    finish(e, id, &attempt, &todo, failed).await
+    finish(e, id, &attempt, &todo, tried, failed).await
 }
 
 /// Readers get imperfect but usable text with a warning. In Editor view, or when
@@ -103,10 +104,11 @@ async fn finish(
     id: &str,
     attempt: &str,
     todo: &[ParagraphRow],
+    tried: Vec<String>,
     failed: Failures,
 ) -> Result<ChunkStatus, Stop> {
     let hard = failed.values().flat_map(|f| &f.0).any(Problem::is_hard);
-    let blocked = hard || (e.settings.policy == ViewMode::Editor && !failed.is_empty());
+    let strict = e.settings.policy == ViewMode::Editor;
     let tokens = failed.values().flat_map(|f| &f.0).any(|p| matches!(p, Problem::Tokens(_)));
     let usable: BTreeMap<String, String> = (failed.iter())
         .filter(|(_, (p, _))| !p.iter().any(Problem::is_hard))
@@ -125,13 +127,8 @@ async fn finish(
         })
         .collect();
     let (c, a) = (id.to_string(), attempt.to_string());
-    e.store
-        .write(move |tx| {
-            repo::add_report(tx, &c, &a, "deterministic", &issues)?;
-            repo::finish_chunk(tx, &c, blocked, tokens.then_some(ErrorCode::TokensInvalid))
-        })
-        .await?;
-    Ok(if blocked { ChunkStatus::QaFailedDeterministic } else { ChunkStatus::Translated })
+    let error = tokens.then_some(ErrorCode::TokensInvalid);
+    Ok(e.store.write(move |tx| repo::finish_checks(tx, &c, &a, &tried, &issues, hard, strict, error)).await?)
 }
 
 async fn save(

@@ -12,7 +12,7 @@ pub fn now() -> String {
     format!("{:.3}", jiff::Timestamp::now())
 }
 
-fn parse<T: std::str::FromStr<Err = String>>(s: &str) -> rusqlite::Result<T> {
+pub(crate) fn parse<T: std::str::FromStr<Err = String>>(s: &str) -> rusqlite::Result<T> {
     s.parse().map_err(|e: String| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, e.into()))
 }
 
@@ -174,9 +174,9 @@ pub struct ParagraphRow {
     pub revision: u32,
 }
 
-const PARAGRAPH: &str = "SELECT id,chunk_id,ordinal,kind,source_text,source_hash,token_map,doc_path,byte_start,byte_end,translated_text,human_edited,revision FROM paragraphs";
+pub(crate) const PARAGRAPH: &str = "SELECT id,chunk_id,ordinal,kind,source_text,source_hash,token_map,doc_path,byte_start,byte_end,translated_text,human_edited,revision FROM paragraphs";
 
-fn paragraph(r: &Row) -> rusqlite::Result<ParagraphRow> {
+pub(crate) fn paragraph(r: &Row) -> rusqlite::Result<ParagraphRow> {
     Ok(ParagraphRow {
         id: r.get(0)?,
         chunk_id: r.get(1)?,
@@ -203,7 +203,13 @@ pub fn all_paragraphs(db: &Connection) -> Result<Vec<ParagraphRow>> {
     Ok(q.query_map([], paragraph)?.collect::<rusqlite::Result<_>>()?)
 }
 
-fn keep_version(tx: &Transaction, id: &str, text: &str, origin: TextOrigin, batch: Option<&str>) -> Result<()> {
+pub(crate) fn keep_version(
+    tx: &Transaction,
+    id: &str,
+    text: &str,
+    origin: TextOrigin,
+    batch: Option<&str>,
+) -> Result<()> {
     tx.execute(
         "INSERT INTO paragraph_versions(paragraph_id,text,origin,batch_id,created_at) VALUES(?1,?2,?3,?4,?5)",
         params![id, text, origin.as_str(), batch, now()],
@@ -258,17 +264,17 @@ pub fn save_human_text(tx: &Transaction, id: &str, text: &str, expected: u32) ->
         keep_version(tx, id, text, TextOrigin::Human, None)?;
         // Remarks were about the text that has just been replaced.
         tx.execute("UPDATE qa_issues SET resolution='superseded' WHERE resolution='open' AND paragraph_id=?1", [id])?;
+        unapprove_for(tx, id)?;
         let chunk: Option<String> = tx.query_row("SELECT chunk_id FROM paragraphs WHERE id=?1", [id], |r| r.get(0))?;
         if let Some(chunk) = chunk {
             settle(tx, &chunk)?;
         }
-        unapprove_for(tx, id)?;
     }
     Ok(n == 1)
 }
 
 /// Approval covers exact text, so any change to it withdraws the approval.
-fn unapprove_for(tx: &Transaction, paragraph: &str) -> Result<()> {
+pub(crate) fn unapprove_for(tx: &Transaction, paragraph: &str) -> Result<()> {
     tx.execute(
         "UPDATE chunks SET status='translated', approved_at=NULL, approved_via=NULL
          WHERE status='approved' AND id=(SELECT chunk_id FROM paragraphs WHERE id=?1)",
@@ -345,6 +351,16 @@ pub fn chunks(db: &Connection, chapter: &str) -> Result<Vec<ChunkRow>> {
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Status, review state and number of serious open remarks.
+pub fn chunk_state(db: &Connection, chunk: &str) -> Result<(ChunkStatus, CriticState, u32)> {
+    Ok(db.query_row(
+        "SELECT status,critic_state,(SELECT count(*) FROM qa_issues i JOIN qa_reports r ON r.id=i.report_id
+           WHERE r.chunk_id=c.id AND i.resolution='open' AND i.severity='major') FROM chunks c WHERE id=?1",
+        [chunk],
+        |r| Ok((parse(&r.get::<_, String>(0)?)?, parse(&r.get::<_, String>(1)?)?, r.get(2)?)),
+    )?)
 }
 
 /// Divides a chapter. `groups` holds paragraph IDs. Once a chapter has any
@@ -486,7 +502,7 @@ pub fn apply_review(tx: &Transaction, chunk: &str, attempt: &str, r: ReviewResul
         }
     }
     let flagged = issues.iter().any(|i| i.severity == Severity::Major);
-    add_report(tx, chunk, attempt, "critic", &issues)?;
+    add_review(tx, chunk, attempt, &issues)?;
     set_critic(tx, chunk, if flagged { CriticState::Flagged } else { CriticState::Passed })?;
     if r.tried_fix {
         tx.execute("UPDATE chunks SET auto_fix_count=auto_fix_count+1 WHERE id=?1", [chunk])?;
@@ -520,8 +536,16 @@ pub fn apply_revision(
     Ok(fixes.iter().filter(|f| saved.contains(&f.id)).map(|f| (f.id.clone(), f.revision + 1)).collect())
 }
 
-/// Makes a reviewed chunk's status agree with its open remarks.
-fn settle(tx: &Transaction, chunk: &str) -> Result<()> {
+/// Makes a finished chunk's status agree with its open remarks. A failed chunk is
+/// finished once every paragraph has text and no failed check is left.
+pub(crate) fn settle(tx: &Transaction, chunk: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE chunks SET status='translated', last_error_code=NULL WHERE id=?1 AND status='qa_failed_deterministic'
+           AND NOT EXISTS(SELECT 1 FROM paragraphs WHERE chunk_id=?1 AND translated_text IS NULL)
+           AND NOT EXISTS(SELECT 1 FROM qa_issues i JOIN qa_reports r ON r.id=i.report_id
+             WHERE r.chunk_id=?1 AND r.pass='deterministic' AND i.resolution='open')",
+        [chunk],
+    )?;
     tx.execute(
         "UPDATE chunks SET status=iif(EXISTS(SELECT 1 FROM qa_issues i JOIN qa_reports r ON r.id=i.report_id
              WHERE r.chunk_id=?1 AND i.resolution='open' AND i.severity='major'), 'qa_flagged_llm', 'translated')
@@ -546,14 +570,46 @@ pub fn clear_stale(tx: &Transaction, chunk: &str) -> Result<()> {
     Ok(())
 }
 
-/// Records a report. Open issues from earlier reports of the same kind are closed.
-pub fn add_report(tx: &Transaction, chunk: &str, attempt: &str, pass: &str, issues: &[NewIssue]) -> Result<()> {
+/// Records a review. Open remarks from earlier reviews of this chunk are closed.
+fn add_review(tx: &Transaction, chunk: &str, attempt: &str, issues: &[NewIssue]) -> Result<()> {
     tx.execute(
         "UPDATE qa_issues SET resolution='superseded' WHERE resolution='open'
-         AND report_id IN (SELECT id FROM qa_reports WHERE chunk_id=?1 AND pass=?2)",
-        [chunk, pass],
+         AND report_id IN (SELECT id FROM qa_reports WHERE chunk_id=?1 AND pass='critic')",
+        [chunk],
     )?;
-    insert_report(tx, chunk, attempt, pass, issues)
+    insert_report(tx, chunk, attempt, "critic", issues)
+}
+
+/// Records how the built-in checks went and ends the attempt. Only paragraphs that
+/// were `tried` are judged again; doubts about the others stay. With `strict`, any
+/// doubt left makes the chunk wait for a person.
+#[allow(clippy::too_many_arguments)]
+pub fn finish_checks(
+    tx: &Transaction,
+    chunk: &str,
+    attempt: &str,
+    tried: &[String],
+    issues: &[NewIssue],
+    hard: bool,
+    strict: bool,
+    error: Option<ErrorCode>,
+) -> Result<ChunkStatus> {
+    tx.execute(
+        "UPDATE qa_issues SET resolution='superseded' WHERE resolution='open'
+         AND report_id IN (SELECT id FROM qa_reports WHERE chunk_id=?1 AND pass='deterministic')
+         AND paragraph_id IN (SELECT value FROM json_each(?2))",
+        params![chunk, text(&tried)],
+    )?;
+    insert_report(tx, chunk, attempt, "deterministic", issues)?;
+    let doubts: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM qa_issues i JOIN qa_reports r ON r.id=i.report_id
+           WHERE r.chunk_id=?1 AND r.pass='deterministic' AND i.resolution='open')",
+        [chunk],
+        |r| r.get(0),
+    )?;
+    let failed = hard || strict && doubts;
+    finish_chunk(tx, chunk, failed, error)?;
+    Ok(if failed { ChunkStatus::QaFailedDeterministic } else { ChunkStatus::Translated })
 }
 
 fn insert_report(tx: &Transaction, chunk: &str, attempt: &str, pass: &str, issues: &[NewIssue]) -> Result<()> {
@@ -575,7 +631,8 @@ fn insert_report(tx: &Transaction, chunk: &str, attempt: &str, pass: &str, issue
 pub fn uncertain(db: &Connection) -> Result<Vec<(String, String)>> {
     let mut q = db.prepare(
         "SELECT p.id, i.explanation FROM qa_issues i JOIN paragraphs p ON p.id=i.paragraph_id JOIN chapters c ON c.id=p.chapter_id
-         WHERE i.resolution='open' AND i.severity='major' ORDER BY c.ordinal, p.ordinal",
+         JOIN chunks k ON k.id=p.chunk_id
+         WHERE i.resolution='open' AND i.severity='major' AND k.approved_via IS NOT 'reviewed' ORDER BY c.ordinal, p.ordinal",
     )?;
     Ok(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
 }
@@ -624,6 +681,10 @@ pub fn add_lore(tx: &Transaction, e: &LoreEntry) -> Result<()> {
             e.match_mode.as_str(), e.status.as_str(), e.supersedes_id, e.origin.as_str(), e.evidence_paragraph_id, now()
         ],
     )?;
+    add_aliases(tx, e)
+}
+
+pub(crate) fn add_aliases(tx: &Transaction, e: &LoreEntry) -> Result<()> {
     for a in &e.aliases {
         tx.execute(
             "INSERT OR IGNORE INTO lorebook_aliases(entry_id,alias,alias_norm) VALUES(?1,?2,?3)",
@@ -861,13 +922,23 @@ pub fn save_settings(tx: &Transaction, s: &BookSettings) -> Result<()> {
     Ok(())
 }
 
+/// The chapters a reader sees.
 pub fn chapter_nodes(db: &Connection) -> Result<Vec<ChapterNode>> {
+    let mut all = chapter_tree(db)?;
+    all.retain(|c| c.ordinal > 0);
+    Ok(all)
+}
+
+/// Every chapter with its parts. Chapter 0 holds the titles and contents labels.
+pub fn chapter_tree(db: &Connection) -> Result<Vec<ChapterNode>> {
     let mut chunks: BTreeMap<String, Vec<ChunkNode>> = BTreeMap::new();
     let mut q = db.prepare(
         "SELECT c.chapter_id,c.id,c.ordinal,c.status,c.critic_state,c.stale_reason IS NOT NULL,
-           (SELECT count(*) FROM qa_reports r JOIN qa_issues i ON i.report_id=r.id
-             WHERE r.chunk_id=c.id AND i.resolution='open' AND i.severity='major')
-         FROM chunks c ORDER BY c.chapter_id,c.ordinal",
+           coalesce(n.open,0)
+         FROM chunks c LEFT JOIN (
+           SELECT r.chunk_id, count(*) open FROM qa_issues i JOIN qa_reports r ON r.id=i.report_id
+           WHERE i.resolution='open' AND i.severity='major' GROUP BY r.chunk_id) n ON n.chunk_id=c.id
+         ORDER BY c.chapter_id,c.ordinal",
     )?;
     let rows = q.query_map([], |r| {
         let node = ChunkNode {
@@ -876,19 +947,22 @@ pub fn chapter_nodes(db: &Connection) -> Result<Vec<ChapterNode>> {
             status: parse(&r.get::<_, String>(3)?)?,
             critic_state: parse(&r.get::<_, String>(4)?)?,
             stale: r.get(5)?,
+            clean: false,
             open_issues: r.get(6)?,
         };
         Ok((r.get::<_, String>(0)?, node))
     })?;
+    let clean: std::collections::BTreeSet<String> = crate::editor::clean(db, None)?.into_iter().collect();
     for row in rows {
-        let (chapter, node) = row?;
+        let (chapter, mut node) = row?;
+        node.clean = clean.contains(&node.id);
         chunks.entry(chapter).or_default().push(node);
     }
     // Excluded chapters have no paragraphs and are not shown.
     let mut q = db.prepare(
         "SELECT id,ordinal,source_title,
            (SELECT translated_text FROM paragraphs p WHERE p.chapter_id=c.id AND kind='heading' ORDER BY ordinal LIMIT 1)
-         FROM chapters c WHERE ordinal>0 AND EXISTS(SELECT 1 FROM paragraphs p WHERE p.chapter_id=c.id) ORDER BY ordinal",
+         FROM chapters c WHERE EXISTS(SELECT 1 FROM paragraphs p WHERE p.chapter_id=c.id) ORDER BY ordinal",
     )?;
     let rows = q.query_map([], |r| {
         let id: String = r.get(0)?;

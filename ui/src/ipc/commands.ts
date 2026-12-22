@@ -47,19 +47,20 @@ export interface Commands {
   job_cancel: { args: { id: string }; result: null };
   job_list: { args: {}; result: T.JobView[] };
 
-  chapter_tree: { args: { filter: "all" | "flagged" | "unapproved" }; result: T.ChapterNode[] };
-  chunk_get: { args: { chunkId: string }; result: T.ChunkView };
+  chapter_tree: { args: {}; result: T.ChapterNode[] };
+  chapter_view: { args: { chapterId: string }; result: T.ChunkView[] };
   tokens_validate: { args: { paragraphId: string; text: string }; result: T.TokenIssue[] };
   paragraph_save: { args: { paragraphId: string; text: string; expectedRevision: number }; result: T.ParagraphView };
   paragraph_unlock: { args: { paragraphId: string }; result: null };
   paragraph_history: { args: { paragraphId: string }; result: T.ParagraphVersion[] };
-  paragraph_restore: { args: { versionId: number }; result: T.ParagraphView };
+  paragraph_restore: { args: { versionId: number }; result: T.ReaderParagraph };
   issue_accept: { args: { issueId: number }; result: T.ParagraphView };
   issue_dismiss: { args: { issueId: number }; result: null };
   comment_add: { args: { paragraphId: string; category: T.NoteCategory; body: string }; result: T.ReviewComment };
   comment_update: { args: { id: number; body: string }; result: null };
   comment_delete: { args: { id: number }; result: null };
-  chunk_retry_with_comments: { args: { chunkId: string }; result: string };
+  chunk_retry: { args: { chunkIds: string[] }; result: number };
+  chunk_retry_stop: { args: {}; result: null };
   chunk_approve: { args: { chunkIds: string[] }; result: null };
   chunk_unapprove: { args: { chunkId: string }; result: null };
   chunk_approve_clean: { args: { chapterId: string | null }; result: number };

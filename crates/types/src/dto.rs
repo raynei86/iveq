@@ -22,7 +22,7 @@ dto! {
     ProjectCard { id: String, title: String, source_lang: SourceLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String> }
     ProjectOverview { id: String, title: String, source_lang: SourceLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32 }
     ChapterNode { id: String, ordinal: u32, title: Option<String>, english_title: Option<String>, chunks: Vec<ChunkNode> }
-    ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool }
+    ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool, clean: bool }
     IngestPreview { preview_id: String, title: String, format: SourceFormat, guessed_lang: Option<SourceLang>, encoding: String, chapters: Vec<DetectedChapter>, warnings: Vec<String> }
     DetectedChapter { title: Option<String>, paragraphs: u32, characters: u32, include: bool }
     IngestOptions { title: String, source_lang: SourceLang, chapter_rules: ChapterRules }
@@ -197,7 +197,7 @@ pub const COMMANDS: &[&str] = &[
     "job_cancel",
     "job_list",
     "chapter_tree",
-    "chunk_get",
+    "chapter_view",
     "tokens_validate",
     "paragraph_save",
     "paragraph_unlock",
@@ -208,7 +208,8 @@ pub const COMMANDS: &[&str] = &[
     "comment_add",
     "comment_update",
     "comment_delete",
-    "chunk_retry_with_comments",
+    "chunk_retry",
+    "chunk_retry_stop",
     "chunk_approve",
     "chunk_unapprove",
     "chunk_approve_clean",

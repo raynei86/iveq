@@ -104,6 +104,19 @@ text_enum!(ErrorCode {
     DiskFull = "disk_full", Internal = "internal",
 });
 
+impl NoteCategory {
+    /// How a complaint is put to the model, before the person's own words.
+    pub fn instruction(self) -> &'static str {
+        match self {
+            Self::WrongName => "A name is wrong here.",
+            Self::WrongSpeaker => "The reader thinks the wrong person speaks or acts here. Check who does what.",
+            Self::Confusing => "The reader finds this confusing. Make the meaning clear without adding anything.",
+            Self::TooStiff => "The reader finds this stiff. Make it sound like natural modern fiction.",
+            Self::Other => "",
+        }
+    }
+}
+
 impl ChunkStatus {
     /// The state machine in design section 2.4. Anything not listed is a bug.
     pub fn can_become(self, next: Self) -> bool {
@@ -116,7 +129,7 @@ impl ChunkStatus {
                 | (Translated, QaFlaggedLlm | Approved | Pending)
                 | (QaFlaggedLlm, Translated | Approved | Pending)
                 // a human fixed the text and it passed the checks, or a retry
-                | (QaFailedDeterministic, Translated | Pending)
+                | (QaFailedDeterministic, Translated | Pending | Translating)
                 // edited, un-approved, or sent back with comments
                 | (Approved, Translated | Pending)
         )
