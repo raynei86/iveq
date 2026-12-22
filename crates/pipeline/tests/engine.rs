@@ -38,7 +38,7 @@ async fn book(chapters: usize, paragraphs: usize, imperfect: bool, hook: Option<
     }
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("b.iveq")).unwrap();
-    save_new(&store, "b", SourceLang::Ja, import_html(html.into_bytes(), "b", &|_| None).unwrap()).await.unwrap();
+    save_new(&store, "b", SourceLang::Ja, import_html(html.into_bytes(), "b", &|_| None).unwrap(), &[]).await.unwrap();
     let mock = Arc::new(Mock { imperfect, hook: hook.map(|h| Box::new(h) as Box<_>), ..Mock::default() });
     let model = StageModel { chat: mock.clone(), model: "m".into(), thinking: false, temperature: None, price: None };
     let mut settings = Settings::new(model);
@@ -112,12 +112,12 @@ async fn context_reaches_the_model() {
     assert_eq!(sent[0]["translate"][1]["readings"][0], "朽木 = くちき");
     assert_eq!(sent[1]["read_only"].as_array().unwrap().len(), 2);
     assert!(sent[1]["read_only"][0]["translation"].as_str().unwrap().contains("<t1>"));
-    let second = sent.iter().find(|r| r["translate"][0]["id"] == "ch03_p001").unwrap();
+    let second = sent.iter().find(|r| r["translate"][0]["id"] == "ch02_p001").unwrap();
     assert!(second["read_only"].is_null(), "overlap must not cross chapters");
     assert!(second["story_so_far"].as_str().unwrap().starts_with("Story"));
     // Contents labels copy the translated headings instead of asking again.
     let ps = b.paragraphs();
-    let heading = ps.iter().find(|p| p.id == "ch02_p001").unwrap();
+    let heading = ps.iter().find(|p| p.id == "ch01_p001").unwrap();
     let label = ps.iter().find(|p| p.kind == ParagraphKind::TocLabel && p.source_text == heading.source_text).unwrap();
     assert_eq!(label.translated, heading.translated);
 }
@@ -158,7 +158,7 @@ async fn account_problems_pause_and_lose_nothing() {
         assert!(before > 0);
         b.settings.translator = good;
         assert_eq!(b.run().await, DONE);
-        let again = b.mock.requests("translation").iter().any(|r| r["translate"][0]["id"] == "ch02_p001");
+        let again = b.mock.requests("translation").iter().any(|r| r["translate"][0]["id"] == "ch01_p001");
         assert!(!again, "finished text is not paid for twice");
     }
 }
@@ -194,7 +194,7 @@ async fn hopeless_models_stop_early_and_block_export() {
 #[tokio::test]
 async fn a_refused_passage_does_not_stop_the_book() {
     fn refuse(r: &ChatRequest, _: usize) -> Option<Result<ChatReply, LlmError>> {
-        (r.schema_name == "translation" && r.user.contains("\"id\":\"ch02_p001\",\"text\""))
+        (r.schema_name == "translation" && r.user.contains("\"id\":\"ch01_p001\",\"text\""))
             .then_some(Err(LlmError::Refused))
     }
     let b = book(2, 30, false, Some(refuse)).await;
@@ -279,7 +279,14 @@ async fn a_fix_the_critic_dislikes_is_thrown_away() {
     let b = book(1, 20, false, Some(grumble)).await;
     assert_eq!(b.run().await, DONE);
     assert!(b.paragraphs().iter().all(|p| !p.translated.as_deref().unwrap_or("").starts_with("Revised.")));
-    assert!(!b.store.read(repo::uncertain).unwrap().is_empty());
+    let doubtful = b.store.read(repo::uncertain).unwrap();
+    assert!(!doubtful.is_empty());
+    for (id, _) in doubtful {
+        let revision = b.paragraphs().iter().find(|p| p.id == id).unwrap().revision;
+        b.store.write(move |tx| repo::save_human_text(tx, &id, "Mine.", revision)).await.unwrap();
+    }
+    assert!(b.store.read(repo::uncertain).unwrap().is_empty(), "remarks go with the text they were about");
+    assert_eq!(b.count("SELECT count(*) FROM chunks WHERE status='qa_flagged_llm'"), 0);
 }
 
 #[tokio::test]
@@ -287,9 +294,9 @@ async fn rename_can_be_undone() {
     let b = book(1, 20, false, None).await;
     assert_eq!(b.run().await, DONE);
     let before: Vec<_> = b.paragraphs().into_iter().map(|p| p.translated).collect();
-    b.store.write(|tx| Ok(tx.execute("UPDATE paragraphs SET human_edited=1 WHERE id='ch02_p003'", [])?)).await.unwrap();
+    b.store.write(|tx| Ok(tx.execute("UPDATE paragraphs SET human_edited=1 WHERE id='ch01_p003'", [])?)).await.unwrap();
     let plan = rename::preview(&b.store, "rain", "snow").unwrap();
-    assert!(plan.matches.len() > 3 && plan.matches.iter().all(|m| m.paragraph_id != "ch02_p003"));
+    assert!(plan.matches.len() > 3 && plan.matches.iter().all(|m| m.paragraph_id != "ch01_p003"));
     let batch = rename::apply(&b.store, plan).await.unwrap();
     assert!(b.paragraphs().iter().any(|p| p.translated.as_deref().unwrap().contains("snow")));
     rename::undo(&b.store, batch).await.unwrap();
@@ -302,15 +309,15 @@ async fn a_readers_remark_rewrites_one_paragraph_only() {
     assert_eq!(b.run().await, DONE);
     let before = b.paragraphs();
     let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
-    let changed = engine.revise(&["ch02_p005".into()], "Wrong person is speaking.").await.unwrap().unwrap();
-    assert_eq!(changed, ["ch02_p005"]);
+    let changed = engine.revise(&["ch01_p005".into()], "Wrong person is speaking.").await.unwrap().unwrap();
+    assert_eq!(changed, ["ch01_p005"]);
     let sent = b.mock.requests("translation").pop().unwrap();
     assert_eq!(sent["translate"][0]["reviewer_comments"][0], "Wrong person is speaking.");
     for (old, new) in before.iter().zip(b.paragraphs()) {
-        assert_eq!(old.translated != new.translated, new.id == "ch02_p005", "{}", new.id);
+        assert_eq!(old.translated != new.translated, new.id == "ch01_p005", "{}", new.id);
     }
-    b.store.write(|tx| repo::save_human_text(tx, "ch02_p006", "Mine.", 1)).await.unwrap();
-    assert!(engine.revise(&["ch02_p006".into()], "x").await.unwrap().unwrap().is_empty(), "locked text stays");
+    b.store.write(|tx| repo::save_human_text(tx, "ch01_p006", "Mine.", 1)).await.unwrap();
+    assert!(engine.revise(&["ch01_p006".into()], "x").await.unwrap().unwrap().is_empty(), "locked text stays");
 }
 
 #[tokio::test]

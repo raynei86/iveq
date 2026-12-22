@@ -43,7 +43,7 @@ async fn main() -> Result<(), AnyError> {
                 safe.then(|| std::fs::read(folder.join(p)).ok())?
             })?,
         };
-        save_new(&store, "book", lang, book).await?;
+        save_new(&store, "book", lang, book, &[]).await?;
     }
 
     let mock = option("--mock").map(|ms| ms.parse()).transpose()?.map(Duration::from_millis);
