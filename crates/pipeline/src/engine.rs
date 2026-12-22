@@ -234,6 +234,27 @@ impl Engine {
         }
     }
 
+    /// Does whole parts over because a person asked. Works while a job is running.
+    /// Returns how many paragraphs changed.
+    pub async fn retry(&self, chunks: &[String]) -> Result<Result<usize, Outcome>, StoreError> {
+        let work = async {
+            let run = self.facts(None)?;
+            let mut changed = 0;
+            for id in chunks {
+                changed += review::retry(self, &run, id).await?;
+                let now = self.store.read(|db| repo::chunk_state(db, id))?;
+                self.chunk_changed(id, now.0, now.1, now.2);
+            }
+            Ok(changed)
+        };
+        match work.await {
+            Ok(changed) => Ok(Ok(changed)),
+            Err(Stop::Store(e)) => Err(e),
+            Err(Stop::Cancelled) => Ok(Err(Outcome::Cancelled)),
+            Err(Stop::Pause(p, e)) => Ok(Err(Outcome::Paused(p, e))),
+        }
+    }
+
     fn facts(&self, job: Option<String>) -> Result<Run, Stop> {
         let (info, paragraphs) = self.store.read(|db| Ok((repo::book(db)?, repo::all_paragraphs(db)?)))?;
         let sources: Vec<&str> = paragraphs.iter().map(|p| p.source_text.as_str()).collect();

@@ -5,9 +5,12 @@ use crate::{
     lore::Matcher,
     prompt::{CRITIC, CriticInput, CriticReply, Item, critic_schema, lore_line, parse_reply, readings},
     qa::needs_no_translation,
-    translate::{Context, read_only, request},
+    translate::{self, Context, read_only, request},
 };
-use iveq_store::repo::{self, MachineText, NewIssue, ParagraphRow, ReviewResult};
+use iveq_store::{
+    editor,
+    repo::{self, MachineText, NewIssue, ParagraphRow, ReviewResult},
+};
 use iveq_types::*;
 use std::collections::BTreeMap;
 
@@ -117,10 +120,7 @@ pub(crate) async fn refresh_stale(e: &Engine, run: &Run) -> Result<(), Stop> {
         let remarks: Remarks = (rows.iter())
             .filter(|p| p.chunk_id.as_deref() == Some(&chunk) && !p.human_edited)
             .filter(|p| !approved.find(&[&p.source_text], 1).approved.is_empty())
-            .map(|p| {
-                let remark = "Names and pronouns must follow the glossary. Keep everything else as it is.";
-                (p.id.clone(), vec![remark.to_string()])
-            })
+            .map(|p| (p.id.clone(), vec![FOLLOW_GLOSSARY.to_string()]))
             .collect();
         revise(e, run, remarks).await?;
         e.store.write(move |tx| repo::clear_stale(tx, &chunk)).await?;
@@ -133,6 +133,66 @@ fn is_major(i: &NewIssue) -> bool {
 }
 fn about(i: &NewIssue, paragraph: &str) -> bool {
     i.paragraph_id.as_deref() == Some(paragraph)
+}
+
+const FOLLOW_GLOSSARY: &str = "Names and pronouns must follow the glossary. Keep everything else as it is.";
+const AGAIN: &str = "Translate this again. The earlier version was not good enough.";
+
+/// Does one part over because a person asked. Comments say what to change; without
+/// any, outdated or doubtful paragraphs are redone, and otherwise all of them.
+/// Locked paragraphs never change. Returns how many paragraphs did.
+pub(crate) async fn retry(e: &Engine, run: &Run, id: &str) -> Result<usize, Stop> {
+    let (r, lore) = e.store.read(|db| Ok((editor::redo(db, id)?, repo::lore(db)?)))?;
+    if matches!(r.status, ChunkStatus::Pending | ChunkStatus::Translating) {
+        return Ok(0);
+    }
+    let missing = r.paragraphs.iter().any(|p| p.translated.is_none());
+    let mut remarks = Remarks::new();
+    for (_, p, text) in &r.comments {
+        remarks.entry(p.clone()).or_default().push(text.clone());
+    }
+    for (p, text) in r.doubtful {
+        remarks.entry(p).or_default().push(text);
+    }
+    if r.stale {
+        let approved = Matcher::new(lore.into_iter().filter(|l| l.status == LoreStatus::Approved).collect());
+        for p in r.paragraphs.iter().filter(|p| !approved.find(&[&p.source_text], 1).approved.is_empty()) {
+            remarks.entry(p.id.clone()).or_default().push(FOLLOW_GLOSSARY.into());
+        }
+    }
+    if remarks.is_empty() && !missing && !r.stale {
+        for p in r.paragraphs.iter().filter(|p| !needs_no_translation(&p.source_text)) {
+            remarks.insert(p.id.clone(), vec![AGAIN.into()]);
+        }
+    }
+    let open = |p: &&ParagraphRow| !p.human_edited && remarks.contains_key(&p.id);
+    let wanted = r.paragraphs.iter().filter(open).count();
+    let changed = if wanted > 0 { revise(e, run, remarks).await? } else { vec![] };
+    let done: Vec<u32> = r.comments.iter().filter(|c| changed.contains(&c.1)).map(|c| c.0).collect();
+    // Outdated text that could not be redone stays marked.
+    let (c, up_to_date) = (id.to_string(), r.stale && changed.len() == wanted);
+    e.store
+        .write(move |tx| {
+            editor::comments_applied(tx, &done)?;
+            if up_to_date { repo::clear_stale(tx, &c) } else { Ok(()) }
+        })
+        .await?;
+    let mut count = changed.len();
+    if missing {
+        let chapter = e.store.read(repo::chapters_to_translate)?.into_iter().find(|c| c.id == r.chapter);
+        if let Some(chapter) = chapter {
+            translate::chunk(e, run, &chapter, id).await?;
+            let now = e.store.read(|db| editor::redo(db, id))?.paragraphs;
+            let filled = |p: &&ParagraphRow| p.translated.is_none();
+            count += r.paragraphs.iter().filter(filled).count() - now.iter().filter(filled).count();
+        }
+    }
+    // Text that has only now passed the checks has not been reviewed for meaning.
+    let new = "SELECT status='translated' AND critic_state='not_run' AND chapter_id<>'ch00' FROM chunks WHERE id=?1";
+    if e.settings.critic.is_some() && e.store.read(|db| Ok(db.query_row(new, [id], |r| r.get::<_, bool>(0))?))? {
+        chunk(e, run, &r.chapter, id).await?;
+    }
+    Ok(count)
 }
 
 /// `None` means the critic gave no usable answer.

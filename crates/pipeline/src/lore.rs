@@ -1,6 +1,7 @@
 //! Finds which lorebook entries a passage mentions. No LLM involved.
 
 use aho_corasick::{AhoCorasick, MatchKind};
+use iveq_store::{Store, StoreError, repo};
 use iveq_types::{LoreEntry, LoreStatus, LoreType, MatchMode, plain_text};
 use std::collections::BTreeMap;
 use unicode_normalization::UnicodeNormalization;
@@ -87,6 +88,20 @@ impl Matcher {
         }
         out
     }
+}
+
+/// Chunks with translated text that mention this entry, in reading order. These are
+/// the ones a change to it may affect.
+pub fn impact(store: &Store, entry: &LoreEntry) -> Result<Vec<String>, StoreError> {
+    let status = LoreStatus::Approved;
+    let target_term = Some(entry.target_term.clone().unwrap_or_default());
+    let matcher = Matcher::new(vec![LoreEntry { status, target_term, ..entry.clone() }]);
+    let mut rows = store.read(repo::all_paragraphs)?;
+    rows.retain(|p| p.translated.is_some() && !matcher.find(&[&p.source_text], 1).approved.is_empty());
+    let mut out: Vec<String> = rows.into_iter().filter_map(|p| p.chunk_id).collect();
+    out.sort_by_key(|id| (id.len(), id.clone()));
+    out.dedup();
+    Ok(out)
 }
 
 fn boundaries_ok(text: &str, start: usize, end: usize, mode: MatchMode) -> bool {

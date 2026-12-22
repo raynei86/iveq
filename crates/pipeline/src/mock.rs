@@ -87,7 +87,11 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
                     // Some remarks survive the fix and stay as uncertain passages.
                     imperfect && (n.is_multiple_of(7) && !revised || n.is_multiple_of(29))
                 })
-                .map(|p| json!({"paragraph_id": p["id"], "category": "mistranslation", "severity": "major", "explanation": "The meaning is reversed.", "suggested_revision": null}))
+                .map(|p| {
+                    let better = p["translation"].as_str().filter(|_| (dice(p["source"].as_str().unwrap_or("")) / 7).is_multiple_of(2));
+                    json!({"paragraph_id": p["id"], "category": "mistranslation", "severity": "major", "explanation": "The meaning is reversed.",
+                        "suggested_revision": better.map(|t| format!("Suggested. {t}"))})
+                })
                 .collect();
             json!({"issues": issues})
         }

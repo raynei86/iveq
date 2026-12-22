@@ -339,3 +339,98 @@ async fn pronoun_answers_reach_text_that_already_exists() {
         b.store.read(repo::lore).unwrap().iter().find(|l| l.id == q.entry_id).unwrap().source_term
     );
 }
+
+fn flagged(b: &Book) -> Vec<ChunkView> {
+    let all = b.store.read(|db| iveq_store::editor::chapter_view(db, "ch01")).unwrap();
+    all.into_iter().filter(|c| c.status == ChunkStatus::QaFlaggedLlm).collect()
+}
+
+#[tokio::test]
+async fn comments_redo_only_their_own_paragraphs() {
+    let mut b = book(1, 20, false, None).await;
+    b.settings.policy = ViewMode::Editor;
+    assert_eq!(b.run().await, DONE);
+    let before = b.paragraphs();
+    b.store
+        .write(|tx| {
+            repo::save_human_text(tx, "ch01_p006", "Mine.", 1)?;
+            for id in ["ch01_p005", "ch01_p006"] {
+                iveq_store::editor::add_comment(tx, id, NoteCategory::TooStiff, "Shorter.")?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+    let chunk = b.paragraphs().iter().find(|p| p.id == "ch01_p005").unwrap().chunk_id.clone().unwrap();
+    assert_eq!(engine.retry(std::slice::from_ref(&chunk)).await.unwrap().unwrap(), 1);
+    let sent = b.mock.requests("translation").pop().unwrap();
+    assert!(sent["translate"][0]["reviewer_comments"][0].as_str().unwrap().ends_with("fiction. Shorter."));
+    for (old, new) in before.iter().zip(b.paragraphs()) {
+        assert_eq!(
+            old.translated != new.translated,
+            ["ch01_p005", "ch01_p006"].contains(&new.id.as_str()),
+            "{}",
+            new.id
+        );
+    }
+    assert_eq!(b.paragraphs().iter().find(|p| p.id == "ch01_p006").unwrap().translated.as_deref(), Some("Mine."));
+    let open = "SELECT count(*) FROM review_comments WHERE state='open'";
+    assert_eq!(b.count(open), 1, "the comment on locked text still waits for an answer");
+}
+
+#[tokio::test]
+async fn failed_and_outdated_parts_can_be_redone() {
+    // The model leaves out every first paragraph until it is asked again.
+    fn lazy(r: &ChatRequest, n: usize) -> Option<Result<ChatReply, LlmError>> {
+        let mut v = answer(r, false);
+        if n < 1000 && r.schema_name == "translation" {
+            v["paragraphs"].as_array_mut().unwrap().retain(|p| p["id"] != "ch01_p004");
+        }
+        Some(Ok(reply(v.to_string())))
+    }
+    let mut b = book(1, 20, false, Some(lazy)).await;
+    b.settings.policy = ViewMode::Editor;
+    assert_eq!(b.run().await, Outcome::Finished { failed: 1 });
+    let good = Arc::new(Mock::default());
+    b.settings.translator.chat = good.clone();
+    b.settings.critic = Some(StageModel { chat: good.clone(), ..b.settings.translator.clone() });
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+    let failed = "SELECT id FROM chunks WHERE status='qa_failed_deterministic'";
+    let id: String = b.store.read(|db| Ok(db.query_row(failed, [], |r| r.get(0))?)).unwrap();
+    assert_eq!(engine.retry(std::slice::from_ref(&id)).await.unwrap().unwrap(), 1, "finished paragraphs are kept");
+    assert_eq!(good.requests("translation")[0]["translate"].as_array().unwrap().len(), 1);
+    assert_eq!(b.count("SELECT count(*) FROM chunks WHERE status<>'translated'"), 0);
+    let checked = "SELECT count(*) FROM chunks WHERE chapter_id='ch01' AND critic_state<>'passed'";
+    assert_eq!(b.count(checked), 0, "the new text is reviewed too");
+
+    let chunk = id.clone();
+    b.store.write(move |tx| iveq_store::editor::mark_stale(tx, &[chunk])).await.unwrap();
+    engine.retry(std::slice::from_ref(&id)).await.unwrap().unwrap();
+    assert!(b.store.read(repo::stale).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn doubts_about_old_text_survive_a_retry_of_something_else() {
+    let mut b = book(1, 40, true, None).await;
+    b.settings.policy = ViewMode::Editor;
+    b.run().await;
+    let rows = flagged(&b);
+    let issues: Vec<&QaIssue> = rows.iter().flat_map(|c| &c.paragraphs).flat_map(|p| &p.issues).collect();
+    assert!(issues.iter().any(|i| i.can_accept), "{issues:?}");
+    let (chunk, paragraph) = (rows[0].id.clone(), rows[0].paragraphs[0].id.clone());
+    b.store
+        .write(move |tx| {
+            // A suspicious but usable paragraph from an earlier try.
+            tx.execute("INSERT INTO qa_reports(id,chunk_id,attempt_id,pass,ok,created_at) VALUES(9999,?1,'x','deterministic',0,'x')", [&chunk])?;
+            tx.execute("INSERT INTO qa_issues(report_id,paragraph_id,category,severity,explanation) VALUES(9999,?1,'length','major','short')", [&paragraph])?;
+            tx.execute("UPDATE chunks SET status='translating' WHERE id=?1", [&chunk])?;
+            let s = repo::finish_checks(tx, &chunk, "y", &["other".into()], &[], false, true, None)?;
+            assert_eq!(s, ChunkStatus::QaFailedDeterministic);
+            tx.execute("UPDATE chunks SET status='translating' WHERE id=?1", [&chunk])?;
+            assert_eq!(repo::finish_checks(tx, &chunk, "z", &[paragraph], &[], false, true, None)?, ChunkStatus::Translated);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
