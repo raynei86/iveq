@@ -6,7 +6,10 @@ use serde_json::{Value, json};
 use std::{
     future::Future,
     pin::Pin,
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -82,25 +85,14 @@ pub struct HttpChat {
     http: reqwest::Client,
     /// The strongest reply format this provider has accepted.
     format: Mutex<StructuredOutput>,
+    /// Whether optional settings such as thinking are accepted.
+    extras: AtomicBool,
 }
 
 impl HttpChat {
     pub fn new(kind: ProviderKind, base_url: &str, key: Option<String>) -> Result<Self, LlmError> {
-        let bad = |m: &str| LlmError::BadRequest(m.into());
-        let url = reqwest::Url::parse(base_url).map_err(|_| bad("the address is not valid"))?;
-        if url.scheme() != "https" && !(url.scheme() == "http" && is_private(&url)) {
-            return Err(bad("addresses outside your own network must use https"));
-        }
-        let http = reqwest::Client::builder()
-            .user_agent(concat!("iveq/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(Duration::from_secs(20))
-            .timeout(Duration::from_secs(600))
-            // A redirect could carry the key to another server.
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|e| LlmError::Unreachable(e.to_string()))?;
-        let base_url = base_url.trim_end_matches('/').to_string();
-        Ok(Self { kind, base_url, key, http, format: Mutex::new(StructuredOutput::JsonSchema) })
+        let (http, base_url) = connection(base_url)?;
+        Ok(Self { kind, base_url, key, http, format: Mutex::new(StructuredOutput::JsonSchema), extras: true.into() })
     }
 
     async fn send(&self, r: &ChatRequest, format: StructuredOutput) -> Result<ChatReply, LlmError> {
@@ -118,13 +110,19 @@ impl HttpChat {
             }
             "/api/chat"
         } else {
-            body["max_tokens"] = r.max_tokens.into();
-            if let Some(t) = r.temperature {
-                body["temperature"] = t.into();
-            }
-            if self.kind == ProviderKind::Deepseek {
-                // Thinking is on unless told otherwise, and then ignores temperature.
-                body["thinking"] = json!({"type": if r.thinking { "enabled" } else { "disabled" }});
+            // Elsewhere, models may think whether asked to or not, and that counts as output.
+            let spare = if self.kind == ProviderKind::Deepseek || r.thinking { 0 } else { 8000 };
+            body["max_tokens"] = (r.max_tokens + spare).into();
+            if self.extras.load(Ordering::Relaxed) {
+                if let Some(t) = r.temperature {
+                    body["temperature"] = t.into();
+                }
+                let deepseek = self.kind == ProviderKind::Deepseek
+                    || self.kind == ProviderKind::Opencode && r.model.starts_with("deepseek");
+                if deepseek {
+                    // Thinking is on unless told otherwise, and then ignores temperature.
+                    body["thinking"] = json!({"type": if r.thinking { "enabled" } else { "disabled" }});
+                }
                 if r.thinking {
                     body["reasoning_effort"] = "low".into();
                 }
@@ -163,6 +161,13 @@ impl HttpChat {
     }
 }
 
+impl HttpChat {
+    /// The reply format in use after the first successful request.
+    pub fn reply_format(&self) -> StructuredOutput {
+        *self.format.lock().unwrap()
+    }
+}
+
 impl Chat for HttpChat {
     fn chat<'a>(&'a self, request: &'a ChatRequest) -> ChatFuture<'a> {
         Box::pin(async move {
@@ -177,6 +182,9 @@ impl Chat for HttpChat {
                         };
                         *self.format.lock().unwrap() = next;
                     }
+                    Err(LlmError::BadRequest(m)) if mentions_extras(&m) && self.extras.load(Ordering::Relaxed) => {
+                        self.extras.store(false, Ordering::Relaxed);
+                    }
                     other => return other,
                 }
             }
@@ -184,9 +192,33 @@ impl Chat for HttpChat {
     }
 }
 
+/// A client for one provider, and its address without a trailing slash.
+pub(crate) fn connection(base_url: &str) -> Result<(reqwest::Client, String), LlmError> {
+    let bad = |m: &str| LlmError::BadRequest(m.into());
+    let url = reqwest::Url::parse(base_url).map_err(|_| bad("the address is not valid"))?;
+    if url.scheme() != "https" && !(url.scheme() == "http" && is_private(&url)) {
+        return Err(bad("addresses outside your own network must use https"));
+    }
+    let http = reqwest::Client::builder()
+        .user_agent(concat!("iveq/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(600))
+        // A redirect could carry the key to another server.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| LlmError::Unreachable(e.to_string()))?;
+    let base_url = base_url.trim_end_matches('/').to_string();
+    Ok((http, base_url))
+}
+
 fn mentions_format(message: &str) -> bool {
     let m = message.to_lowercase();
     ["response_format", "json_schema", "json schema", "json_object", "structured"].iter().any(|w| m.contains(w))
+}
+
+fn mentions_extras(message: &str) -> bool {
+    let m = message.to_lowercase();
+    ["thinking", "reasoning", "temperature"].iter().any(|w| m.contains(w))
 }
 
 fn is_private(url: &reqwest::Url) -> bool {
@@ -198,7 +230,7 @@ fn is_private(url: &reqwest::Url) -> bool {
     }
 }
 
-fn classify(status: u16, body: &str, wait: Option<Duration>) -> LlmError {
+pub(crate) fn classify(status: u16, body: &str, wait: Option<Duration>) -> LlmError {
     let message = serde_json::from_str::<Value>(body)
         .ok()
         .and_then(|v| v["error"]["message"].as_str().or(v["error"].as_str()).map(str::to_string))
