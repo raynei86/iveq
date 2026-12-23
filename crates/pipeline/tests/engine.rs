@@ -119,11 +119,18 @@ async fn context_reaches_the_model() {
     assert!(sent[0]["story_so_far"].is_null() && sent[0]["read_only"].is_null());
     assert_eq!(sent[0]["glossary"][0]["english"], "Kurosaki");
     assert_eq!(sent[0]["translate"][1]["readings"][0], "朽木 = くちき");
-    assert_eq!(sent[1]["read_only"].as_array().unwrap().len(), 2);
+    assert_eq!(sent[1]["read_only"].as_array().unwrap().len(), 8);
     assert!(sent[1]["read_only"][0]["translation"].as_str().unwrap().contains("<t1>"));
     let second = sent.iter().find(|r| r["translate"][0]["id"] == "ch02_p001").unwrap();
     assert!(second["read_only"].is_null(), "overlap must not cross chapters");
     assert!(second["story_so_far"].as_str().unwrap().starts_with("Story"));
+    // The critic knows the scene too, or it cannot tell whom a sentence is about.
+    let reviews = b.mock.requests("review");
+    let review = |id: &str| reviews.iter().find(|r| r["paragraphs"].as_array().unwrap().iter().any(|p| p["id"] == id));
+    let next = review(sent[1]["translate"][0]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(next["context"], sent[1]["read_only"]);
+    let second = review("ch02_p002").unwrap();
+    assert!(second["context"].is_null() && second["story_so_far"].as_str().unwrap().starts_with("Story"));
     // Contents labels copy the translated headings instead of asking again.
     let ps = b.paragraphs();
     let heading = ps.iter().find(|p| p.id == "ch01_p001").unwrap();

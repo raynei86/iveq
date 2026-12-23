@@ -280,7 +280,7 @@ impl Engine {
         // One spelling for the whole book keeps the cached prompt prefix identical.
         let wire = Wire::safe_for(&sources);
         let style = info.style.unwrap_or_else(|| prompt::default_style(info.source_lang, info.target_lang));
-        let system = prompt::translator_system(&style, info.target_lang, wire);
+        let system = prompt::translator_system(&style, info.source_lang, info.target_lang, wire);
         Ok(Run { job, lang: info.source_lang, target: info.target_lang, wire, system })
     }
 

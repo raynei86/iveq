@@ -16,9 +16,14 @@ use iveq_types::*;
 use std::collections::{BTreeMap, VecDeque};
 
 const MAX_LORE: usize = 40;
-const OVERLAP: usize = 2;
-const OVERLAP_TOKENS: u32 = 400;
+/// Enough to see who is in the scene. Two were too few: see docs/spikes/dropped-objects.md.
+const OVERLAP: usize = 8;
+const OVERLAP_TOKENS: u32 = 1000;
 const STORY_CHARS: usize = 3500;
+
+pub(crate) fn story(memory: &repo::Memory) -> Option<String> {
+    memory.story.as_ref().map(|(_, s)| s.chars().take(STORY_CHARS).collect())
+}
 
 /// What is wrong with a paragraph, and the text that has the problem, if any.
 pub(crate) type Failures = BTreeMap<String, (Vec<Problem>, Option<String>)>;
@@ -44,12 +49,7 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &ChapterRow, id: &str)
     })?;
     let first = mine.first().map_or(0, |p| p.ordinal);
     let (overlap, overlap_ids) = overlap(run, &all, first);
-    let mut ctx = Context {
-        story: memory.story.as_ref().map(|(_, s)| s.chars().take(STORY_CHARS).collect()),
-        recent: memory.digests,
-        lore: matched,
-        read_only: overlap,
-    };
+    let mut ctx = Context { story: story(&memory), recent: memory.digests, lore: matched, read_only: overlap };
     ctx.read_only.extend(mine.iter().filter_map(|p| read_only(run, p)));
 
     let attempt = new_id("try");
@@ -180,7 +180,7 @@ fn without_model(e: &Engine, chapter: &ChapterRow, todo: &[ParagraphRow]) -> Res
     Ok(done.collect())
 }
 
-fn overlap(run: &Run, all: &[ParagraphRow], first: u32) -> (Vec<ReadOnly>, Vec<String>) {
+pub(crate) fn overlap(run: &Run, all: &[ParagraphRow], first: u32) -> (Vec<ReadOnly>, Vec<String>) {
     let (mut out, mut size) = (Vec::new(), 0);
     for p in all.iter().rev().filter(|p| p.ordinal < first).take(OVERLAP) {
         let Some(r) = read_only(run, p) else { break };

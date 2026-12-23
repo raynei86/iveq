@@ -16,18 +16,16 @@ use std::collections::BTreeMap;
 
 /// Reviews one translated chunk. A failed review never holds up the book.
 pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &str, id: &str) -> Result<(), Stop> {
-    let (rows, lore, attempt, fixed) = e.store.read(|db| {
+    let (rows, attempt, fixed) = e.store.read(|db| {
         let mut rows = repo::chapter_paragraphs(db, chapter)?;
         rows.retain(|p| p.chunk_id.as_deref() == Some(id));
-        let sources: Vec<&str> = rows.iter().map(|p| p.source_text.as_str()).collect();
-        let lore = Matcher::new(repo::lore(db)?).find(&sources, 40);
         let (attempt, fixed): (Option<String>, u32) =
             db.query_row("SELECT attempt_id,auto_fix_count FROM chunks WHERE id=?1", [id], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
-        Ok((rows, lore, attempt.unwrap_or_default(), fixed))
+        Ok((rows, attempt.unwrap_or_default(), fixed))
     })?;
-    let ctx = Context { lore, ..Context::default() };
+    let ctx = surroundings(e, run, id, &rows)?;
     let Some(mut issues) = critique(e, run, id, &attempt, &ctx, &rows).await? else {
         let c = id.to_string();
         e.store.write(move |tx| repo::set_critic(tx, &c, CriticState::Error)).await?;
@@ -68,6 +66,21 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &str, id: &str) -> Res
     Ok(())
 }
 
+/// What the translator knew about the scene. Without it, neither the critic nor a
+/// second translation can tell whom a sentence without an object is about.
+fn surroundings(e: &Engine, run: &Run, chunk: &str, rows: &[ParagraphRow]) -> Result<Context, Stop> {
+    let sources: Vec<&str> = rows.iter().map(|p| p.source_text.as_str()).collect();
+    let (all, memory, lore) = e.store.read(|db| {
+        let sql = "SELECT c.id,c.ordinal FROM chunks k JOIN chapters c ON c.id=k.chapter_id WHERE k.id=?1";
+        let (chapter, ordinal): (String, u32) = db.query_row(sql, [chunk], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let lore = Matcher::new(repo::lore(db)?).find(&sources, 40);
+        Ok((repo::chapter_paragraphs(db, &chapter)?, repo::memory(db, ordinal, 3)?, lore))
+    })?;
+    let first = rows.first().map_or(0, |p| p.ordinal);
+    let (read_only, _) = translate::overlap(run, &all, first);
+    Ok(Context { story: translate::story(&memory), recent: memory.digests, lore, read_only })
+}
+
 pub(crate) type Remarks = BTreeMap<String, Vec<String>>;
 
 /// Applies a person's remarks. The new text replaces the old whatever the critic
@@ -86,9 +99,7 @@ pub(crate) async fn revise(e: &Engine, run: &Run, remarks: Remarks) -> Result<Ve
         let mut rows: Vec<ParagraphRow> =
             all.iter().filter(|p| p.chunk_id.as_deref() == Some(&chunk)).cloned().collect();
         rows.sort_by_key(|p| p.ordinal);
-        let sources: Vec<&str> = rows.iter().map(|p| p.source_text.as_str()).collect();
-        let lore = e.store.read(|db| Ok(Matcher::new(repo::lore(db)?).find(&sources, 40)))?;
-        let ctx = Context { lore, ..Context::default() };
+        let ctx = surroundings(e, run, &chunk, &rows)?;
         let attempt = e.store.read(|db| {
             Ok(db.query_row("SELECT attempt_id FROM chunks WHERE id=?1", [&chunk], |r| r.get::<_, Option<String>>(0))?)
         })?;
@@ -209,8 +220,12 @@ async fn critique(
     if paragraphs.is_empty() {
         return Ok(Some(vec![]));
     }
-    let input =
-        CriticInput { glossary: ctx.lore.approved.iter().map(|l| lore_line(l, run.target)).collect(), paragraphs };
+    let input = CriticInput {
+        story_so_far: ctx.story.clone(),
+        glossary: ctx.lore.approved.iter().map(|l| lore_line(l, run.target)).collect(),
+        context: ctx.read_only.clone(),
+        paragraphs,
+    };
     for _ in 0..2 {
         let schema = ("review", critic_schema());
         let reply = e.call(run, Stage::Critic, Some(chunk), attempt, critic(run.target), &input, 4000, schema).await?;
@@ -265,8 +280,8 @@ async fn fix(
         reviewer_comments: remarks[&p.id].clone(),
     });
     let mut around = ctx.clone();
-    around.read_only =
-        rows.iter().filter(|p| !flagged.iter().any(|f| f.id == p.id)).filter_map(|p| read_only(run, p)).collect();
+    let rest = rows.iter().filter(|p| !flagged.iter().any(|f| f.id == p.id));
+    around.read_only.extend(rest.filter_map(|p| read_only(run, p)));
     let Ok((good, _)) = request(e, run, chunk, attempt, &around, &flagged, items.collect()).await? else {
         return Ok(vec![]);
     };
@@ -278,7 +293,7 @@ async fn fix(
         })
         .collect();
     let mut second = match e.settings.critic {
-        Some(_) => critique(e, run, chunk, attempt, ctx, &revised).await?,
+        Some(_) => critique(e, run, chunk, attempt, &around, &revised).await?,
         None => None,
     };
     Ok(revised

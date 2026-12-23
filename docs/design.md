@@ -503,7 +503,7 @@ Order matters for cost. DeepSeek caches repeated prefixes automatically, and `de
 - Human-edited summaries are never overwritten and feed the next chapter. Editing an old one marks later chapters stale but does not rerun them.
 
 ### 3.4 Overlap
-- The last 1–2 translated paragraphs of the same chapter, source and translation, marked read-only.
+- Up to 8 translated paragraphs just before, from the same chapter, source and translation, marked read-only, within about 1,000 tokens. *Measured:* with 2, the model often could not tell who a sentence without an object is about (`docs/spikes/dropped-objects.md`).
 - Overlap never crosses a chapter boundary or includes a failed paragraph.
 - If the model returns an overlap ID, it is discarded and logged.
 
@@ -596,6 +596,7 @@ Output schema:
 ```
 - Categories: `unnatural_dialogue`, `cadence`, `glossary_violation`, `tone_drift`, `mistranslation`, `omission`.
 - **Tested:** the critic checks meaning only (`mistranslation`, `omission`, `glossary_violation`) with thinking on by default. On `deepseek-flash` that found 26 of 28 planted errors, against 21 without thinking. Real runs put its cost at about $0.80 per novel. Style categories are an Editor view option. See `docs/spikes/m1-decisions.md`.
+- **Context:** the critic also gets the story so far and the overlap, for understanding only. For each spoken line it settles who is there to hear it, because Japanese leaves out objects and translators then write "you". An automatic fix gets the same context.
 - Suggestions pass token validation first. An invalid one shows as an explanation without an Accept button.
 - "Accept Suggestion" counts as a human decision, so it sets `human_edited`. It is refused if the paragraph has changed since the critique.
 - Critic failure never blocks work: the chunk stays `translated` with `critic_state = error`.
