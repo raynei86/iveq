@@ -118,7 +118,7 @@ await run(async () => {
   await key("Enter");
   await row.getByText("Your text").waitFor();
   await shot("edited");
-  if ((await focused()).id !== id) throw new Error("the focus did not return to the passage");
+  await until("the focus to return to the edited passage", async () => (await focused()).id === id);
   const before = (await parts()).filter((k) => k.status === "approved").length;
   if (before !== 0) throw new Error("editing approved something");
 
