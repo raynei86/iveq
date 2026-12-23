@@ -588,6 +588,9 @@ Output schema:
 - A human can dismiss a script or length failure. ID and token failures can never be dismissed.
 - **Measured ranges**, in English characters per source character: Japanese 1.4–5.5 (median 2.65), Chinese 2.2–8.0 (4.2), Korean 1.2–5.0 (2.3). For Chinese output: 0.4–1.5 (Japanese 0.68, Korean 0.83).
 - **Usable but suspicious text:** if only a script or length check still fails after three tries, Reader view keeps the text and lists it as an uncertain passage. Editor view marks the chunk `qa_failed_deterministic`. A paragraph that is mostly source script always counts as untranslated.
+- **Names** (`names.rs`, Japanese sources): code learns how the book writes each name from the paragraphs translated so far, because the glossary only grows at the end of a chapter. A capitalized word belongs to the Japanese word that appears where it does. If the source has a name and the translation has a misspelling of it, or an unknown Japanese name instead, the paragraph is tried again with the right name (`names_consistent`). Names that the glossary lacks are also sent along as unconfirmed suggestions. For Chinese only names from the glossary are compared, character by character.
+- **Set right without the model** (`tidy.rs`): Japanese quotation marks, marks missing around a line of speech, lines without words such as 「………」, and indents. A Chinese translation is indented where the book is; an English one never is.
+- **Why:** a full novel (`docs/spikes/full-novel.md`) had these mistakes in parts that the critic had passed.
 
 ### 3.11 Critic contract
 ```json
@@ -599,7 +602,7 @@ Output schema:
 - **Context:** the critic also gets the story so far and the overlap, for understanding only. For each spoken line it settles who is there to hear it, because Japanese leaves out objects and translators then write "you". An automatic fix gets the same context.
 - Suggestions pass token validation first. An invalid one shows as an explanation without an Accept button.
 - "Accept Suggestion" counts as a human decision, so it sets `human_edited`. It is refused if the paragraph has changed since the critique.
-- Critic failure never blocks work: the chunk stays `translated` with `critic_state = error`.
+- Critic failure never blocks work: the chunk stays `translated` with `critic_state = error`. The next run of the job reviews it again.
 - **Editor view:** major issues are not retried automatically; the human decides.
 - **Reader view:** see 3.12.
 
@@ -615,7 +618,7 @@ Output schema:
 - A remark redoes one paragraph at once, even while the book is being translated. The old version can be restored, which locks it like an edit.
 
 - **As built:** the corrected text is prepared and reviewed off to the side, then saved in one step with the review. No half-fixed state can be left behind by a crash. The comparison is per paragraph, so one bad fix does not discard the good ones.
-- Titles and contents labels are not reviewed. Contents labels copy the translated heading, so both always match.
+- Titles and contents labels are not reviewed. A title is translated once and used wherever the book repeats it, so contents, cover pages and headings always match (`titles.rs`). What counts as a title is a heading or anything the contents list. One found on three or more pages becomes a pending term and a question after the first chapter; another answer renames it everywhere.
 
 ### 3.13 Cost
 - Cost is the provider's reported usage multiplied by the price. OpenCode prices come live from its model list; other providers use a dated price table that users can override. The UI always labels it "estimated".
