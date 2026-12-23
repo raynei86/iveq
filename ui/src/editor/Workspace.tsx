@@ -16,11 +16,11 @@ import { ViewSwitch } from "../parts/ViewSwitch";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
 import { Chapter } from "./Chapter";
 import { Find } from "./Find";
-import { Glossary } from "./Glossary";
+import { Glossary, type NewTerm } from "./Glossary";
 import { type Filter, marked, matches, summary, untouched } from "./logic";
 
 const FILTERS: Record<Filter, Key> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
-type Panel = "bookmarks" | "find" | "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
+type Panel = "term" | "bookmarks" | "find" | "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
 const name = (c: ChapterNode) => (c.ordinal === 0 ? tr("Titles and contents") : c.translatedTitle ?? c.title ?? tr("Section {n}", { n: c.ordinal }));
 
 export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
@@ -30,6 +30,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   const [start] = useState(() => placeIn(b));
   const [filter, setFilter] = useState<Filter>("all");
   const [panel, setPanel] = useState<Panel>(null);
+  const [term, setTerm] = useState<NewTerm | null>(null);
   const [query, setQuery] = useState("");
   const [retrying, setRetrying] = useState<string[]>([]);
   const again = useAction();
@@ -116,12 +117,12 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         <div className="content">
           {!started && !job && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
             : far && started && isFar(b, far) ? <FarAhead key={far.id} book={b} chapter={far} />
-            : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place ? place.target : last ? start : null} visit={place?.n ?? 0} tree={all} retrying={retrying} show={show} retry={retry} find={find} help={() => setPanel("keys")} />}
+            : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place ? place.target : last ? start : null} visit={place?.n ?? 0} tree={all} retrying={retrying} show={show} retry={retry} find={find} addTerm={(t) => { setTerm(t); setPanel("term"); }} help={() => setPanel("keys")} />}
         </div>
       </div>
       {panel === "find" && <Find book={b.id} query={query} setQuery={setQuery} title={title} close={() => setPanel(null)} show={show} />}
       {panel === "bookmarks" && <Bookmarks book={b.id} title={title} close={() => setPanel(null)} show={show} />}
-      {panel === "glossary" && <Glossary book={b.id} pending={b.pendingLore} close={() => setPanel(null)} show={show} retry={retry} />}
+      {(panel === "glossary" || panel === "term") && <Glossary key={panel} term={panel === "term" ? term : null} book={b.id} pending={b.pendingLore} close={() => setPanel(null)} show={show} retry={retry} />}
       {panel === "series" && <SeriesNames book={b.id} close={() => setPanel(null)} />}
       {panel === "summary" && chapter && <Summary chapter={chapter} title={name(all.find((c) => c.id === chapter)!)} close={() => setPanel(null)} />}
       {panel === "approve" && chapter && <ApproveClean tree={all} chapter={chapter} close={() => setPanel(null)} />}
@@ -187,7 +188,7 @@ function SummaryText({ chapter, kind, label, start }: { chapter: string; kind: S
 
 const KEYS: [string, Key][] = [
   ["↑ ↓", "Move between passages"], ["Enter", "Edit the passage"], ["N", "Next problem"], ["C", "Comment"], ["A", "Approve this part and go on"],
-  ["R", "Translate this part again"], ["Q", "Ask AI about the passage or the marked words"], ["B", "Bookmark, or remove it"], ["F", "Find this line elsewhere"], ["Ctrl+F", "Find the marked text"], ["[ ]", "Previous or next chapter"], ["?", "Show this list"],
+  ["R", "Translate this part again"], ["Q", "Ask AI about the passage or the marked words"], ["B", "Bookmark, or remove it"], ["G", "Add the marked words to the glossary"], ["F", "Find this line elsewhere"], ["Ctrl+F", "Find the marked text"], ["[ ]", "Previous or next chapter"], ["?", "Show this list"],
 ];
 const EDITING: [string, Key][] = [["Enter", "Save"], ["Ctrl+Enter", "Save and approve this part"], ["Esc", "Stop editing and keep a draft"], ["Ctrl+Z", "Undo"]];
 

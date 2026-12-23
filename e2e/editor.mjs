@@ -254,6 +254,28 @@ await run(async () => {
   await key("b");
   await page.getByRole("button", { name: /^Bookmarks/ }).waitFor({ state: "detached" });
 
+  // Marked words become a term, or open the one that already has them.
+  const markWords = (from, to) => subject.locator(".source").evaluate((e, [from, to]) => window.getSelection().setBaseAndExtent(e.lastChild, from, e.lastChild, to), [from, to]);
+  const at = (await subject.locator(".source").evaluate((e) => e.lastChild.data)).indexOf("静か");
+  await markWords(at, at + 2);
+  await key("g");
+  await see("Add a term");
+  if (await page.getByLabel(/^Original/).inputValue() !== "静か") throw new Error("the marked words were not filled in");
+  await until("the translation to have the focus", async () => (await focused()).text === "Translation");
+  await shot("new-term");
+  await page.keyboard.type("quiet");
+  await key("Enter");
+  await see(/mentions? this term/);
+  await press("Later");
+  await page.locator(".drawer").waitFor({ state: "detached" });
+  await until("the focus to return after adding a term", async () => (await focused()).id === asked);
+  await markWords(at, at + 2);
+  await key("g");
+  await see("Edit term");
+  if (await page.getByRole("textbox", { name: "Translation" }).inputValue() !== "quiet") throw new Error("the known term was not opened");
+  await key("Escape");
+  await until("the focus to return after closing a term", async () => (await focused()).id === asked);
+
   // Everything clean at once, the rest one problem after another.
   await approveClean();
   await press("Save as EPUB");
@@ -271,7 +293,7 @@ await run(async () => {
     else await key("a");
     await until("the problem to be settled", async () => JSON.stringify(await parts()) !== before || i > 30);
   }
-  await approveClean();
+  if ((await parts()).some((k) => k.clean)) await approveClean();
   await shot("all-approved");
   const left = (await parts()).filter((k) => k.status !== "approved");
   if (left.length) throw new Error(`not approved: ${JSON.stringify(left)}`);

@@ -6,7 +6,8 @@ import { client, explain, useRows } from "../lib/state";
 import { remember } from "../lib/place";
 import { Problem, useAction } from "../parts/basics";
 import { asking } from "./asking";
-import { marked, nextChapter, nextRow, spoken } from "./logic";
+import type { NewTerm } from "./Glossary";
+import { marked, markedIn, nextChapter, nextRow, spoken } from "./logic";
 import { type Mode, refresh, Row } from "./Row";
 
 const STATUS: Record<ChunkStatus, Key> = {
@@ -14,12 +15,15 @@ const STATUS: Record<ChunkStatus, Key> = {
   qa_failed_deterministic: "Needs your help", qa_flagged_llm: "Has problems", approved: "Approved",
 };
 
+/** Without marked words, the form for a new term is empty. */
+const NOTHING: NewTerm = { text: "", source: true };
+
 interface Props {
   book: string; chapter: string; target: string | null; visit: number; tree: ChapterNode[]; retrying: string[];
-  show: (chapter: string, paragraph?: string | null) => void; retry: (ids: string[]) => void; find: (text: string | null) => void; help: () => void;
+  show: (chapter: string, paragraph?: string | null) => void; retry: (ids: string[]) => void; find: (text: string | null) => void; addTerm: (t: NewTerm) => void; help: () => void;
 }
 
-export function Chapter({ book, chapter, target, visit, tree, retrying, show, retry, find, help }: Props) {
+export function Chapter({ book, chapter, target, visit, tree, retrying, show, retry, find, addTerm, help }: Props) {
   const q = useRows(book, chapter);
   const [active, setActive] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("read");
@@ -81,6 +85,7 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, show, re
       Enter: () => setMode("edit"), n: next, "[": () => turn(-1), "]": () => turn(1), "?": help,
       q: current ? () => { asking.point(book, current, marked()); setMode("ask"); } : undefined,
       b: current ? () => bookmark(current, !rows[at]!.bookmarked) : undefined,
+      g: () => addTerm(markedIn() ?? NOTHING),
       f: () => find(marked() ?? spoken(rows[at]?.sourceText ?? "")),
       c: part && part.id !== chapter ? () => setMode("comment") : undefined,
       a: part && canApprove(part) ? () => void act.run(() => approveAndGoOn(part)) : undefined,
@@ -109,6 +114,7 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, show, re
           {k.paragraphs.map((p) => (
             <Row key={p.id} book={book} part={k} p={p} active={p.id === current} mode={p.id === current ? mode : "read"}
               find={() => find(marked() ?? spoken(p.sourceText))}
+              addTerm={() => addTerm(markedIn() ?? NOTHING)}
               bookmark={() => bookmark(p.id, !p.bookmarked)}
               select={() => { setActive(p.id); setMode("read"); }}
               setMode={(m) => { setMode(m); if (m === "read") requestAnimationFrame(() => document.getElementById(p.id)?.focus({ preventScroll: true })); }}

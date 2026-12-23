@@ -100,6 +100,10 @@ await run(async () => {
   await see("Answer 1 about");
   await chinese("answer");
   await button("关闭").click();
+  await button("加入术语表").click();
+  await see("添加术语");
+  await chinese("marked-term");
+  await close();
   await button("加书签").click();
   await button(/^书签（1）/).click();
   await see("移除书签");

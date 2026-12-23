@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ChapterNode, ChunkNode } from "../bindings";
-import { drafts, insertion, marked, matches, nextChapter, repairs, spoken, summary, withoutToken } from "./logic";
+import { drafts, insertion, marked, markedIn, matches, nextChapter, repairs, spoken, summary, withoutToken } from "./logic";
 
 const part = (status: ChunkNode["status"], more: Partial<ChunkNode> = {}): ChunkNode =>
   ({ id: "x", ordinal: 0, status, criticState: "passed", openIssues: 0, stale: false, clean: false, ...more });
@@ -43,6 +43,7 @@ test("what to look for comes from the marked text or the spoken line", () => {
   const mark = (from: Node, a: number, to: Node, b: number) => window.getSelection()!.setBaseAndExtent(from, a, to, b);
   mark(source.firstChild!, 1, source.lastChild!, 2);
   expect(marked()).toBe("必ず戻る");
+  expect(markedIn()).toEqual({ text: "必ず戻る", source: true });
   mark(source.lastChild!, 3, next, 0);
   expect(marked()).toBe("と言った。");
   mark(next, 0, next, 1);

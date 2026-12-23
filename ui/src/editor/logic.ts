@@ -67,7 +67,10 @@ export const spoken = (source: string) =>
   /[「『“«]([^」』”»]+)/.exec(source.replace(TOKEN, ""))?.[1]?.trim() || null;
 
 /** The text marked with the mouse or keyboard, without formatting badges. */
-export function marked(): string | null {
+export const marked = (): string | null => markedIn()?.text ?? null;
+
+/** The same, with the side it is on. */
+export function markedIn(): { text: string; source: boolean } | null {
   const s = window.getSelection();
   if (!s || s.isCollapsed || !s.rangeCount) return null;
   const range = s.getRangeAt(0).cloneRange();
@@ -76,9 +79,10 @@ export function marked(): string | null {
   if (!passage) return null;
   // A triple click also marks the start of whatever comes next.
   if (!passage.contains(range.endContainer)) range.setEnd(passage, passage.childNodes.length);
-  const text = range.cloneContents();
-  text.querySelectorAll(".tok").forEach((t) => t.remove());
-  return text.textContent?.trim() || null;
+  const copy = range.cloneContents();
+  copy.querySelectorAll(".tok").forEach((t) => t.remove());
+  const text = copy.textContent?.trim();
+  return text ? { text, source: passage.matches(".source") } : null;
 }
 
 /** Half-finished edits outlive the window. */

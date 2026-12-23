@@ -22,7 +22,12 @@ export function Drawer({ title, onClose, wide, slim, children }: { title: string
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = box.current!;
+    const before = document.activeElement as HTMLElement | null;
     if (!d.open) d.showModal();
+    // The browser would start at the Close button.
+    d.querySelector<HTMLElement>("[data-first]")?.focus();
+    // The browser returns the focus only if a person closes the panel, not if it goes by itself.
+    return () => { if (document.activeElement === document.body && before?.isConnected) before.focus({ preventScroll: true }); };
   }, []);
   return (
     <dialog ref={box} className={`drawer${wide ? " wide" : ""}${slim ? " slim" : ""}`} aria-label={title} onClose={onClose}

@@ -34,10 +34,10 @@ export function Marked({ text, tokens }: { text: string; tokens: TokenBadge[] })
 
 interface Props {
   book: string; part: ChunkView; p: ParagraphView; active: boolean; mode: Mode;
-  find: () => void; bookmark: () => void; select: () => void; setMode: (m: Mode) => void; approve: () => Promise<void>;
+  find: () => void; addTerm: () => void; bookmark: () => void; select: () => void; setMode: (m: Mode) => void; approve: () => Promise<void>;
 }
 
-export function Row({ book, part, p, active, mode, find, bookmark, select, setMode, approve }: Props) {
+export function Row({ book, part, p, active, mode, find, addTerm, bookmark, select, setMode, approve }: Props) {
   const lang = useTarget();
   const draft = active || p.translatedText !== null ? drafts.get(book, p.id) : null;
   const now = useAsking(book, p.id);
@@ -68,6 +68,7 @@ export function Row({ book, part, p, active, mode, find, bookmark, select, setMo
             {part.id !== part.chapterId && <button onClick={() => setMode("comment")}>{tr("Comment")}</button>}
             <button onMouseDown={(e) => e.preventDefault()} onClick={ask}>{tr("Ask AI")}</button>
             <button onMouseDown={(e) => e.preventDefault()} onClick={find}>{tr("Find in the book")}</button>
+            <button onMouseDown={(e) => e.preventDefault()} onClick={addTerm}>{tr("Add to glossary")}</button>
             <button onClick={bookmark}>{p.bookmarked ? tr("Remove bookmark") : tr("Bookmark")}</button>
             {p.revision > 1 && <button onClick={() => setMode("history")}>{tr("Earlier versions")}</button>}
           </div>

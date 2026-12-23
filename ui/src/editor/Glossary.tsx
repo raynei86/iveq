@@ -1,6 +1,6 @@
 import { currentLang, type Key, fromApp, listed, tr } from "../lib/i18n";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { LoreEntry, LoreImportPreview, LoreStatus, LoreType, MatchMode, RenamePreview } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
@@ -19,9 +19,20 @@ const NEW: LoreEntry = {
   matchMode: "auto", status: "approved", supersedesId: null, origin: "human", evidenceParagraphId: null, revision: 0,
 };
 
-interface Props { book: string; pending: number; close: () => void; show: (chapter: string, paragraph?: string) => void; retry: (ids: string[]) => void }
+/** Words marked in a passage, to become a term. */
+export interface NewTerm { text: string; source: boolean }
+interface Props { term: NewTerm | null; book: string; pending: number; close: () => void; show: (chapter: string, paragraph?: string) => void; retry: (ids: string[]) => void }
 
-export function Glossary({ book, pending, close, show, retry }: Props) {
+/** The entry that already has these words, or a new one with them filled in. */
+async function entryFor({ text, source }: NewTerm): Promise<LoreEntry> {
+  if (!text) return NEW;
+  const same = (t: string | null) => t?.normalize("NFKC").toLowerCase() === text.normalize("NFKC").toLowerCase();
+  const { entries } = await call("lore_list", { filter: { status: null, entryType: null, query: text, page: 0 } });
+  const known = entries.find((e) => e.status !== "rejected" && !e.supersedesId && e.type !== "style_rule" && (source ? [e.sourceTerm, ...e.aliases] : [e.targetTerm]).some(same));
+  return known ?? { ...NEW, sourceTerm: source ? text : "", targetTerm: source ? null : text };
+}
+
+export function Glossary({ term, book, pending, close, show, retry }: Props) {
   const [status, setStatus] = useState<LoreStatus | null>(pending > 0 ? "pending_review" : null);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -29,6 +40,8 @@ export function Glossary({ book, pending, close, show, retry }: Props) {
   const [incoming, setIncoming] = useState<LoreImportPreview | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const act = useAction();
+  const [looking, setLooking] = useState(term !== null);
+  useEffect(() => { if (term) void act.run(async () => setEditing(await entryFor(term))).finally(() => setLooking(false)); }, []);
   const list = useQuery({
     queryKey: ["terms", book, status, query, page], placeholderData: keepPreviousData,
     queryFn: () => call("lore_list", { filter: { status, entryType: null, query: query || null, page } }),
@@ -39,9 +52,10 @@ export function Glossary({ book, pending, close, show, retry }: Props) {
   const review = (ids: string[], decision: "approve" | "reject") => act.run(async () => { await call("lore_review", { ids, decision }); setPage(0); await changed(); });
   const save = () => act.run(async () => { const path = await call("lore_export", {}); if (path) setSaid(tr("Saved to {path}", { path })); });
   const load = () => act.run(async () => setIncoming(await call("lore_import", {})));
+  if (looking) return null;
   if (editing) {
     return <Drawer wide title={editing.id ? tr("Edit term") : tr("Add a term")} onClose={close}>
-      <Entry start={editing} retry={(ids) => { retry(ids); close(); }} done={() => { setEditing(null); void changed(); }} />
+      <Entry start={editing} retry={(ids) => { retry(ids); close(); }} done={() => { void changed(); if (term) close(); else setEditing(null); }} />
     </Drawer>;
   }
   if (incoming) {
@@ -133,9 +147,9 @@ function Entry({ start, done, retry }: { start: LoreEntry; done: () => void; ret
   return (
     <form onSubmit={(x) => { x.preventDefault(); void save(); }}>
       <label>{tr("Kind")}<select value={e.type} onChange={(x) => setE({ ...e, type: x.target.value as LoreType })}>{(Object.keys(TYPES) as LoreType[]).map((t) => <option key={t} value={t}>{tr(TYPES[t])}</option>)}</select></label>
-      <label>{e.type === "style_rule" ? tr("Rule") : tr("Original")}<input required maxLength={500} {...field("sourceTerm")} /></label>
+      <label>{e.type === "style_rule" ? tr("Rule") : tr("Original")}<input required maxLength={500} data-first={!start.id && !start.sourceTerm || undefined} {...field("sourceTerm")} /></label>
       {e.type !== "style_rule" && <>
-        <label>{tr("Translation")}<input required={e.status === "approved"} maxLength={500} {...field("targetTerm")} /></label>
+        <label>{tr("Translation")}<input required={e.status === "approved"} maxLength={500} data-first={!start.id && !!start.sourceTerm || undefined} {...field("targetTerm")} /></label>
         <label>{tr("Other forms in the original")} <span className="hint">{tr("separated by commas")}</span><input value={aliases} onChange={(x) => setAliases(x.target.value)} /></label>
       </>}
       {e.type === "character" && <>
