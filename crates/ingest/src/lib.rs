@@ -6,13 +6,16 @@
 pub mod append;
 pub mod book;
 pub mod compare;
+mod contents;
 pub mod epub;
 pub mod export;
+mod package;
 pub mod pictures;
 pub mod repair;
 mod structure;
 mod style;
 pub mod typography;
+mod upgrade;
 pub mod xhtml;
 
 #[derive(Debug, thiserror::Error)]

@@ -51,6 +51,10 @@ pub struct Heading {
     pub rank: u8,
     /// The element that holds it.
     pub tag: usize,
+    /// No text stands between the heading before it and this one.
+    pub joined: bool,
+    /// No text stands before it on the page.
+    pub first: bool,
 }
 
 pub struct Page {
@@ -60,8 +64,12 @@ pub struct Page {
 }
 
 pub const PART: u8 = 1;
-const CHAPTER: u8 = 2;
+pub const CHAPTER: u8 = 2;
+/// Anything below is a number, which says little as the title of a page.
+pub const LOWEST_TITLE: u8 = 7;
 const NUMBER: u8 = 9;
+/// An afterword or imprint: beside the chapters, never inside a part.
+pub const BACK: u8 = 0;
 /// More headings in a row than this are a list of chapters.
 const LIST: usize = 3;
 
@@ -172,10 +180,14 @@ fn rank(source: &str) -> Option<u8> {
         )
         .unwrap()
     });
+    static BACK_LINE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(あとがき|後書き?|後記|解説|奥付|初出(一覧)?|著者(紹介|略歴)|后记|後記|作者的话|작가의말|작가후기|후기)$").unwrap()
+    });
     let s = source.trim();
     let sentence = s.contains(['。', '、', '，']) || s.chars().count() > 40;
     match () {
         _ if NUMBER_LINE.is_match(&normal(s)) => Some(NUMBER),
+        _ if BACK_LINE.is_match(&normal(s)) => Some(BACK),
         _ if sentence => None,
         _ if PART_LINE.is_match(s) => Some(PART),
         _ if CHAPTER_LINE.is_match(s) => Some(CHAPTER),
@@ -224,13 +236,20 @@ impl Page {
         }
     }
 
-    #[allow(dead_code)]
     pub fn headings(&self) -> Vec<Heading> {
-        let read = |i: &Item| match i.kind {
-            Kind::Heading(rank) => Some(Heading { text: i.text?, at: i.range.start, rank, tag: i.tag? }),
-            _ => None,
-        };
-        self.items.iter().filter_map(read).collect()
+        let mut out: Vec<Heading> = Vec::new();
+        let (mut text_before, mut text_since) = (false, true);
+        for i in &self.items {
+            match (i.kind, i.text, i.tag) {
+                (Kind::Heading(rank), Some(text), Some(tag)) => {
+                    out.push(Heading { text, at: i.range.start, rank, tag, joined: !text_since, first: !text_before });
+                    text_since = false;
+                }
+                (Kind::Body | Kind::Other, ..) => (text_before, text_since) = (true, true),
+                _ => {}
+            }
+        }
+        out
     }
 
     /// Runs of blank lines between paragraphs: how many of one line, how many longer,
@@ -282,6 +301,12 @@ impl Page {
         let mut set = BTreeSet::new();
         let mut before: Option<Kind> = None;
         for i in &self.items {
+            if let (Kind::Heading(_), Some(tag)) = (i.kind, i.tag)
+                && tags[tag].attribute(src, "id").is_none()
+            {
+                let at = tags[tag].open.start + 1 + tags[tag].name.len();
+                out.push((at..at, format!(" id=\"{}\"", anchor(tag))));
+            }
             let translated = i.text.is_some_and(|n| texts[n].translated);
             let first = matches!(before, Some(Kind::Heading(_) | Kind::Mark | Kind::Blank));
             before = Some(i.kind);
@@ -292,7 +317,7 @@ impl Page {
                     set.insert(i.text.unwrap_or_default());
                     if t.name.starts_with('h') {
                         out.push(add_class(src, t, "iveq-h"));
-                    } else if let Some(names) = rename(src, t, ["h1", "h2", "h3"][(rank.min(3) - 1) as usize]) {
+                    } else if let Some(names) = rename(src, t, ["h2", "h1", "h2", "h3"][rank.min(3) as usize]) {
                         out.extend(names);
                         out.push(add_class(src, t, "iveq-h iveq-new"));
                     }
@@ -386,6 +411,11 @@ impl Look {
     }
 }
 
+/// The name of a heading without one, for the contents.
+pub fn anchor(tag: usize) -> String {
+    format!("iveq-{tag}")
+}
+
 fn after_break(src: &str, at: usize) -> bool {
     let before = src[..at].trim_end();
     before.ends_with('>') && before.rfind('<').is_some_and(|i| before[i..].starts_with("<br"))
@@ -452,7 +482,7 @@ mod tests {
         assert_eq!(found, [("第一章　蟹".into(), CHAPTER), ("００１".into(), NUMBER)]);
         assert_eq!(
             page,
-            "<h2 class=\"iveq-h iveq-new\">第一章　蟹</h2><h3 class=\"x iveq-h iveq-new\">００１</h3><p class=\"iveq-p iveq-first\">朝だ。</p><p class=\"iveq-p\">２</p><p class=\"iveq-p\">夜だ。</p>"
+            "<h2 id=\"iveq-2\" class=\"iveq-h iveq-new\">第一章　蟹</h2><h3 id=\"iveq-5\" class=\"x iveq-h iveq-new\">００１</h3><p class=\"iveq-p iveq-first\">朝だ。</p><p class=\"iveq-p\">２</p><p class=\"iveq-p\">夜だ。</p>"
         );
     }
 

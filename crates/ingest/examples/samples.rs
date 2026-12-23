@@ -140,8 +140,13 @@ fn main() {
                     translated: Some(words(&p.block.source_text, lang)),
                 })
                 .collect();
-            let settings =
-                ExportSettings { lang, layout: true, draft: false, quotes: iveq_types::ChineseQuotes::Corner };
+            let settings = ExportSettings {
+                lang,
+                layout: true,
+                draft: false,
+                modified: "2026-01-02T03:04:05Z".into(),
+                quotes: iveq_types::ChineseQuotes::Corner,
+            };
             let out = export(book.container.clone(), &book.repaired, &paragraphs, &settings).unwrap();
             std::fs::write(format!("{folder}/{name}-{}.epub", lang.as_str()), out).unwrap();
         }

@@ -2060,6 +2060,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "unicode-normalization",
+ "zip",
 ]
 
 [[package]]

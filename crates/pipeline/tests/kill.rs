@@ -2,6 +2,7 @@
 //! one translated without interruption.
 
 use std::{
+    io::Read,
     path::Path,
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -15,6 +16,27 @@ fn program(dir: &Path, out: &str, ms: &str) -> Command {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     c
+}
+
+/// Every file of a book in its order. Only the time of the export is set aside.
+fn files(path: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+    let mut out = Vec::new();
+    for n in 0..zip.len() {
+        let mut file = zip.by_index(n).unwrap();
+        let name = file.name().unwrap().to_string();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        if name.ends_with(".opf") {
+            let text = String::from_utf8(bytes).unwrap();
+            let (before, rest) = text.split_once("<meta property=\"dcterms:modified\">").unwrap();
+            let (time, after) = rest.split_once("</meta>").unwrap();
+            assert_eq!(time.len(), "2026-12-23T10:00:00Z".len(), "{time}");
+            bytes = format!("{before}{after}").into_bytes();
+        }
+        out.push((name, bytes));
+    }
+    out
 }
 
 #[test]
@@ -53,7 +75,11 @@ fn survives_being_killed_at_any_point() {
         }
     }
     assert!(kills >= 5, "only {kills} kills; make the book longer");
-    let read = |f: &str| std::fs::read(dir.path().join(f)).unwrap();
-    assert!(read("plain.epub") == read("killed.epub"), "the interrupted book differs after {kills} kills");
+    let (plain, killed) = (files(&dir.path().join("plain.epub")), files(&dir.path().join("killed.epub")));
+    let names = |l: &[(String, Vec<u8>)]| l.iter().map(|f| f.0.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&plain), names(&killed));
+    for (a, b) in plain.iter().zip(&killed) {
+        assert!(a.1 == b.1, "{} differs after {kills} kills", a.0);
+    }
     eprintln!("{kills} kills");
 }

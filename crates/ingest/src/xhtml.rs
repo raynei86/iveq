@@ -538,6 +538,21 @@ pub fn restore(source_text: &str, map: &TokenMap, text: &str) -> Result<String, 
     Ok(out)
 }
 
+/// The same for changes that only improve the layout: one that gets in the way of an
+/// earlier one is left out, because the book matters more than its looks.
+pub(crate) fn splice_loosely(src: &str, mut edits: Vec<(Range<usize>, String)>) -> Result<String, IngestError> {
+    edits.sort_by_key(|(r, _)| (r.start, r.end));
+    let mut at = 0;
+    edits.retain(|(r, _)| {
+        let fits = r.start >= at && r.end >= r.start;
+        if fits {
+            at = r.end;
+        }
+        fits
+    });
+    splice(src, edits)
+}
+
 /// Replaces the given byte ranges. Everything else is copied untouched.
 pub fn splice(src: &str, mut edits: Vec<(Range<usize>, String)>) -> Result<String, IngestError> {
     // What is put in at a place comes before what replaces the text there.

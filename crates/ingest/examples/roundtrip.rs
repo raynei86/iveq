@@ -10,6 +10,7 @@ const QUOTES: iveq_types::ChineseQuotes = iveq_types::ChineseQuotes::Corner;
 
 /// Document meaning with source line wrapping and entity spelling removed.
 fn canonical(src: &str) -> Vec<String> {
+    let src = src.trim_start_matches('\u{feff}');
     let (mut r, mut out, mut text) = (Reader::from_str(src), Vec::new(), String::new());
     loop {
         let start = r.buffer_position() as usize;
@@ -37,6 +38,43 @@ fn canonical(src: &str) -> Vec<String> {
             }
         }
     }
+}
+
+/// The letters of every page, its pictures, and links that lead nowhere.
+fn contents(book: &[u8]) -> (Vec<(String, String, usize)>, Vec<String>) {
+    let epub = Epub::open(book.to_vec()).unwrap();
+    let tag =
+        regex::Regex::new(r"(?s)<head\b.*?</head>|<head/>|<rt\b.*?</rt>|<rp\b.*?</rp>|<!--.*?-->|<[^>]*>").unwrap();
+    let link = regex::Regex::new(r#"\s(?:href|src)="([^":]*)""#).unwrap();
+    let id = regex::Regex::new(r#"\s(?:id|name)="([^"]*)""#).unwrap();
+    // The contents are completed on purpose.
+    let nav = epub.nav.as_ref().map(|n| n.0.as_str());
+    let pages: BTreeMap<String, String> = (epub.documents.iter().filter(|d| Some(d.path.as_str()) != nav))
+        .filter_map(|d| Some((d.path.clone(), String::from_utf8_lossy(d.bytes.as_ref()?).into_owned())))
+        .collect();
+    let mut dead = Vec::new();
+    let mut out = Vec::new();
+    for (path, text) in &pages {
+        for l in link.captures_iter(text) {
+            let (file, anchor) = l[1].split_once('#').unwrap_or((&l[1], ""));
+            let folder = path.rsplit_once('/').map_or("", |x| x.0);
+            let to = if file.is_empty() { path.clone() } else { format!("{folder}/{file}") };
+            let Some(page) = pages.get(to.trim_start_matches('/')) else { continue };
+            if !anchor.is_empty() && !id.captures_iter(page).any(|c| c[1] == *anchor) {
+                dead.push(format!("{path}: {}", &l[1]));
+            }
+        }
+        let plain = tag.replace_all(text, "");
+        let plain =
+            quick_xml::escape::unescape_with(&plain, quick_xml::escape::resolve_html5_entity).unwrap_or_default();
+        let letters = plain.chars().map(|c| match c {
+            '\u{ff01}'..='\u{ff5d}' => char::from_u32(c as u32 - 0xfee0).unwrap(),
+            c => c,
+        });
+        let pictures = text.matches("<img").count() + text.matches("<image").count();
+        out.push((path.clone(), letters.filter(|c| c.is_alphanumeric()).collect(), pictures));
+    }
+    (out, dead)
 }
 
 /// Stand-in English: same tokens, new words of roughly the right length.
@@ -80,7 +118,13 @@ fn check(path: &std::path::Path, out: Option<&str>) -> (String, bool) {
         Err(e) => return (format!("{name:<34} NOT OPENED: {e}"), false),
     };
     let mut notes = Vec::new();
-    let plain = ExportSettings { lang: iveq_types::TargetLang::En, layout: false, draft: false, quotes: QUOTES };
+    let plain = ExportSettings {
+        lang: iveq_types::TargetLang::En,
+        layout: false,
+        draft: false,
+        modified: "2026-01-02T03:04:05Z".into(),
+        quotes: QUOTES,
+    };
     let run = |p: &[ExportParagraph], o: &ExportSettings| export(book.container.clone(), &book.repaired, p, o);
     if book.repaired.is_empty() && !entries_equal(&bytes, &run(&[], &plain).unwrap()) {
         notes.push("untouched export differs".to_string());
@@ -105,9 +149,34 @@ fn check(path: &std::path::Path, out: Option<&str>) -> (String, bool) {
             }
         }
     }
+    // With the new layout too, nothing may get lost.
+    for lang in [iveq_types::TargetLang::En, iveq_types::TargetLang::ZhHans] {
+        let options = ExportSettings { lang, layout: true, modified: "2026-01-02T03:04:05Z".into(), ..plain.clone() };
+        match run(&paragraphs(&book, |s| Some(s.into())), &options) {
+            Err(e) => notes.push(format!("layout export: {e}")),
+            Ok(new) => {
+                let ((a, dead), (b, dead_now)) = (contents(&book.container), contents(&new));
+                for (x, y) in a.iter().zip(&b).filter(|(x, _)| !book.repaired.contains_key(&x.0)) {
+                    if x != y {
+                        let at = x.1.chars().zip(y.1.chars()).position(|(p, q)| p != q);
+                        notes.push(format!("{}: text or pictures differ at {at:?}, {} and {}", x.0, x.2, y.2));
+                    }
+                }
+                if a.len() != b.len() || dead_now.len() > dead.len() {
+                    notes.push(format!("{} pages, {} dead links {:?}", b.len(), dead_now.len(), dead_now.first()));
+                }
+            }
+        }
+    }
     match run(
         &paragraphs(&book, |s| Some(pseudo(s))),
-        &ExportSettings { lang: iveq_types::TargetLang::En, layout: true, draft: false, quotes: QUOTES },
+        &ExportSettings {
+            lang: iveq_types::TargetLang::En,
+            layout: true,
+            draft: false,
+            modified: "2026-01-02T03:04:05Z".into(),
+            quotes: QUOTES,
+        },
     ) {
         Err(e) => notes.push(format!("translated export: {e}")),
         Ok(done) => {

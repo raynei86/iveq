@@ -85,6 +85,8 @@ h3.iveq-new { font-size: 1.15em; }
 }
 .iveq-pic img { max-width: 100%; max-height: 100%; }
 .iveq-pic + .iveq-pic { page-break-before: always; break-before: page; }
+body.iveq-page.iveq-page { width: auto; }
+body.iveq-page nav ol { list-style-type: none; padding-left: 1em; }
 .iveq-anchor.iveq-anchor { height: 0; margin: 0; overflow: hidden; }
 "#;
 

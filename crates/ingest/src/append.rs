@@ -189,17 +189,17 @@ pub fn append(
 }
 
 /// `opf:` in `<opf:manifest>`, so that new elements match.
-fn prefix<'a>(tag: &'a str, name: &str) -> &'a str {
+pub(crate) fn prefix<'a>(tag: &'a str, name: &str) -> &'a str {
     let tag = tag.trim_start_matches('<');
     tag.find(name).map_or("", |i| &tag[..i])
 }
 
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     quick_xml::escape::escape(s).into_owned()
 }
 
 /// A path as it is written in a link.
-fn link(path: &str) -> String {
+pub(crate) fn link(path: &str) -> String {
     let mut out = String::new();
     for b in path.bytes() {
         match b {

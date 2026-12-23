@@ -159,6 +159,8 @@ pub async fn export_book(
         lang: book.target_lang,
         layout,
         draft: mode == ExportMode::Draft,
+        // The format allows no parts of a second here.
+        modified: format!("{}Z", &repo::now()[..19]),
         quotes: quotes.unwrap_or(ChineseQuotes::usual(book.source_lang)),
     };
     let bytes = tokio::task::spawn_blocking(move || export(container, &repaired, &paragraphs, &settings))
