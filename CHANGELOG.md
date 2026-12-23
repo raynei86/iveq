@@ -1,11 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-22
+
+Local models.
 
 - **Models on your own computer, without Ollama.** iveq checks your graphics card and memory, recommends a model, downloads it and runs it. Nothing else needs to be installed.
 - Choose any model from the list, or use a `.gguf` model file you already have.
 - Downloads can be stopped and continued, and are checked before use.
 - After setup, iveq estimates how long a novel will take on your computer.
+
+### Known limits
+
+- Local models are much slower than an online service, and small ones make more mistakes.
+- Translating with a graphics card on Windows has not been tried yet.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
 
 ## 0.1.0 - 2026-12-22
 
