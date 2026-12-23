@@ -433,6 +433,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 **Jobs**
 - `series_get() -> SeriesView` (volumes, names waiting for a decision, recap), `series_add() -> SeriesView?` (opens the file dialog), `series_arrange(keep: number[])` (order and removal), `series_decide(decisions)` (all or nothing; no English means "not the same name")
 - `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`, `reading_at(chapterId, jump) -> further`, `place_set(paragraphId)`, `chapter_pictures(chapterId)`, `picture_get(file) -> data URL`
+- `chapters_pick() -> AddPreview?` (opens the file dialog and compares), `chapters_diff(previewId, index) -> DiffRow[]`, `chapters_add(previewId, indexes) -> count`
 
 **Review**
 - `chapter_tree() -> ChapterNode[]` (with titles; the window filters), `chapter_view(chapterId) -> ChunkView[]`
@@ -638,6 +639,18 @@ For a volume whose earlier ones exist only in English. The test behind these cho
 - **Adding volumes** happens on the start panel, beside the price, which then includes them. Several files can be chosen at once and are sorted by the numbers in their names. A file that looks Japanese, Chinese or Korean is refused. The panel says which service receives the texts, and warns if a local model will do the reading.
 - **Checking names** is one list in both views: doubtful ones first, each with its original sentence and other translations. One button approves the whole list and continues. Enter in a field does not, and corrections survive closing the list. "Not the same" removes the entry, so the name is collected like any new one.
 - Names left unchecked stay suggestions. They can be reviewed later in the Editor view's glossary.
+
+### 3.15 Adding chapters to a book
+
+For web novels that grow. The file usually holds only the new chapters, but the whole novel again works too.
+
+- **Comparing** (`ingest/compare.rs`) goes by paragraphs, ignoring spaces. A chapter that shares half of its longer paragraphs with one in the book is the same chapter, changed. New chapters are those after the known ones. A new chapter between known ones is reported and left out.
+- **A changed chapter keeps the book's version.** The person sees the original text of both, side by side.
+- **Merging** (`ingest/append.rs`) puts the new pages and pictures into a folder of their own (`iveq-added-N`) in the stored book file. Existing pages keep their exact bytes. The package file and contents lists grow, so the stored positions of their labels move by the same amount.
+- **Saved in one transaction:** book file, chapters, moved positions and new contents labels. The labels get a chunk of their own if the contents were already divided.
+- **Going on:** a finished job becomes paused with `read_ahead`, so translation follows the reader into the new chapters. If the person chose the whole book, it waits for Continue, because more chapters cost more.
+- Not possible while a translation runs.
+- EPUB 3 pages in an EPUB 2 book, or the reverse, keep their own DOCTYPE. EPUBCheck reports that (HTM-004). Everything else about a merged book passes.
 
 ## 4. UI and UX
 

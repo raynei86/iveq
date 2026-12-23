@@ -6,6 +6,7 @@ import { client, count, explain, useLive, useProviders, useStages, useTree } fro
 import { chapterOf, placeIn } from "../lib/place";
 import { Drawer, Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
+import { AddChapters } from "../parts/AddChapters";
 import { Export } from "../parts/Export";
 import { SeriesNames } from "../parts/Series";
 import { StartPanel } from "../parts/StartPanel";
@@ -60,6 +61,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         <a className="skip" href="#text" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>(".pair.active")?.focus(); }}>Skip to the text</a>
         <button className="quiet" onClick={back}>Your books</button>
         <h1>{b.title}</h1>
+        <AddChapters />
         <select aria-label="Show chapters" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
           {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{FILTERS[f]} ({all.filter((c) => matches(c, f)).length.toLocaleString("en")})</option>)}
         </select>

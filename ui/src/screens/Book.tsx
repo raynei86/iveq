@@ -9,6 +9,7 @@ import { chapterOf, lastPlace, placeIn, remember } from "../lib/place";
 import { Workspace } from "../editor/Workspace";
 import { Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
+import { AddChapters } from "../parts/AddChapters";
 import { Appearance } from "../parts/Appearance";
 import { Export } from "../parts/Export";
 import { Picture } from "../parts/Picture";
@@ -56,6 +57,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
       <nav aria-label="Chapters">
         <button className="quiet" onClick={back}>Your books</button>
         <h1>{b.title}</h1>
+        <AddChapters />
         <ol>
           {b.chapters.map((c) => {
             const state = finished(c) ? "ready" : c.chunks.some((k) => k.status !== "pending") ? "working" : "waiting";

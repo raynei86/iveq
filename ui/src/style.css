@@ -211,3 +211,15 @@ kbd { font: inherit; font-size: .875rem; padding: .1rem .45rem; border: 1px soli
 .names [aria-pressed=true] { background: var(--wash); border-color: var(--indigo); }
 .names button small { display: inline; }
 .bottom { position: sticky; bottom: 0; width: 100%; padding: .8rem 0; background: var(--paper); border-top: 1px solid var(--line); }
+
+/* Adding chapters: the original text, old beside new. */
+.add { width: 100%; margin-bottom: .5rem; }
+.changes { display: grid; gap: .6rem; width: 100%; }
+.changes details { border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); }
+.changes summary { padding: .5rem .8rem; cursor: pointer; overflow-wrap: anywhere; }
+.diff { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem 1rem; padding: .3rem .8rem .8rem; }
+.diff > .hint { grid-column: 1 / -1; }
+.diff p { min-width: 0; overflow-wrap: anywhere; }
+.diff del, .diff ins { text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 2px; }
+.diff del { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+.diff ins { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
