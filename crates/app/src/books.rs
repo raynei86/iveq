@@ -356,7 +356,7 @@ impl App {
         let title = book.store.read(|db| Ok(repo::chapter_paragraphs(db, "ch00")?.into_iter().next()))?;
         let title = title.and_then(|p| p.translated).map_or_else(|| book.title.clone(), |t| plain_text(&t));
         let Some(path) = self.s.host.pick_save(format!("{}.epub", file_name(&title))).await else { return Ok(None) };
-        let bytes = export_book(&book.store, mode, o.layout_override).await?;
+        let bytes = export_book(&book.store, mode, o.layout_override, o.chinese_quotes).await?;
         let to = path.clone();
         blocking(move || write_whole(&to, &bytes)).await?;
         *self.s.exported.lock().unwrap() = Some(path.clone());

@@ -133,7 +133,7 @@ async fn main() -> Result<(), AnyError> {
     let (spent, uncertain) = store.read(|db| Ok((repo::spent(db)?, repo::uncertain(db)?.len())))?;
     println!("{outcome:?}; ${:.4} so far; {uncertain} uncertain remarks", spent as f64 / 1e6);
     if outcome == (Outcome::Finished { failed: 0 }) {
-        std::fs::write(output, export_book(&store, ExportMode::AcceptAsReader, true).await?)?;
+        std::fs::write(output, export_book(&store, ExportMode::AcceptAsReader, true, None).await?)?;
         println!("wrote {}", output.display());
         return Ok(());
     }

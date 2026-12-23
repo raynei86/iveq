@@ -3,9 +3,10 @@
 use crate::{
     IngestError,
     epub::Epub,
+    typography,
     xhtml::{restore, splice, tag_spans},
 };
-use iveq_types::{TargetLang, TokenMap};
+use iveq_types::{ChineseQuotes, TargetLang, TokenMap};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -25,6 +26,8 @@ pub struct ExportSettings {
     pub layout: bool,
     /// Prefixed to the book title of an unfinished export.
     pub draft: bool,
+    /// Used for Chinese only.
+    pub quotes: ChineseQuotes,
 }
 
 // EPUBCheck rejects the `direction` property, so it must not be added here.
@@ -66,10 +69,15 @@ pub fn export(
     let mut stray = Vec::new();
     for p in paragraphs {
         let Some(t) = &p.translated else { continue };
+        let t = match options.lang {
+            _ if !options.layout => t.clone(),
+            TargetLang::En => typography::english(t, &p.token_map),
+            TargetLang::ZhHans => typography::chinese(t, &p.token_map, options.quotes),
+        };
         if options.layout && options.lang == TargetLang::En {
             stray.push((p.doc_path.clone(), p.span.start));
         }
-        let mut text = restore(&p.source_text, &p.token_map, t)?;
+        let mut text = restore(&p.source_text, &p.token_map, &t)?;
         if options.draft && p.doc_path == epub.opf_path {
             text = format!("{}{text}", l.draft);
         }

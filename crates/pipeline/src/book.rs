@@ -131,14 +131,20 @@ pub fn blockers(store: &Store, mode: ExportMode) -> Result<Vec<(String, ChunkSta
     })
 }
 
-pub async fn export_book(store: &Store, mode: ExportMode, layout: bool) -> Result<Vec<u8>, BookError> {
+/// Without `quotes`, Chinese text gets the marks that suit where the book is from.
+pub async fn export_book(
+    store: &Store,
+    mode: ExportMode,
+    layout: bool,
+    quotes: Option<ChineseQuotes>,
+) -> Result<Vec<u8>, BookError> {
     let stopped = blockers(store, mode)?.len();
     if stopped > 0 {
         return Err(BookError::NotReady(stopped));
     }
-    let (container, repaired, paragraphs, lang) = store.read(|db| {
+    let (container, repaired, paragraphs, book) = store.read(|db| {
         let (container, repaired) = repo::source_files(db)?;
-        Ok((container, repaired, repo::all_paragraphs(db)?, repo::book(db)?.target_lang))
+        Ok((container, repaired, repo::all_paragraphs(db)?, repo::book(db)?))
     })?;
     let paragraphs: Vec<ExportParagraph> = (paragraphs.into_iter())
         .map(|p| ExportParagraph {
@@ -149,7 +155,12 @@ pub async fn export_book(store: &Store, mode: ExportMode, layout: bool) -> Resul
             translated: p.translated,
         })
         .collect();
-    let settings = ExportSettings { lang, layout, draft: mode == ExportMode::Draft };
+    let settings = ExportSettings {
+        lang: book.target_lang,
+        layout,
+        draft: mode == ExportMode::Draft,
+        quotes: quotes.unwrap_or(ChineseQuotes::usual(book.source_lang)),
+    };
     let bytes = tokio::task::spawn_blocking(move || export(container, &repaired, &paragraphs, &settings))
         .await
         .expect("export does not panic")?;

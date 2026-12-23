@@ -23,6 +23,7 @@ macro_rules! text_enum {
 
 text_enum!(SourceLang { Ja = "ja", Zh = "zh", Ko = "ko" });
 text_enum!(TargetLang { En = "en", ZhHans = "zh-Hans" });
+text_enum!(ChineseQuotes { Corner = "corner", Curly = "curly" });
 text_enum!(SourceFormat { Epub = "epub", Html = "html", Txt = "txt" });
 text_enum!(ViewMode { Reader = "reader", Editor = "editor" });
 text_enum!(ChunkStatus {
@@ -134,6 +135,13 @@ impl ChunkStatus {
                 // edited, un-approved, or sent back with comments
                 | (Approved, Translated | Pending)
         )
+    }
+}
+
+impl ChineseQuotes {
+    /// Novels from Japan usually keep corner brackets in Chinese.
+    pub fn usual(source: SourceLang) -> Self {
+        if source == SourceLang::Ja { Self::Corner } else { Self::Curly }
     }
 }
 

@@ -1,18 +1,22 @@
 import { fromApp, joined, tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ExportCheck } from "../bindings";
+import type { ChineseQuotes, ExportCheck, SourceLang } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
+import { useTarget } from "../lib/target";
 import { Drawer, Problem, useAction } from "./basics";
 
 /** `editor` opens a passage; it is given when every part needs approval. */
-export function Export({ close, editor }: { close: () => void; editor?: (chapter: string) => void }) {
+export function Export({ source, close, editor }: { source: SourceLang; close: () => void; editor?: (chapter: string) => void }) {
   const check = useQuery({ queryKey: ["export"], queryFn: () => call("export_check", {}), staleTime: 0, gcTime: 0 });
   const [path, setPath] = useState<string | null>(null);
+  const chinese = useTarget() === "zh-Hans";
+  // Novels from Japan usually keep corner brackets in Chinese.
+  const [quotes, setQuotes] = useState<ChineseQuotes>(source === "ja" ? "corner" : "curly");
   const act = useAction();
   const save = (draft: boolean) => act.run(async () => {
-    const p = await call("export_run", { options: { allowDraft: draft, acceptAsReader: !draft && !editor, layoutOverride: true } });
+    const p = await call("export_run", { options: { allowDraft: draft, acceptAsReader: !draft && !editor, layoutOverride: true, chineseQuotes: chinese ? quotes : null } });
     if (p) { setPath(p); await client.invalidateQueries({ queryKey: ["book"] }); }
   });
   const c = check.data;
@@ -22,7 +26,12 @@ export function Export({ close, editor }: { close: () => void; editor?: (chapter
       {path ? <>
         <p className="good" role="status">{tr("Saved to {path}", { path })}</p>
         <div className="row"><button className="main" onClick={() => void call("export_reveal", {})}>{tr("Show in folder")}</button><button onClick={close}>{tr("Close")}</button></div>
-      </> : c && (editor && c.blockers.length > 0 ? <Waiting c={c} open={editor} busy={act.busy} error={act.error} save={() => void save(true)} /> : c.blockers.length > 0 ? <>
+      </> : c && <>{chinese && <fieldset>
+        <legend>{tr("Quotation marks")}</legend>
+        {(["corner", "curly"] as const).map((q) => (
+          <label className="tick" key={q}><input type="radio" name="quotes" checked={quotes === q} onChange={() => setQuotes(q)} /><span lang="zh-Hans">{q === "corner" ? "「你好」" : "“你好”"}</span></label>
+        ))}
+      </fieldset>}{editor && c.blockers.length > 0 ? <Waiting c={c} open={editor} busy={act.busy} error={act.error} save={() => void save(true)} /> : c.blockers.length > 0 ? <>
         <p>{joined([tr("{n} part of this book is not translated yet.|{n} parts of this book are not translated yet.", { n: c.blockers.length }), tr("You can save an unfinished draft. Those parts stay in the original language.")])}</p>
         <Problem>{act.error}</Problem>
         <button className="main" disabled={act.busy} onClick={() => void save(true)}>{tr("Save a draft")}</button>
@@ -33,7 +42,7 @@ export function Export({ close, editor }: { close: () => void; editor?: (chapter
         <p className="hint">{tr("This is a machine translation, so some mistakes may have gone unnoticed.")}</p>
         <Problem>{act.error}</Problem>
         <button className="main" disabled={act.busy} onClick={() => void save(false)}>{act.busy ? tr("Saving…") : c.uncertain > 0 ? tr("Save with {n} uncertain passage|Save with {n} uncertain passages", { n: c.uncertain }) : tr("Save the book")}</button>
-      </>)}
+      </>}</>}
     </Drawer>
   );
 }

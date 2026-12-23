@@ -10,6 +10,7 @@ pub mod epub;
 pub mod export;
 pub mod pictures;
 pub mod repair;
+pub mod typography;
 pub mod xhtml;
 
 #[derive(Debug, thiserror::Error)]

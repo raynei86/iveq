@@ -7,6 +7,7 @@ export type * from "./ApprovedVia";
 export type * from "./Bookmark";
 export type * from "./ChapterNode";
 export type * from "./ChapterRules";
+export type * from "./ChineseQuotes";
 export type * from "./ChunkNode";
 export type * from "./ChunkStatus";
 export type * from "./ChunkView";

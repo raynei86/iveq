@@ -71,10 +71,15 @@ await run(async () => {
   await page.locator(".book").click();
   await button("Reader").click();
   await button("Save as EPUB").click();
+  // A Japanese book starts with corner brackets.
+  if (!await page.getByRole("radio", { name: "「你好」" }).isChecked()) throw new Error("corner brackets are not the first choice");
+  await shot("quotes");
   await page.locator(".drawer").getByRole("button", { name: /^Save/ }).first().click();
   await see("Saved to");
   const file = readdirSync(join(dir, "saved")).find((f) => f.endsWith(".epub"));
   const [opf] = unzip(readFileSync(join(dir, "saved", file)), /\.opf$/);
   if (!opf.includes(">zh-CN<")) throw new Error(`the book is not marked as Chinese: ${opf}`);
+  const pages = unzip(readFileSync(join(dir, "saved", file)), /chapter\d+\.xhtml$/).join("");
+  if (/[“”]/.test(pages)) throw new Error("the book does not have the chosen quotation marks");
   console.log("chinese journey passed");
 });

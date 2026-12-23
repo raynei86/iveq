@@ -6,6 +6,8 @@ use iveq_types::{Piece, TokenDef, pieces};
 use quick_xml::{Reader, events::Event};
 use std::collections::BTreeMap;
 
+const QUOTES: iveq_types::ChineseQuotes = iveq_types::ChineseQuotes::Corner;
+
 /// Document meaning with source line wrapping and entity spelling removed.
 fn canonical(src: &str) -> Vec<String> {
     let (mut r, mut out, mut text) = (Reader::from_str(src), Vec::new(), String::new());
@@ -78,7 +80,7 @@ fn check(path: &std::path::Path, out: Option<&str>) -> (String, bool) {
         Err(e) => return (format!("{name:<34} NOT OPENED: {e}"), false),
     };
     let mut notes = Vec::new();
-    let plain = ExportSettings { lang: iveq_types::TargetLang::En, layout: false, draft: false };
+    let plain = ExportSettings { lang: iveq_types::TargetLang::En, layout: false, draft: false, quotes: QUOTES };
     let run = |p: &[ExportParagraph], o: &ExportSettings| export(book.container.clone(), &book.repaired, p, o);
     if book.repaired.is_empty() && !entries_equal(&bytes, &run(&[], &plain).unwrap()) {
         notes.push("untouched export differs".to_string());
@@ -105,7 +107,7 @@ fn check(path: &std::path::Path, out: Option<&str>) -> (String, bool) {
     }
     match run(
         &paragraphs(&book, |s| Some(pseudo(s))),
-        &ExportSettings { lang: iveq_types::TargetLang::En, layout: true, draft: false },
+        &ExportSettings { lang: iveq_types::TargetLang::En, layout: true, draft: false, quotes: QUOTES },
     ) {
         Err(e) => notes.push(format!("translated export: {e}")),
         Ok(done) => {

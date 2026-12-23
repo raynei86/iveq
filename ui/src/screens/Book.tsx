@@ -88,7 +88,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
       {panel === "series" && <SeriesNames book={id} close={() => setPanel(null)} />}
       {panel === "uncertain" && <Uncertain book={id} close={() => setPanel(null)} show={show} />}
       {panel === "look" && <Appearance close={() => setPanel(null)} />}
-      {panel === "export" && <Export close={() => setPanel(null)} />}
+      {panel === "export" && <Export source={b.sourceLang} close={() => setPanel(null)} />}
     </div></Target>
   );
 }

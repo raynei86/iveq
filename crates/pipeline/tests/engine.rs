@@ -88,8 +88,8 @@ async fn translates_checks_fixes_and_exports() {
     let fixed = b.paragraphs().iter().filter(|p| p.translated.as_deref().unwrap().starts_with("Revised.")).count();
     assert!(fixed > 0);
 
-    assert!(matches!(export_book(&b.store, ExportMode::Approved, true).await, Err(BookError::NotReady(_))));
-    let epub = export_book(&b.store, ExportMode::AcceptAsReader, true).await.unwrap();
+    assert!(matches!(export_book(&b.store, ExportMode::Approved, true, None).await, Err(BookError::NotReady(_))));
+    let epub = export_book(&b.store, ExportMode::AcceptAsReader, true, None).await.unwrap();
     assert!(epub.starts_with(b"PK"));
     assert_eq!(b.count("SELECT count(*) FROM chunks WHERE approved_via IS NOT 'reader_accepted'"), 0);
 }
@@ -233,8 +233,8 @@ async fn hopeless_models_stop_early_and_block_export() {
     let b = book(2, 40, false, Some(|r, _| (r.schema_name == "translation").then(|| Ok(reply("   ".into()))))).await;
     assert_eq!(b.run().await, Outcome::Paused(PauseReason::RepeatedFailures, None));
     assert_eq!(b.count("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'"), 3);
-    assert!(matches!(export_book(&b.store, ExportMode::AcceptAsReader, true).await, Err(BookError::NotReady(_))));
-    assert!(export_book(&b.store, ExportMode::Draft, true).await.is_ok());
+    assert!(matches!(export_book(&b.store, ExportMode::AcceptAsReader, true, None).await, Err(BookError::NotReady(_))));
+    assert!(export_book(&b.store, ExportMode::Draft, true, None).await.is_ok());
 }
 
 #[tokio::test]

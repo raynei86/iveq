@@ -9,6 +9,7 @@ use iveq_ingest::{
 use iveq_types::*;
 use std::io::{Cursor, Write};
 
+const QUOTES: ChineseQuotes = ChineseQuotes::Corner;
 const VERTICAL: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="ja"><head><title>一</title></head><body><h1>第一章</h1><p><ruby>黒崎<rt>くろさき</rt></ruby>は「<em>待て</em>」と言った。</p></body></html>"#;
 
 fn epub(pages: &[(&str, &[u8])]) -> Vec<u8> {
@@ -80,7 +81,7 @@ fn vertical_japanese_becomes_a_readable_english_book() {
             ("第一章", "Chapter 1"),
             ("黒崎は「[[TAG_01]]待て[[/TAG_01]]」と言った。", "“[[TAG_01]]Wait[[/TAG_01]],” said Kurosaki."),
         ],
-        &ExportSettings { lang: TargetLang::En, layout: true, draft: true },
+        &ExportSettings { lang: TargetLang::En, layout: true, draft: true, quotes: QUOTES },
     );
     let page = read(&out, "OPS/text/a b.xhtml");
     assert!(page.contains("<p>“<em>Wait</em>,” said Kurosaki.</p>"), "{page}");
@@ -109,7 +110,7 @@ fn broken_and_old_encodings_are_repaired_with_a_warning() {
         &translate(
             &b,
             &[("猫である", "I am a cat")],
-            &ExportSettings { lang: TargetLang::En, layout: false, draft: false },
+            &ExportSettings { lang: TargetLang::En, layout: false, draft: false, quotes: QUOTES },
         ),
         "OPS/s.xhtml",
     );
@@ -264,7 +265,7 @@ fn chapters_are_added_without_touching_the_old_ones() {
                     translated: Some(p.block.source_text.clone()),
                 })
                 .collect();
-            let options = ExportSettings { lang: TargetLang::En, layout: true, draft: false };
+            let options = ExportSettings { lang: TargetLang::En, layout: true, draft: false, quotes: QUOTES };
             let out = export(a.container.clone(), &a.repaired, &paragraphs, &options).unwrap();
             assert_eq!(import_epub(out).unwrap().chapters.len(), after.chapters.len());
             let twice = append(a.container, a.repaired, built(), &[2].into()).unwrap();
@@ -316,7 +317,7 @@ fn known_chapters_are_recognised() {
 #[test]
 fn a_chinese_export_is_marked_as_chinese() {
     let b = import_epub(epub(&[("a.xhtml", VERTICAL.as_bytes())])).unwrap();
-    let options = ExportSettings { lang: TargetLang::ZhHans, layout: true, draft: true };
+    let options = ExportSettings { lang: TargetLang::ZhHans, layout: true, draft: true, quotes: QUOTES };
     let out = translate(&b, &[("吾輩", "我是"), ("第一章", "第1章")], &options);
     let page = read(&out, "OPS/a.xhtml");
     assert!(page.contains(r#"xml:lang="zh-CN""#) && page.contains(r#"href="iveq-chinese.css""#), "{page}");
@@ -337,8 +338,9 @@ fn an_indent_before_a_tag_does_not_reach_english() {
         ("　待て", "Wait"),
         ("前　[[TAG_01]]後[[/TAG_01]]", "Before　[[TAG_01]]after[[/TAG_01]]"),
     ];
-    let run =
-        |lang, layout| read(&translate(&b, &pairs, &ExportSettings { lang, layout, draft: false }), "OPS/a.xhtml");
+    let run = |lang, layout| {
+        read(&translate(&b, &pairs, &ExportSettings { lang, layout, draft: false, quotes: QUOTES }), "OPS/a.xhtml")
+    };
     let english = run(TargetLang::En, true);
     assert!(english.contains("<p>Kurosaki.</p><p><b>Wait</b></p>"), "{english}");
     assert!(run(TargetLang::En, false).contains("<p>　Kurosaki.</p>"));

@@ -127,7 +127,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
       {panel === "series" && <SeriesNames book={b.id} close={() => setPanel(null)} />}
       {panel === "summary" && chapter && <Summary chapter={chapter} title={name(all.find((c) => c.id === chapter)!)} close={() => setPanel(null)} />}
       {panel === "approve" && chapter && <ApproveClean tree={all} chapter={chapter} close={() => setPanel(null)} />}
-      {panel === "export" && <Export editor={show} close={() => setPanel(null)} />}
+      {panel === "export" && <Export source={b.sourceLang} editor={show} close={() => setPanel(null)} />}
       {panel === "keys" && <Keys close={() => setPanel(null)} />}
     </div>
   );
