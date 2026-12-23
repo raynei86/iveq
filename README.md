@@ -6,22 +6,18 @@
 
 **Read Japanese, Chinese and Korean novels in your own language.**
 
-[![CI](https://github.com/raynei86/iveq/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/raynei86/iveq/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/raynei86/iveq)](https://github.com/raynei86/iveq/releases/latest)
-[![MIT license](https://img.shields.io/github/license/raynei86/iveq)](LICENSE)
-
 [Download](#install) · [How it works](#how-it-works) · [Changelog](CHANGELOG.md)
 
 </div>
 
-iveq is a desktop app that translates whole novels with an AI model and saves them as EPUBs. It keeps names consistent from chapter to chapter, checks its own work, and shows you the passages it is unsure of. You can simply read the result, or edit it line by line.
+`iveq` is a desktop app that translates whole novels with an AI model and saves them as EPUBs. It keeps names consistent from chapter to chapter, checks its own work, and shows you the passages it is unsure of. You can simply read the result, or edit it line by line.
 
 ![The Reader view: an English translation, with the Japanese original shown under one passage](docs/images/reader.png)
 
-| From | Into |
-|---|---|
-| Japanese, Korean | English, Simplified Chinese |
-| Chinese | English |
+| From                      | Into               |
+|---------------------------|--------------------|
+| Japanese, Korean, Chinese | English            |
+| Japanese, Korean          | Simplified Chinese |
 
 It opens EPUB, TXT and HTML files. DRM-protected books are not supported.
 
@@ -32,7 +28,7 @@ It opens EPUB, TXT and HTML files. DRM-protected books are not supported.
 - Translates two chapters ahead of you as you read, or the whole book at once.
 - Asks a few questions about names after the first chapter, then carries on by itself.
 - Shows the original of any passage, and translates it again if something seems off.
-- Continues a series: add the earlier volumes in English, and iveq picks up their names, voice and story.
+- Continues a series: add the earlier volumes in English, and `iveq` picks up their names, voice and story.
 - Adds new chapters to a book you have already started.
 
 **For editing**
@@ -40,7 +36,6 @@ It opens EPUB, TXT and HTML files. DRM-protected books are not supported.
 - Original and translation side by side, with suggested fixes, comments and earlier versions.
 - A glossary that you can review, import and export.
 - Search across the book, questions to the AI about a passage, and translator's notes.
-- Works entirely from the keyboard, and never overwrites your own text.
 
 **For keeping**
 
@@ -52,8 +47,6 @@ It opens EPUB, TXT and HTML files. DRM-protected books are not supported.
 
 <sub>Screenshots: the first three of Natsume Sōseki's <i>Ten Nights of Dreams</i> (public domain, text from <a href="https://www.aozora.gr.jp/cards/000148/card799.html">Aozora Bunko</a>), translated by iveq with DeepSeek and not edited.</sub>
 
-The app itself is in English and Simplified Chinese.
-
 ## Install
 
 **Windows:** download the installer from the [latest release](https://github.com/raynei86/iveq/releases/latest) and open it. It is not signed, so Windows may warn about an unknown publisher: choose "More info", then "Run anyway".
@@ -62,26 +55,24 @@ The app itself is in English and Simplified Chinese.
 
 ## Choose a model
 
-iveq asks for one of these when you translate your first book:
+`iveq` asks for one of these when you translate your first book:
 
-| | Cost | Good to know |
-|---|---|---|
-| **Online service:** OpenCode, DeepSeek, or any other that works like the OpenAI API | You pay the service | Needs your own API key. Better and faster than most computers can manage. |
-| **On your computer** | Free | iveq recommends a Gemma 4 model for your hardware, then downloads and runs it. You can also use your own `.gguf` file or Ollama. |
+| Local vs. Online                                                                    | Cost                | Good to know                                                                                                                     |
+|-------------------------------------------------------------------------------------|---------------------|----------------------------------------------------------------------------------------------------------------------------------|
+| **Online service:** OpenCode, DeepSeek, or any other that works like the OpenAI API | You pay the service | Needs your own API key. Better and faster than most computers can manage.                                                        |
+| **On your computer**                                                                | Free                | `iveq` recommends a Gemma 4 model for your hardware, then downloads and runs it. You can also use your own `.gguf` file or Ollama. |
 
-As a guide to cost, a 293,000-character Japanese text took one to two hours with DeepSeek and cost $1.22 off-peak and $2.79 at peak prices ([details](docs/spikes/full-novel.md)). iveq shows an estimate before it starts if it knows the price of the model.
-
-Local models are slower and make more mistakes. The smallest is only good enough to follow the story ([details](docs/spikes/local-models.md)).
+As a guide to cost, a 293,000-character Japanese text took one to two hours with DeepSeek and cost $1.22 off-peak and $2.79 at peak prices ([details](docs/spikes/full-novel.md)).
 
 ### Privacy
 
-Your books stay on your computer. With an online service, the text being translated is sent to that service and nowhere else. API keys are kept in your system's password store, or only until you close iveq if you prefer.
+Your books stay on your computer. With an online service, the text being translated is sent to that service and nowhere else. API keys are kept in your system's password store, or only until you close `iveq` if you prefer.
 
 ## How it works
 
 1. **Prepare.** The book is split into chapters and parts, and its formatting is protected so that it survives translation.
 2. **Translate.** Each part is translated in order, together with the glossary, summaries of the story so far and the text just before it.
-3. **Check.** Code looks for missing text, broken formatting and wrong names, and a second AI pass, which you can turn off, compares the translation with the original. iveq fixes what it can and shows you the rest.
+3. **Check.** Code looks for missing text, broken formatting and wrong names, and a second AI pass, which you can turn off, compares the translation with the original. `iveq` fixes what it can and shows you the rest.
 4. **Save.** The translation goes back into the original book, so pictures and links stay in place.
 
 Progress is saved throughout, so you can stop and continue at any time.
@@ -113,16 +104,16 @@ After changing `crates/types`, run `pnpm types` to update the TypeScript types.
 
 ### Finding your way around
 
-iveq is a Rust core with a React interface, in a [Tauri](https://tauri.app) window.
+`iveq` is a Rust core with a React interface, in a [Tauri](https://tauri.app) window.
 
-| Folder | What it holds |
-|---|---|
-| `crates/ingest` | Reading books and writing EPUBs |
-| `crates/pipeline` | Translation, checks, glossary and summaries |
-| `crates/llm`, `crates/local` | Online services, and models on your computer |
-| `crates/store`, `crates/types` | Database, and types shared with the interface |
-| `crates/app`, `src-tauri` | Everything the window can ask for, and the window itself |
-| `ui` | The interface |
+| Folder                         | What it holds                                            |
+|--------------------------------|----------------------------------------------------------|
+| `crates/ingest`                | Reading books and writing EPUBs                          |
+| `crates/pipeline`              | Translation, checks, glossary and summaries              |
+| `crates/llm`, `crates/local`   | Online services, and models on your computer             |
+| `crates/store`, `crates/types` | Database, and types shared with the interface            |
+| `crates/app`, `src-tauri`      | Everything the window can ask for, and the window itself |
+| `ui`                           | The interface                                            |
 
 [docs/design.md](docs/design.md) explains the design and the reasons behind it, [docs/spikes](docs/spikes) has the test results, and [AGENTS.md](AGENTS.md) covers commit style and further checks.
 
