@@ -6,8 +6,10 @@ use crate::{
     xhtml::{restore, splice, tag_spans},
 };
 use iveq_types::{TargetLang, TokenMap};
+use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
+use std::sync::LazyLock;
 
 pub struct ExportParagraph {
     pub doc_path: String,
@@ -61,8 +63,12 @@ pub fn export(
     let l = layout(options.lang);
     let css = format!("{}.css", l.id);
     let mut edits: Edits = BTreeMap::new();
+    let mut stray = Vec::new();
     for p in paragraphs {
         let Some(t) = &p.translated else { continue };
+        if options.layout && options.lang == TargetLang::En {
+            stray.push((p.doc_path.clone(), p.span.start));
+        }
         let mut text = restore(&p.source_text, &p.token_map, t)?;
         if options.draft && p.doc_path == epub.opf_path {
             text = format!("{}{text}", l.draft);
@@ -87,6 +93,9 @@ pub fn export(
             },
         };
         let mut list = edits.remove(&path).unwrap_or_default();
+        for (_, start) in stray.iter().filter(|s| s.0 == path) {
+            list.extend(indent_before(&original, *start).into_iter().map(|r| (r, String::new())));
+        }
         let is_page = epub.documents.iter().any(|d| d.path == path) || epub.nav.as_ref().is_some_and(|n| n.0 == path);
         if options.layout && (is_page || path == epub.opf_path) {
             let extra = if path == epub.opf_path {
@@ -99,6 +108,26 @@ pub fn export(
         changed.insert(path, splice(&original, list)?);
     }
     epub.write(&changed, &added)
+}
+
+/// Ideographic spaces between the start of a block and its first word. Before a tag
+/// they are not part of the text that is translated.
+fn indent_before(src: &str, start: usize) -> Vec<Range<usize>> {
+    static BEFORE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?:\s|<(?:span|a|b|i|em|strong|font|small|big)\b[^<>]*>)*$").unwrap());
+    let Some(found) = src.get(..start).and_then(|s| BEFORE.find(s)) else { return Vec::new() };
+    let mut inside = false;
+    let mut out: Vec<Range<usize>> = Vec::new();
+    for (i, c) in found.as_str().char_indices() {
+        let at = found.start() + i;
+        match c {
+            '<' => inside = true,
+            '>' => inside = false,
+            '\u{3000}' if !inside => out.push(at..at + c.len_utf8()),
+            _ => {}
+        }
+    }
+    out
 }
 
 fn sibling(path: &str, name: &str) -> String {

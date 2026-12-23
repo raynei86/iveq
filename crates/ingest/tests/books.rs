@@ -327,3 +327,19 @@ fn a_chinese_export_is_marked_as_chinese() {
     let css = read(&out, "OPS/iveq-chinese.css");
     assert!(css.contains("horizontal-tb") && css.contains("Songti SC"));
 }
+
+#[test]
+fn an_indent_before_a_tag_does_not_reach_english() {
+    let page = "<html><body><p>　<ruby>黒崎<rt>くろさき</rt></ruby>だ。</p><p>　<b>　待て</b></p><p>前　<i>後</i></p></body></html>";
+    let b = import_epub(epub(&[("a.xhtml", page.as_bytes())])).unwrap();
+    let pairs = [
+        ("黒崎だ。", "Kurosaki."),
+        ("　待て", "Wait"),
+        ("前　[[TAG_01]]後[[/TAG_01]]", "Before　[[TAG_01]]after[[/TAG_01]]"),
+    ];
+    let run =
+        |lang, layout| read(&translate(&b, &pairs, &ExportSettings { lang, layout, draft: false }), "OPS/a.xhtml");
+    let english = run(TargetLang::En, true);
+    assert!(english.contains("<p>Kurosaki.</p><p><b>Wait</b></p>"), "{english}");
+    assert!(run(TargetLang::En, false).contains("<p>　Kurosaki.</p>"));
+}
