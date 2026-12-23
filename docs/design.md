@@ -11,7 +11,7 @@ Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Window
 1. **Decided: the Windows installer ships unsigned.** Recipients know and trust the developer. A short install guide covers the SmartScreen warning ("More info → Run anyway") and explains that PCs with Windows 11 Smart App Control turned on will block the app. Signing can be added later without design changes.
 2. **Decided: pause for term review after chapter 1, then run on with hints.** Later `pending_review` terms are injected as clearly labelled, non-binding hints until you approve or reject them. They never become canon without your approval.
 3. **Decided: bulk approval is available.** An "Approve all clean chunks" button works per chapter or for the whole book in Editor view. Reader view uses one confirmation at export instead (item 8). Nothing is approved without a human action.
-4. **Decided: export is EPUB only, and may change layout.** One override stylesheet switches vertical text to horizontal, page direction and language are set for English, and ruby readings are dropped. The original CSS stays untouched. HTML, TXT and bilingual HTML export are out of v1.
+4. **Decided: export is EPUB 3 only, and may change layout.** EPUB 2 books are upgraded. One added stylesheet sets the text horizontally and as books in the target language are set, and ruby readings are dropped. The original CSS stays untouched. HTML, TXT and bilingual HTML export are out of v1.
 5. **Decided: an app-managed library.** Books live in the app's local data folder, away from OneDrive, iCloud and Dropbox syncing, which can corrupt live SQLite files. "Save a copy" and "Open a copy" handle backups and sharing.
 6. **Decided: Japanese, Chinese and Korean into English, and Japanese and Korean into Simplified Chinese (3.16).** English input and Chinese into Chinese are not planned.
 7. **Decided: the app is named `iveq`, under the MIT license.** Dependencies must be MIT-compatible, so GPL crates are ruled out and `cargo deny` enforces this in CI. Bundle identifier: `io.iveq.desktop` unless you prefer another; it is hard to change after the first release.
@@ -39,6 +39,15 @@ Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Window
 - Ingest records the exact byte range of each translatable block in its source document. Export splices translated text into those ranges, last to first.
 - Unchanged ZIP entries are copied raw. `mimetype` is written first and uncompressed.
 - Malformed XHTML goes through `html5ever` once at import. That cleaned copy becomes the reference, and the user sees a warning.
+- **The finishing step** runs when the layout may change, which is always the case in the app (`layoutOverride`). It works from the original text and never calls a model, so exporting an old translation again improves it too:
+  - `structure.rs` decides what each block is: paragraph, heading, sign between scenes, picture, blank line. Plain text becomes a heading only in clear cases (a number on its own, 第一章, or a line of the contents), never three or more in a row. On pages that are mostly not sentences, such as an imprint, blank lines and indents stay.
+  - `style.rs` holds the added stylesheet. It uses classes of its own (`iveq-…`), because publishers' classes differ in every book. Theirs are read only for alignment and emphasis dots.
+  - `typography.rs` sets quotes, dashes, ellipses and full-width letters. For Chinese, the person chooses 「」 or “”; Japanese books start with 「」. The saved text does not change.
+  - `contents.rs` adds headings that the contents lack. A list that already has levels is kept.
+  - `package.rs` and `upgrade.rs` make the package and the pages valid EPUB 3: metadata, landmarks, a contents page, and HTML that EPUB 3 dropped. The NCX stays for older e-readers.
+  - A change to the layout that conflicts with another is left out. The text always goes in.
+- **Not repaired:** files that a book names but does not contain, and links to fonts on the device.
+- **Checked** with `scripts/epubcheck.sh` in CI, and with `cargo run -p iveq-ingest --example roundtrip` on 32 real books: no text, picture or link was lost, and 26 have no EPUBCheck errors. The other six have the gaps named above or misspelt attributes.
 - **HTML and TXT imports** have no original EPUB to patch, so export builds a simple, clean EPUB 3 from a built-in template (title page, chapters, table of contents, images from HTML).
 - **Why not `rbook`** (Apache-2.0, reads and writes EPUB 2/3): it is a good high-level editor, but we need byte-exact control. We use it as an independent check in tests.
 - **Key invariant:** exporting with no translations and no layout override yields byte-identical content documents.
@@ -460,7 +469,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 
 **Export and app**
 - `export_check() -> {blockers[], warnings[]}`
-- `export_run({allowDraft, acceptAsReader, layoutOverride}) -> jobId` (native save dialog)
+- `export_run({allowDraft, acceptAsReader, layoutOverride, chineseQuotes}) -> path?` (native save dialog)
 - `update_check()`, `update_install()`, `app_subscribe(channel) -> Snapshot`
 
 ### 2.7 Events (on the `app_subscribe` channel)
@@ -669,7 +678,7 @@ Measurements are in `docs/spikes/chinese-output.md`.
 - **Each prompt has a version per language.** A test pins the English ones, because changing them needs new real runs. Explanations by the critic and notes in the glossary are in Chinese too, for readers who use the app in Chinese.
 - **Leftover source text:** only kana, 々 and Korean letters count. Japanese and traditional character forms are found with the GB2312 character set, which has nearly every simplified character and no others. One is reported if the source has it too, or if there are many. A long line identical to its source is reported as well. The last two are soft, so the text can still be read and saved.
 - **Rename everywhere** treats every place in Chinese text as a word, because Chinese has no spaces. The person sees all changes first.
-- **Export** marks the book `zh-CN`, which reading apps know best, and sets Chinese fonts, because fonts of a Japanese book may lack simplified characters.
+- **Export** marks the book `zh-CN`, which reading apps know best, indents every paragraph by two characters, and sets Chinese fonts, because fonts of a Japanese book may lack simplified characters.
 - **Not for Chinese books:** earlier volumes (3.14), which rely on English spelling.
 
 ### 3.17 Questions about a passage
