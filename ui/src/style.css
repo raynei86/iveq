@@ -178,3 +178,17 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .keys dd { margin: 0; }
 kbd { font: inherit; font-size: .875rem; padding: .1rem .45rem; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
 @media (max-width: 1000px) { .pair { grid-template-columns: 1fr; gap: .5rem; } .source { color: var(--soft); } }
+
+/* Earlier volumes of a series */
+.series > legend + .hint { margin-top: 0; }
+.volumes { width: 100%; list-style-position: inside; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); }
+.volumes li { display: flex; gap: .6rem; align-items: center; padding: .4rem .8rem; }
+.volumes li + li { border-top: 1px solid var(--line); }
+.volumes li > span { flex: 1; overflow-wrap: anywhere; }
+.drawer:has(.bottom) { scroll-padding-bottom: 5.5rem; }
+.names li { align-items: start; }
+.names li > div:last-child { flex: 1 1 16rem; display: grid; gap: .5rem; }
+.names input { flex: 1; width: auto; min-width: 9rem; margin: 0; }
+.names [aria-pressed=true] { background: var(--wash); border-color: var(--indigo); }
+.names button small { display: inline; }
+.bottom { position: sticky; bottom: 0; width: 100%; padding: .8rem 0; background: var(--paper); border-top: 1px solid var(--line); }

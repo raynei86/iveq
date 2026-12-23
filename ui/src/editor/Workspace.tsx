@@ -2,9 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
 import { call } from "../ipc/client";
-import { client, count, explain, useProviders, useStages, useTree } from "../lib/state";
+import { client, count, explain, useLive, useProviders, useStages, useTree } from "../lib/state";
 import { Drawer, Problem, useAction } from "../parts/basics";
 import { Export } from "../parts/Export";
+import { SeriesNames } from "../parts/Series";
 import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
 import { ViewSwitch } from "../parts/ViewSwitch";
@@ -13,7 +14,7 @@ import { Glossary } from "./Glossary";
 import { type Filter, matches, summary } from "./logic";
 
 const FILTERS: Record<Filter, string> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
-type Panel = "glossary" | "summary" | "approve" | "export" | "keys" | null;
+type Panel = "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
 const name = (c: ChapterNode) => (c.ordinal === 0 ? "Titles and contents" : c.englishTitle ?? c.title ?? `Section ${c.ordinal}`);
 
 export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
@@ -23,6 +24,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   const [panel, setPanel] = useState<Panel>(null);
   const [retrying, setRetrying] = useState<string[]>([]);
   const again = useAction();
+  const { job } = useLive();
   const show = useCallback((chapter: string, target: string | null = null) => {
     setPlace((p) => ({ chapter, target, n: (p?.n ?? 0) + 1 }));
     setPanel(null);
@@ -74,12 +76,13 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
           {started && <button onClick={() => setPanel("export")}>Save as EPUB</button>}
           <button onClick={() => setPanel("keys")}>Shortcuts</button>
         </div>
-        {started && <StatusBar book={b} started setup={setup} openQuestions={() => setPanel("glossary")} editor={{ chunks, retry, retrying: retrying.length }} />}
+        {(started || job || b.resumableJob) && <StatusBar book={b} started={started} setup={setup} openQuestions={() => setPanel("glossary")} openSeries={() => setPanel("series")} editor={{ chunks, retry, retrying: retrying.length }} />}
         <Problem>{again.error}</Problem>
-        {!started && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
+        {!started && !job && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
           : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place?.target ?? null} tree={all} retrying={retrying} show={show} retry={retry} help={() => setPanel("keys")} />}
       </div>
       {panel === "glossary" && <Glossary book={b.id} pending={b.pendingLore} close={() => setPanel(null)} show={show} retry={retry} />}
+      {panel === "series" && <SeriesNames book={b.id} close={() => setPanel(null)} />}
       {panel === "summary" && chapter && <Summary chapter={chapter} title={name(all.find((c) => c.id === chapter)!)} close={() => setPanel(null)} />}
       {panel === "approve" && chapter && <ApproveClean tree={all} chapter={chapter} close={() => setPanel(null)} />}
       {panel === "export" && <Export editor={show} close={() => setPanel(null)} />}

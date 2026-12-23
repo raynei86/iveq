@@ -28,10 +28,10 @@ function Countdown({ until }: { until: string }) {
 
 /** In the Editor view nothing is redone by itself, so it says which parts and how. */
 interface Editor { chunks: ChunkNode[]; retry: (ids: string[]) => void; retrying: number }
-interface Props { book: ProjectOverview; started: boolean; openQuestions: () => void; setup: () => void; editor?: Editor }
+interface Props { book: ProjectOverview; started: boolean; openQuestions: () => void; openSeries: () => void; setup: () => void; editor?: Editor }
 
-export function StatusBar({ book: b, started, openQuestions, setup, editor }: Props) {
-  const { job, retryAt } = useLive();
+export function StatusBar({ book: b, started, openQuestions, openSeries, setup, editor }: Props) {
+  const { job, retryAt, reading } = useLive();
   const act = useAction();
   const [limit, setLimit] = useState("");
   const resume = () => act.run(() => call("job_resume", {}));
@@ -50,8 +50,8 @@ export function StatusBar({ book: b, started, openQuestions, setup, editor }: Pr
   if (job) {
     return (
       <section className="status" aria-label="Progress">
-        <progress max={Math.max(chunks.length, 1)} value={done} />
-        <p role="status">{retryAt ? <Countdown until={retryAt} /> : `Translating, ${Math.floor((100 * done) / Math.max(chunks.length, 1))}% done`} {spent}</p>
+        {reading ? <progress max={reading.total} value={reading.done} /> : <progress max={Math.max(chunks.length, 1)} value={done} />}
+        <p role="status">{retryAt ? <Countdown until={retryAt} /> : reading ? `Reading the earlier volumes, ${Math.floor((100 * reading.done) / Math.max(reading.total, 1))}% done` : `Translating, ${Math.floor((100 * done) / Math.max(chunks.length, 1))}% done`} {spent}</p>
         <button disabled={act.busy} onClick={() => void act.run(() => call("job_pause", { id: job.id }))}>{act.busy ? "Pausing…" : "Pause"}</button>
       </section>
     );
@@ -65,7 +65,9 @@ export function StatusBar({ book: b, started, openQuestions, setup, editor }: Pr
     const why = paused.pauseReason;
     text = paused.state === "interrupted" || !why ? "The last run stopped unexpectedly. Everything finished so far is saved." : PAUSED[why];
     const names = why === "questions_after_chapter_one" || why === "term_review_after_chapter_one";
-    if (names && editor && b.pendingLore > 0) {
+    if (why === "series_review" && b.pendingLore > 0) {
+      actions = <><button className="main" onClick={openSeries}>Check the names</button><button disabled={act.busy} onClick={() => void resume()}>Continue without checking</button></>;
+    } else if (names && editor && b.pendingLore > 0) {
       actions = <><button className="main" onClick={openQuestions}>Review {count(b.pendingLore, "term")}</button><button disabled={act.busy} onClick={() => void resume()}>Continue without reviewing</button></>;
     } else if (names && !editor && b.openQuestions > 0) {
       actions = <><button className="main" onClick={openQuestions}>Answer {count(b.openQuestions, "question")}</button><button disabled={act.busy} onClick={() => void resume()}>Continue without answering</button></>;

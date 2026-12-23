@@ -8,19 +8,20 @@ import { Problem, useAction } from "../parts/basics";
 import { Export } from "../parts/Export";
 import { Passage } from "../parts/Passage";
 import { Questions } from "../parts/Questions";
+import { SeriesNames } from "../parts/Series";
 import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
 import { Uncertain } from "../parts/Uncertain";
 import { ViewSwitch } from "../parts/ViewSwitch";
 
-export type Panel = "questions" | "uncertain" | "export" | null;
+export type Panel = "questions" | "uncertain" | "export" | "series" | null;
 const finished = (c: ChapterNode) => c.chunks.length > 0 && c.chunks.every((k) => k.status !== "pending" && k.status !== "translating");
 
 export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
   const book = useBook(id);
   const [chapter, setChapter] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
-  const { job } = useLive();
+  const { job, reading } = useLive();
   const [target, setTarget] = useState<string | null>(null);
   const back = () => { void call("project_close", {}); void client.invalidateQueries({ queryKey: ["books"] }); go({ at: "library" }); };
   const setup = () => go({ at: "setup", back: { at: "book", id } });
@@ -56,10 +57,12 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
       </nav>
       <div className="content">
         <Tools b={b} setPanel={setPanel} started={started} />
-        <StatusBar book={b} started={started} openQuestions={() => setPanel("questions")} setup={setup} />
-        {open ? <Chapter book={id} chapter={open} target={target} show={show} /> : job ? <p className="start">Translating the first chapter. It will appear here.</p> : <StartPanel book={b} setup={setup} />}
+        <StatusBar book={b} started={started} openQuestions={() => setPanel("questions")} openSeries={() => setPanel("series")} setup={setup} />
+        {open ? <Chapter book={id} chapter={open} target={target} show={show} /> : job ? <p className="start">{reading ? "Reading the earlier volumes first. After that, you can check the names iveq found." : "Translating the first chapter. It will appear here."}</p>
+          : b.resumableJob?.pauseReason === "series_review" ? <p className="start">Nothing has been translated yet. The first chapter comes next.</p> : <StartPanel book={b} setup={setup} />}
       </div>
       {panel === "questions" && <Questions book={id} close={() => setPanel(null)} />}
+      {panel === "series" && <SeriesNames book={id} close={() => setPanel(null)} />}
       {panel === "uncertain" && <Uncertain book={id} close={() => setPanel(null)} show={show} />}
       {panel === "export" && <Export close={() => setPanel(null)} />}
     </div>

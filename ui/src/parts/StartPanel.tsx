@@ -3,6 +3,7 @@ import type { ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { client, count, money, useEstimate, useStages } from "../lib/state";
 import { Problem, useAction } from "./basics";
+import { EarlierVolumes } from "./Series";
 
 const TONES = [
   { name: "Natural", about: "Reads like a modern English novel", tone: "Natural, vivid modern fiction. Match the register of each speaker." },
@@ -32,6 +33,7 @@ export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () =
     <section className="start">
       <h2>Translate this book</h2>
       <p>{count(book.chapters.length, "section")}. iveq translates the first chapter, then stops to ask you about names. After that it carries on by itself.</p>
+      <EarlierVolumes book={book.id} />
       <fieldset>
         <legend>How should it read?</legend>
         <div className="choices">

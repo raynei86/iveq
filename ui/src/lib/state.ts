@@ -9,8 +9,8 @@ export const client = new QueryClient({
 });
 
 /** What is running right now. Everything else is read from the backend on demand. */
-interface Live { job: JobView | null; retryAt: string | null }
-let live: Live = { job: null, retryAt: null };
+interface Live { job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null }
+let live: Live = { job: null, retryAt: null, reading: null };
 const listeners = new Set<() => void>();
 function setLive(next: Partial<Live>) {
   live = { ...live, ...next };
@@ -38,19 +38,20 @@ export function handle({ seq, event: e }: EventEnvelope) {
   last = seq;
   switch (e.type) {
     case "job.state":
-      setLive({ job: e.job.state === "running" ? e.job : null, retryAt: null });
-      refresh("book", "books", "chapter", "estimate", "uncertain", "questions", "tree", "rows");
+      setLive({ job: e.job.state === "running" ? e.job : null, retryAt: null, reading: null });
+      refresh("series", "book", "books", "chapter", "estimate", "uncertain", "questions", "tree", "rows");
       break;
     case "job.progress":
-      if (live.job) setLive({ job: { ...live.job, done: e.done, total: e.total }, retryAt: null });
+      if (live.job) setLive({ job: { ...live.job, done: e.done, total: e.total }, retryAt: null, reading: null });
       refresh("book", "chapter", "tree", "rows");
       break;
+    case "series.progress": setLive({ reading: { done: e.done, total: e.total }, retryAt: null }); break;
     case "job.backoff": setLive({ retryAt: e.resumeAt }); break;
     case "job.usage": refresh("book"); break;
     case "chunk.changed": refresh("book", "uncertain", "chapter", "tree", "rows"); break;
     case "paragraph.changed": refresh("chapter", "rows"); break;
-    case "lore.changed": refresh("terms", "tree", "book", "rows"); break;
-    case "summary.changed": refresh("summary"); break;
+    case "lore.changed": refresh("terms", "series", "tree", "book", "rows"); break;
+    case "summary.changed": refresh("summary", "series"); break;
     case "local.changed":
       client.setQueryData<LocalState>(["local"], (s) => s && { ...s, setup: e.setup });
       if (["ready", "stopped", "failed"].includes(e.setup.step)) refresh("local", "providers", "stages", "estimate");
