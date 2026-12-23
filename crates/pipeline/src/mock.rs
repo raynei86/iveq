@@ -95,6 +95,47 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
                 .collect();
             json!({"issues": issues})
         }
+        "series_read" => {
+            // Every capitalized word that is not just the start of a sentence.
+            let words = input["text"].as_str().unwrap_or("").split(|c: char| !c.is_alphanumeric());
+            let names: std::collections::BTreeSet<&str> =
+                words.filter(|w| w.len() > 3 && w.starts_with(|c: char| c.is_ascii_uppercase())).collect();
+            let entries: Vec<Value> = (names.iter())
+                .map(|n| json!({"name": n, "type": "character", "same_as": null, "pronouns": null, "about": format!("{n} appears in the earlier volumes.")}))
+                .collect();
+            json!({"entries": entries, "story_so_far": format!("Earlier, {} names appeared.", names.len())})
+        }
+        "series_voice" => json!({"voice": "First person, dry humor.", "passages": ["p1", "p2"]}),
+        "series_scan" => {
+            let text = input["text"].as_str().unwrap_or("");
+            let names: Vec<Value> = (SERIES_NAMES.iter().filter(|n| n.2 && text.contains(n.0)))
+                .map(|n| json!({"term": n.0, "reading": null, "type": "character", "about": "Appears often."}))
+                .collect();
+            json!({"names": names})
+        }
+        "series_guess" => {
+            let names: Vec<Value> = (list("names").iter())
+                .map(|k| {
+                    let known = SERIES_NAMES.iter().filter(|n| k["name"] == n.1).map(|n| n.0);
+                    json!({"name": k["name"], "spellings": known.collect::<Vec<_>>()})
+                })
+                .collect();
+            json!({"names": names})
+        }
+        "series_match" => {
+            let earlier = list("earlier_names");
+            let matches: Vec<Value> = (list("new_names").iter())
+                .map(|t| {
+                    let mut known = SERIES_NAMES.iter().filter(|n| t["term"] == n.0).map(|n| n.1);
+                    let mut known: Vec<&str> =
+                        known.by_ref().filter(|k| earlier.iter().any(|e| e["name"] == *k)).collect();
+                    let english = (!known.is_empty()).then(|| known.remove(0));
+                    let certainty = if t["term"] == "朽木" { "unsure" } else { "sure" };
+                    json!({"term": t["term"], "english": english, "also": known, "certainty": certainty, "reason": null})
+                })
+                .collect();
+            json!({"matches": matches})
+        }
         _ => {
             let first = list("chapter").first().cloned().unwrap_or_default();
             let chapter = list("chapter");
@@ -107,6 +148,16 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
         }
     }
 }
+
+/// Original, English, and whether the scan notices it. Words the tests use.
+const SERIES_NAMES: [(&str, &str, bool); 6] = [
+    ("黒崎", "Kurosaki", true),
+    ("朽木", "Kuchiki", true),
+    ("朽木", "Kutsuki", true),
+    ("門", "Gate", false),
+    ("雨", "Rainfall", false),
+    ("空", "Heaven", true),
+];
 
 fn dice(s: &str) -> u32 {
     u32::from_str_radix(&hash_hex(s.as_bytes())[..7], 16).unwrap()

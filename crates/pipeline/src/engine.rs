@@ -1,7 +1,7 @@
 //! Runs a whole book. Every step is saved before the next begins, so stopping at
 //! any moment, including a power cut, loses at most the requests in flight.
 
-use crate::{chunk, extract, prompt, review, translate};
+use crate::{chunk, extract, prompt, review, series, translate};
 use iveq_llm::{
     client::{Chat, ChatReply, ChatRequest, LlmError},
     cost::Price,
@@ -170,8 +170,13 @@ impl Engine {
 
     async fn work(&self, job: &str, reviews: &mut JoinSet<Result<(), Stop>>) -> Result<u32, Stop> {
         self.divide().await?;
-        let run = Arc::new(self.facts(Some(job.into()))?);
+        let mut run = Arc::new(self.facts(Some(job.into()))?);
         self.emit_job(job, JobState::Running, None, None)?;
+        if self.store.read(iveq_store::series::waiting)? {
+            series::prepare(self, &run).await?;
+            // The voice of the earlier volumes is part of the instructions.
+            run = Arc::new(self.facts(Some(job.into()))?);
+        }
         // Answers given since the last run may change text that already exists.
         review::refresh_stale(self, &run).await?;
         let mut in_a_row = 0;
@@ -300,6 +305,23 @@ impl Engine {
             Stage::Extractor => &self.settings.extractor,
             Stage::Critic => self.settings.critic.as_ref().unwrap_or(&self.settings.translator),
         };
+        self.call_with(run, with, stage, chunk, attempt, system, user, output_tokens, schema).await
+    }
+
+    /// The same, with a model setup that differs from the one chosen for the stage.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn call_with(
+        &self,
+        run: &Run,
+        with: &StageModel,
+        stage: Stage,
+        chunk: Option<&str>,
+        attempt: &str,
+        system: &str,
+        user: &impl serde::Serialize,
+        output_tokens: u32,
+        schema: (&'static str, Value),
+    ) -> Result<Result<ChatReply, LlmError>, Stop> {
         let user = serde_json::to_string(user).expect("prompt data serializes");
         let request = ChatRequest {
             model: with.model.clone(),

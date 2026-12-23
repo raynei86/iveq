@@ -23,7 +23,10 @@ pub(crate) async fn chapter(e: &Engine, run: &Run, ch: &ChapterRow) -> Result<()
     let (rows, memory, known, first) = e.store.read(|db| {
         let first: bool =
             db.query_row("SELECT NOT EXISTS(SELECT 1 FROM chapters WHERE extract_state='done')", [], |r| r.get(0))?;
-        let memory = repo::memory(db, ch.ordinal, if rebuild { 10_000 } else { 3 })?;
+        let mut memory = repo::memory(db, ch.ordinal, if rebuild { 10_000 } else { 3 })?;
+        if rebuild && let Some(recap) = iveq_store::series::recap(db)? {
+            memory.digests.insert(0, format!("Earlier volumes: {recap}"));
+        }
         Ok((repo::chapter_paragraphs(db, &ch.id)?, memory, repo::lore(db)?, first))
     })?;
     let total: u32 = rows.iter().map(|p| estimate_tokens(&p.source_text)).sum();
