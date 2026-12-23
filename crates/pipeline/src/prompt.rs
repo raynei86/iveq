@@ -6,7 +6,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Recorded with every call, so results can be traced to a prompt.
-pub const VERSION: &str = "2026-12-23.7";
+pub const VERSION: &str = "2026-12-23.8";
+
+/// Models take the tone from the text, whatever they are told: docs/spikes/tone.md.
+const TONE: &str =
+    "Match the original's own tone, whether plain, comic, tense or literary, and the register of each speaker.";
 
 pub fn default_style(lang: SourceLang, target: TargetLang) -> StyleBrief {
     if target == TargetLang::ZhHans {
@@ -24,7 +28,7 @@ pub fn default_style(lang: SourceLang, target: TargetLang) -> StyleBrief {
     StyleBrief {
         point_of_view: None,
         tense: Some("Past tense for narration, unless the source clearly uses something else for effect.".into()),
-        tone: "Natural, vivid modern fiction. Match the register of each speaker.".into(),
+        tone: TONE.into(),
         honorifics: honorifics.into(),
         extra_rules: vec![
             "Write numbered headings as \"Chapter 12: Title\", with digits and a colon.".into(),
@@ -55,7 +59,7 @@ fn chinese_style(lang: SourceLang) -> StyleBrief {
     StyleBrief {
         point_of_view: None,
         tense: None,
-        tone: "Natural, vivid modern fiction. Match the register of each speaker.".into(),
+        tone: TONE.into(),
         honorifics: honorifics.into(),
         extra_rules: vec![
             "Write every numbered heading with digits and one space: \"第1章 标题\", \"第12章 标题\", never 第一章.".into(),
@@ -476,7 +480,7 @@ mod tests {
             .collect();
         assert_eq!(
             (all.join(" "), h(critic(TargetLang::En)), h(extractor(TargetLang::En))),
-            ("3d6942c95554 920de850ed4c 06dd93381e45".into(), "291dd146c013".into(), "6b829295da36".into())
+            ("5ebeafcf2f5b 961c4e7d34dd 8b2dc91d5770".into(), "291dd146c013".into(), "6b829295da36".into())
         );
     }
 }
