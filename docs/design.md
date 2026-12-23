@@ -449,6 +449,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `text_find(query) -> TextHits` (both languages, in book order, ignoring case, width and punctuation; lists the first 100)
 - `passage_ask(paragraphId, marked?, question) -> PassageQuestion` (one at a time; the text does not change), `passage_ask_stop()`, `passage_question_delete(id)`
 - `bookmark_set(paragraphId, on)`, `bookmark_list() -> Bookmark[]` (in book order; bookmarks never count as something to check)
+- `note_add(paragraphId, words, body)`, `note_change(id, body)`, `note_remove(id)`, `note_draft(paragraphId, words) -> string | null` (the last one waits for the model and saves nothing)
 - `reading_change(id, reading)`, `reading_remove(id)`, `readings_add()` (the last one waits for the model)
 - `notes_translate(texts, into) -> (string | null)[]` (for display only; `null` where the model gave no usable answer; one call at a time)
 - `tokens_validate(paragraphId, text) -> TokenIssue[]`
@@ -753,6 +754,14 @@ Some Japanese novels print a second reading above a word that says something els
 - **Honest quality notice:** Reader view states at setup and export that the text is machine-translated and some mistakes may go unnoticed.
 - **Export gate (Editor):** lists unapproved chunks with links. "Export draft anyway" needs a separate confirmation and marks the file as a draft. Broken tokens cannot be overridden.
 - **Disk full or read-only file:** the job pauses at once and nothing is marked done.
+
+### 3.20 Translator's notes
+Short explanations of wordplay, customs and references for the reader of the saved book, in English and Chinese.
+- **Only a person adds them.** iveq never writes one by itself and has no setting for it, because a reader cannot tell when a note is wrong. In the Editor view, a person marks words, chooses "Add note" and writes it.
+- "Draft with AI" asks the critic's model for a text (`draft.rs`). It goes into the empty field and nowhere else. The model may say that it knows nothing certain.
+- Notes are in `translator_notes`, tied to the words. If these occur more than once in the passage, the number goes to the first place. If an edit removes them, the note is not exported and the editor says so.
+- **Export:** a raised number (`noteref`) and a page of notes at the end (`footnote`), which many reading apps show in a small window, with links back and a line in the contents. In English the number follows the punctuation. It never stands inside another link, a contents label or a page title.
+- The in-app reader does not show notes yet.
 
 ---
 
