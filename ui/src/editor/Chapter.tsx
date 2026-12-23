@@ -5,6 +5,7 @@ import { call } from "../ipc/client";
 import { client, explain, useRows } from "../lib/state";
 import { remember } from "../lib/place";
 import { Problem, useAction } from "../parts/basics";
+import { asking } from "./asking";
 import { marked, nextChapter, nextRow, spoken } from "./logic";
 import { type Mode, Row } from "./Row";
 
@@ -77,6 +78,7 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, show, re
       ArrowDown: () => focus(rows[at + 1]?.id), ArrowUp: () => focus(rows[at - 1]?.id),
       Home: () => focus(rows[0]?.id), End: () => focus(rows.at(-1)?.id),
       Enter: () => setMode("edit"), n: next, "[": () => turn(-1), "]": () => turn(1), "?": help,
+      q: current ? () => { asking.point(book, current, marked()); setMode("ask"); } : undefined,
       f: () => find(marked() ?? spoken(rows[at]?.sourceText ?? "")),
       c: part && part.id !== chapter ? () => setMode("comment") : undefined,
       a: part && canApprove(part) ? () => void act.run(() => approveAndGoOn(part)) : undefined,

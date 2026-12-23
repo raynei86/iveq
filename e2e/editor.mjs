@@ -164,6 +164,36 @@ await run(async () => {
   await until("the focus to return to the passage", async () => (await focused()).id === other2);
   await page.locator(".editor > nav ol button").nth(1).click();
 
+  // Asking about marked words: the answer is kept, and its wording is used only on request.
+  await press("Skip to the text");
+  await key("Home");
+  await key("ArrowDown");
+  const asked = (await focused()).id;
+  const subject = page.locator(`#${asked}`);
+  await subject.locator(".source").evaluate((e) => window.getSelection().setBaseAndExtent(e.firstChild, 0, e.firstChild, 2));
+  await key("q");
+  await subject.getByText("About “黒崎”").waitFor();
+  await page.keyboard.type("Is this a family name?");
+  await key("Enter");
+  await subject.getByText("Answer 1 about “黒崎”.").waitFor();
+  await subject.getByLabel("Ask more").waitFor();
+  await page.keyboard.type("Are you sure?");
+  await key("Enter");
+  await subject.getByText("Answer 2 about “黒崎”.").waitFor();
+  await until("the newest answer and the field to come into sight", async () => {
+    const [answer, form] = [await subject.getByText("Answer 2 about").boundingBox(), await subject.locator("form").boundingBox()];
+    return answer.y >= 0 && form.y + form.height <= 760;
+  });
+  await shot("asked");
+  if (await subject.getByText("Your text").count()) throw new Error("an answer changed the text");
+  await subject.getByRole("button", { name: "Use this text" }).last().click();
+  await subject.getByText("The passage now reads like this.").first().waitFor();
+  await subject.locator(".target > p", { hasText: "Reworded." }).waitFor();
+  await subject.getByLabel("Ask more").focus();
+  await key("Escape");
+  await until("the focus to return after asking", async () => (await focused()).id === asked);
+  await subject.getByText("AI answer").waitFor();
+
   // Everything clean at once, the rest one problem after another.
   await approveClean();
   await press("Save as EPUB");

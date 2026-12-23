@@ -94,6 +94,12 @@ await run(async () => {
   await button("批注").click();
   await chinese("comment");
   await button("取消").click();
+  await button("问 AI").click();
+  await chinese("ask");
+  await button("为什么这样译？").click();
+  await see("Answer 1 about");
+  await chinese("answer");
+  await button("关闭").click();
   await button("全书查找").click();
   await page.getByLabel("要查找的文字").fill("雨やみを静かに");
   await see(/^出现在 \d+ 个段落中/);

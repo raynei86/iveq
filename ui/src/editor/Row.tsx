@@ -6,7 +6,9 @@ import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
 import { Problem, useAction } from "../parts/basics";
 import { Field, type FieldHandle } from "./Field";
-import { drafts, insertion, repairs, withoutToken } from "./logic";
+import { Ask } from "./Ask";
+import { asking, useThread } from "./asking";
+import { drafts, insertion, marked, repairs, withoutToken } from "./logic";
 import { findTokens } from "./tokens";
 
 const REMARKS: Record<string, Key> = {
@@ -14,8 +16,8 @@ const REMARKS: Record<string, Key> = {
   unnatural_dialogue: "Unnatural dialogue", cadence: "Rhythm", tone_drift: "Tone",
   all_paragraphs_present: "Not translated", tokens_valid: "Damaged formatting", no_source_script_leak: "Left in the original script", length_ratio_ok: "Unusual length",
 };
-export type Mode = "read" | "edit" | "comment" | "history";
-const refresh = () => Promise.all(["rows", "tree"].map((k) => client.invalidateQueries({ queryKey: [k] })));
+export type Mode = "ask" | "read" | "edit" | "comment" | "history";
+export const refresh = () => Promise.all(["rows", "tree"].map((k) => client.invalidateQueries({ queryKey: [k] })));
 const labels = (t: TokenBadge[]) => Object.fromEntries(t.map((b) => [b.token, fromApp(b.label)]));
 
 /** Stored text with its formatting shown as badges. */
@@ -38,9 +40,13 @@ interface Props {
 export function Row({ book, part, p, active, mode, find, select, setMode, approve }: Props) {
   const lang = useTarget();
   const draft = active || p.translatedText !== null ? drafts.get(book, p.id) : null;
+  const thread = useThread(book, p.id);
+  const ask = () => { asking.point(book, p.id, marked()); setMode("ask"); };
+  // While asking, newly marked words become the subject of the next question.
+  const point = () => { const text = mode === "ask" && !thread.waiting && marked(); if (text) asking.point(book, p.id, text); };
   const classes = ["pair", p.kind, active && "active", p.issues.some((i) => i.severity === "major") && part.status !== "approved" && "flagged"].filter(Boolean).join(" ");
   return (
-    <div id={p.id} className={classes} role="group" aria-label={tr("Passage {n}", { n: p.id.split("_p")[1]! })} tabIndex={active ? 0 : -1} onFocus={() => { if (!active) select(); }}>
+    <div id={p.id} className={classes} role="group" aria-label={tr("Passage {n}", { n: p.id.split("_p")[1]! })} tabIndex={active ? 0 : -1} onFocus={() => { if (!active) select(); }} onMouseUp={point}>
       <p className="source" lang="und"><Marked text={p.sourceText} tokens={p.tokens} /></p>
       <div className="target" lang={lang}>
         {mode === "edit" ? <Edit book={book} p={p} close={() => setMode("read")} approve={approve} /> : (
@@ -48,15 +54,17 @@ export function Row({ book, part, p, active, mode, find, select, setMode, approv
             {p.translatedText === null ? <span className="hint">{part.status === "qa_failed_deterministic" ? tr("Could not be translated") : tr("Not translated yet")}</span> : <Marked text={p.translatedText} tokens={p.tokens} />}
           </p>
         )}
-        {(p.humanEdited || draft) && mode !== "edit" && <small className="marks">{listed([p.humanEdited && tr("Your text"), draft && tr("unsaved draft")])}</small>}
+        {(p.humanEdited || draft || thread.turns.length > 0) && mode !== "edit" && <small className="marks">{listed([p.humanEdited && tr("Your text"), draft && tr("unsaved draft"), thread.turns.length > 0 && tr("AI answer")])}</small>}
         {part.status !== "approved" && p.issues.map((i) => <Issue key={i.id} i={i} p={p} />)}
         {p.comments.map((c) => <Comment key={c.id} c={c} p={p} />)}
         {mode === "comment" && <AddComment p={p} close={() => setMode("read")} />}
+        {mode === "ask" && <Ask book={book} p={p} close={() => setMode("read")} />}
         {mode === "history" && <History p={p} close={() => setMode("read")} />}
         {active && mode === "read" && (
           <div className="row small">
             <button onClick={() => setMode("edit")}>{draft ? tr("Continue editing") : tr("Edit")}</button>
             {part.id !== part.chapterId && <button onClick={() => setMode("comment")}>{tr("Comment")}</button>}
+            <button onMouseDown={(e) => e.preventDefault()} onClick={ask}>{tr("Ask AI")}</button>
             <button onMouseDown={(e) => e.preventDefault()} onClick={find}>{tr("Find in the book")}</button>
             {p.revision > 1 && <button onClick={() => setMode("history")}>{tr("Earlier versions")}</button>}
           </div>

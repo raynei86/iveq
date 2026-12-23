@@ -181,6 +181,11 @@ export const ZH = {
   "Find": "查找", "Find in the book": "全书查找", "Text to find": "要查找的文字", "Find this line elsewhere": "查找这句话出现的其他位置", "Find the marked text": "查找选中的文字",
   "Shows every passage with this text, in the original or the translation. Punctuation and capital letters do not matter.": "列出原文或译文中包含这段文字的所有段落，忽略标点和大小写。",
   "This text is not in the book.": "书中没有这段文字。", "In {n} passage|In {n} passages": "出现在 {n} 个段落中", "Only the first {n} are listed. A longer text finds fewer.": "只列出前 {n} 个段落。输入更长的文字可以缩小范围。",
+  "Ask AI": "问 AI", "AI answer": "AI 已回答", "Ask AI about the passage or the marked words": "就段落或选中的文字向 AI 提问", "About “{text}”": "关于“{text}”",
+  "Why this wording?": "为什么这样译？", "How else could this be said?": "还可以怎么说？", "What does the original say exactly?": "原文具体是什么意思？",
+  "The passage now reads like this.": "这一段已改为此版本。", "The passage has changed since this answer.": "回答之后，这一段又有了变动。", "Thinking…": "正在思考…",
+  "Ask about the whole passage": "改为询问整个段落", "This is about the whole passage. Mark words in it to ask about just those.": "当前询问的是整个段落。选中其中的文字，就可以只问那一部分。",
+  "Ask more": "继续提问", "Your question": "你的问题", "Ask": "提问",
   // Glossary
   "Character": "人物", "Place": "地点", "Group": "组织", "Object": "物品", "Term": "术语", "Style rule": "文风规则", "Automatically": "自动", "Anywhere, even inside words": "任何位置，包括词语内部", "Only as a whole word": "仅限完整词语", "In every part of the book": "全书每个部分",
   "To review": "待审阅", "Rejected": "已拒绝", "Edit term": "编辑术语", "Add a term": "添加术语", "Import a glossary": "导入术语表",
