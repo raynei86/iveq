@@ -6,6 +6,7 @@ use crate::{
     lore::{Matched, Matcher},
     prompt::{Item, ReadOnly, TranslateInput, lore_line, readings},
     qa::{Problem, check_text, needs_no_translation},
+    tidy::{tidy, without_words},
 };
 use iveq_llm::{
     client::LlmError,
@@ -53,7 +54,7 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &ChapterRow, id: &str)
     ctx.read_only.extend(mine.iter().filter_map(|p| read_only(run, p)));
 
     let attempt = new_id("try");
-    let ready = without_model(e, chapter, &todo)?;
+    let ready = without_model(e, run.target, chapter, &todo)?;
     todo.retain(|p| !ready.iter().any(|r| r.id == p.id));
     let lore_ids: Vec<String> = ctx.lore.approved.iter().chain(&ctx.lore.pending).map(|l| l.id.clone()).collect();
     let (c, a, summary) = (id.to_string(), attempt.clone(), memory.story.map(|s| s.0));
@@ -158,7 +159,12 @@ async fn save(
 
 /// Symbols and numbers are copied. Contents labels reuse the translated heading,
 /// so both always read the same.
-fn without_model(e: &Engine, chapter: &ChapterRow, todo: &[ParagraphRow]) -> Result<Vec<MachineText>, Stop> {
+fn without_model(
+    e: &Engine,
+    target: TargetLang,
+    chapter: &ChapterRow,
+    todo: &[ParagraphRow],
+) -> Result<Vec<MachineText>, Stop> {
     let mut headings = BTreeMap::new();
     if chapter.ordinal == 0 {
         for p in e.store.read(repo::all_paragraphs)? {
@@ -169,7 +175,7 @@ fn without_model(e: &Engine, chapter: &ChapterRow, todo: &[ParagraphRow]) -> Res
     }
     let done = todo.iter().filter_map(|p| {
         let text = if needs_no_translation(&p.source_text) {
-            p.source_text.clone()
+            without_words(target, &p.source_text)
         } else if p.token_map.is_empty() {
             headings.get(p.source_text.trim())?.clone()
         } else {
@@ -262,6 +268,7 @@ pub(crate) async fn request(
         for (p, _) in sent {
             match checked.good.remove(&p.id) {
                 Some(text) => {
+                    let text = tidy(run.target, &p.source_text, &text);
                     let problems = check_text(run.lang, run.target, &p.source_text, &text, &allowed);
                     if problems.is_empty() {
                         good.insert(p.id.clone(), text);

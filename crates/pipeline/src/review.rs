@@ -5,6 +5,7 @@ use crate::{
     lore::Matcher,
     prompt::{CriticInput, CriticReply, Item, critic, critic_schema, lore_line, parse_reply, readings},
     qa::needs_no_translation,
+    tidy::tidy,
     translate::{self, Context, read_only, request},
 };
 use iveq_store::{
@@ -242,7 +243,7 @@ fn known(run: &Run, rows: &[ParagraphRow], i: crate::prompt::CriticIssue) -> Opt
     let p = rows.iter().find(|p| p.id == i.paragraph_id)?;
     let category = i.category.parse::<IssueCategory>().ok()?;
     let suggested_revision = (i.suggested_revision)
-        .map(|s| run.wire.decode(&s))
+        .map(|s| tidy(run.target, &p.source_text, &run.wire.decode(&s)))
         .filter(|s| !s.trim().is_empty() && validate(&p.source_text, s).is_empty());
     Some(NewIssue {
         paragraph_id: Some(i.paragraph_id),
