@@ -231,6 +231,7 @@ impl App {
                 "job_start" => json!(self.job_start(arg(a, "kind")?, arg(a, "scope")?).await?),
                 "job_pause" | "job_cancel" => json!(self.job_pause().await),
                 "job_resume" => json!(self.job_resume().await?),
+                "reading_at" => json!(self.reading_at(arg(a, "chapterId")?, arg(a, "jump")?).await?),
                 "job_list" => json!(self.jobs()?),
 
                 "reader_chapter" => json!(self.reader_chapter(arg(a, "chapterId")?)?),

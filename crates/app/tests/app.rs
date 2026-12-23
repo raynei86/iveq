@@ -99,7 +99,11 @@ impl Test {
     }
 
     async fn start(&self) {
-        let scope = json!({"chapterIds": [], "chunkIds": [], "onlyParagraphIds": [], "waitForOffPeak": false, "spendingLimitMicros": null});
+        self.start_with(json!(true)).await;
+    }
+
+    async fn start_with(&self, whole_book: Value) {
+        let scope = json!({"chapterIds": [], "chunkIds": [], "onlyParagraphIds": [], "waitForOffPeak": false, "spendingLimitMicros": null, "wholeBook": whole_book});
         self.call("job_start", json!({"kind": "translate", "scope": scope})).await;
     }
 
@@ -192,6 +196,31 @@ async fn a_reader_takes_a_book_from_file_to_epub() {
     assert!(std::fs::read(&out).unwrap().starts_with(b"PK"));
     let saved = iveq_ingest::book::import_epub(std::fs::read(out).unwrap()).unwrap();
     assert_eq!(saved.title, "Rain", "the typed title is used");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn translation_follows_the_reader() {
+    let mut t = Test::new();
+    t.provider("good", 0).await;
+    let id = t.import(&[]).await;
+    let open = json!({"projectId": id});
+    t.call("project_open", open.clone()).await;
+    t.start_with(Value::Null).await;
+    assert_eq!(t.until_stopped().await.1, json!("questions_after_chapter_one"));
+    // Other pauses wait for a person, whatever they open.
+    t.call("reading_at", json!({"chapterId": "ch01", "jump": false})).await;
+    assert_eq!(t.call("job_list", json!({})).await, json!([]));
+    t.call("job_resume", json!({})).await;
+    assert_eq!(t.until_stopped().await, (JobState::Paused, json!("read_ahead")));
+    let book = t.call("project_open", open.clone()).await;
+    assert_eq!((&book["translateThrough"], &book["wholeBook"]), (&json!(3), &json!(false)));
+    assert_eq!(book["chapters"][3]["chunks"][0]["status"], "pending");
+
+    assert_eq!(t.call("reading_at", json!({"chapterId": "ch04", "jump": false})).await, json!(false));
+    assert_eq!(t.call("job_list", json!({})).await, json!([]));
+    assert_eq!(t.call("reading_at", json!({"chapterId": "ch02", "jump": false})).await, json!(true));
+    assert_eq!(t.until_stopped().await, (JobState::Succeeded, Value::Null));
+    assert_eq!(t.call("project_open", open).await["resumableJob"], Value::Null);
 }
 
 #[tokio::test(flavor = "multi_thread")]

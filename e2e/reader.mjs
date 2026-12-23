@@ -7,7 +7,7 @@ import { session } from "./session.mjs";
 const PORT = Number(process.env.IVEQ_PORT ?? 18950);
 const { dir, page, shot, see, run } = await session({
   port: PORT, name: "novel.txt",
-  content: [1, 2, 3, 4].map((c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 24 }, (_, p) =>
+  content: [1, 2, 3, 4, 5, 6].map((c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 24 }, (_, p) =>
     `　黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n`).join("")).join(""),
 });
 writeFileSync(join(dir, "novel.gguf"), "GGUF stand-in");
@@ -48,7 +48,7 @@ await run(async () => {
   await page.getByText("Light and casual").click();
   await shot("start");
   await button("Start translating").click();
-  await see("% done");
+  await see("Translating the next chapters");
   await shot("translating");
 
   await page.getByRole("button", { name: /^Answer \d/ }).click();
@@ -57,6 +57,20 @@ await run(async () => {
   await see("No open questions.");
   await button("Back to the book").click();
   await button("Continue").click();
+
+  // Two chapters ahead, then more when the next one is opened.
+  await see("The next chapters are ready.");
+  await shot("ahead");
+  const waiting = () => page.locator("nav li button.waiting").count();
+  if (await waiting() !== 3) throw new Error(`${await waiting()} chapters are waiting instead of 3`);
+  await page.locator("nav li button").nth(5).click();
+  await button("Translate the 3 chapters up to here").waitFor();
+  await shot("far-ahead");
+  await page.locator("nav li button").nth(1).click();
+  await page.locator("nav li button.ready").nth(3).waitFor();
+  await see("The next chapters are ready.");
+  if (await waiting() !== 2) throw new Error("it did not stop two chapters ahead");
+  await button("Translate the whole book").click();
   await see("Finished.");
   await shot("finished");
 

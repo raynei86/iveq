@@ -432,7 +432,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 
 **Jobs**
 - `series_get() -> SeriesView` (volumes, names waiting for a decision, recap), `series_add() -> SeriesView?` (opens the file dialog), `series_arrange(keep: number[])` (order and removal), `series_decide(decisions)` (all or nothing; no English means "not the same name")
-- `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`
+- `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`, `reading_at(chapterId, jump) -> further`
 
 **Review**
 - `chapter_tree() -> ChapterNode[]` (with titles; the window filters), `chapter_view(chapterId) -> ChunkView[]`
@@ -616,6 +616,8 @@ Output schema:
 - DeepSeek charges double on weekdays at 01:00–04:00 and 06:00–10:00 UTC. The estimator accounts for this and offers "wait for off-peak".
 - **Measured** on `deepseek-flash`, off-peak: a novel of 150 chunks (225,000 characters) costs about $1.10, or double at peak. About $0.80 of that is the critic with thinking on, and users can turn thinking off. See `docs/spikes/m2-live.md`.
 - An optional spending limit pauses the job.
+- **Staying ahead:** by default only the chapter being read and the next two are translated. The job then pauses with `read_ahead`, and `reading_at(chapterId, jump)` continues it when a later chapter is opened. This is the one pause that ends without a button, because the person chose it at the start; every other pause still waits. The furthest chapter counts, so going back changes nothing.
+- A chapter past the prepared ones is not started by opening it, because everything before it has to be translated first. The page says how many chapters that is and roughly what they cost. Titles and contents are translated with the last chapter. "Translate the whole book" switches this off.
 - Reader view estimates include a margin for automatic fixes.
 
 ---

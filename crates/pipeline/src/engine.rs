@@ -42,6 +42,9 @@ pub struct Settings {
     /// every decision to the person. Fixed for the length of a run.
     pub policy: ViewMode,
     pub pause_after_first_chapter: bool,
+    /// Stop a few chapters after the one being read, unless the book is set to be
+    /// translated as a whole.
+    pub follow_reader: bool,
     pub spending_limit_micros: Option<i64>,
     pub chunk_tokens: u32,
     pub reviews_at_once: usize,
@@ -58,6 +61,7 @@ impl Settings {
             translator,
             policy: ViewMode::Reader,
             pause_after_first_chapter: true,
+            follow_reader: false,
             spending_limit_micros: None,
             chunk_tokens: chunk::TARGET_TOKENS,
             reviews_at_once: 3,
@@ -181,6 +185,15 @@ impl Engine {
         review::refresh_stale(self, &run).await?;
         let mut in_a_row = 0;
         for chapter in self.store.read(repo::chapters_to_translate)? {
+            // Read every time, because the person reads on during the run.
+            if self.settings.follow_reader
+                && let Some(through) = self.store.read(repo::translate_through)?
+                && chapter.ordinal > through
+                && self.store.read(|db| repo::chapter_pending(db, &chapter.id))?
+            {
+                review::refresh_stale(self, &run).await?;
+                return Err(Stop::Pause(PauseReason::ReadAhead, None));
+            }
             for c in self.store.read(|db| repo::chunks(db, &chapter.id))? {
                 if self.cancel.is_cancelled() {
                     return Err(Stop::Cancelled);

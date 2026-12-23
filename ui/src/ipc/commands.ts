@@ -50,6 +50,8 @@ export interface Commands {
   job_pause: { args: { id: string }; result: null };
   job_resume: { args: {}; result: null };
   job_cancel: { args: { id: string }; result: null };
+  /** The person opened a chapter. True if they have not been this far before. */
+  reading_at: { args: { chapterId: string; jump: boolean }; result: boolean };
   job_list: { args: {}; result: T.JobView[] };
 
   chapter_tree: { args: {}; result: T.ChapterNode[] };

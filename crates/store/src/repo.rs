@@ -911,6 +911,60 @@ pub fn answer_question(tx: &Transaction, id: i64, answer: &str) -> Result<()> {
 pub struct BookSettings {
     pub view: Option<ViewMode>,
     pub spending_limit_micros: Option<i64>,
+    /// Off: only stay a few chapters ahead of the person reading.
+    pub whole_book: bool,
+    /// Number of the furthest chapter the person has reached.
+    pub place: u32,
+}
+
+/// How many chapters are kept ready after the one being read.
+pub const CHAPTERS_AHEAD: u32 = 2;
+
+/// The last chapter to translate for now. `None` means up to the end of the book.
+pub fn translate_through(db: &Connection) -> Result<Option<u32>> {
+    let s = settings(db)?;
+    if s.whole_book {
+        return Ok(None);
+    }
+    let place = s.place.max(1);
+    let (through, last): (u32, u32) = db.query_row(
+        "SELECT coalesce((SELECT max(ordinal) FROM (SELECT ordinal FROM chapters WHERE ordinal>?1 ORDER BY ordinal LIMIT ?2)), ?1),
+           (SELECT max(ordinal) FROM chapters)",
+        params![place, CHAPTERS_AHEAD],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok((through < last).then_some(through))
+}
+
+pub fn chapter_pending(db: &Connection, chapter: &str) -> Result<bool> {
+    let sql = "SELECT EXISTS(SELECT 1 FROM chunks WHERE chapter_id=?1 AND status='pending')";
+    Ok(db.query_row(sql, [chapter], |r| r.get(0))?)
+}
+
+/// Whether a run would find something to translate now.
+pub fn pending_ahead(db: &Connection) -> Result<bool> {
+    let through = translate_through(db)?;
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM chunks c JOIN chapters h ON h.id=c.chapter_id
+           WHERE c.status='pending' AND (?1 IS NULL OR h.ordinal BETWEEN 1 AND ?1))",
+        [through],
+        |r| r.get(0),
+    )?)
+}
+
+/// Remembers that the person opened this chapter. Without `jump`, a chapter far
+/// past the translated ones does not count, because everything up to it would be
+/// translated. Returns whether they got further.
+pub fn read_to(tx: &Transaction, chapter: &str, jump: bool) -> Result<bool> {
+    let ordinal: u32 = tx.query_row("SELECT ordinal FROM chapters WHERE id=?1", [chapter], |r| r.get(0))?;
+    let mut s = settings(tx)?;
+    let near = translate_through(tx)?.is_none_or(|t| ordinal <= t);
+    if ordinal <= s.place.max(1) || !(jump || near || !chapter_pending(tx, chapter)?) {
+        return Ok(false);
+    }
+    s.place = ordinal;
+    save_settings(tx, &s)?;
+    Ok(true)
 }
 
 pub fn settings(db: &Connection) -> Result<BookSettings> {

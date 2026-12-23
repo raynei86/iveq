@@ -3,6 +3,7 @@ import type { ChunkNode, PauseReason, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { count, money, useLive } from "../lib/state";
 import { Problem, useAction } from "./basics";
+import { behind, WholeBook } from "./Ahead";
 import { EMPTY_SCOPE } from "./StartPanel";
 
 const PAUSED: Record<PauseReason, string> = {
@@ -10,6 +11,7 @@ const PAUSED: Record<PauseReason, string> = {
   series_review: "The earlier volumes have been read. Check the names that were found, then continue.",
   questions_after_chapter_one: "The first chapter is ready to read. Answer the questions so names stay right, then continue.",
   term_review_after_chapter_one: "The first chapter is ready. Review the new terms, then continue.",
+  read_ahead: "The next chapters are ready. iveq translates more as you read on.",
   key_problem: "Your API key was not accepted.",
   provider_unreachable: "The translation service stopped answering. Check your internet connection, or your local model, then continue.",
   no_credit: "Your account is out of credit, or it reached a spending limit you set with the service.",
@@ -51,14 +53,18 @@ export function StatusBar({ book: b, started, openQuestions, openSeries, setup, 
     return (
       <section className="status" aria-label="Progress">
         {reading ? <progress max={reading.total} value={reading.done} /> : <progress max={Math.max(chunks.length, 1)} value={done} />}
-        <p role="status">{retryAt ? <Countdown until={retryAt} /> : reading ? `Reading the earlier volumes, ${Math.floor((100 * reading.done) / Math.max(reading.total, 1))}% done` : `Translating, ${Math.floor((100 * done) / Math.max(chunks.length, 1))}% done`} {spent}</p>
+        <p role="status">{retryAt ? <Countdown until={retryAt} /> : reading ? `Reading the earlier volumes, ${Math.floor((100 * reading.done) / Math.max(reading.total, 1))}% done` : b.translateThrough === null ? `Translating, ${Math.floor((100 * done) / Math.max(chunks.length, 1))}% done` : "Translating the next chapters"} {spent}</p>
         <button disabled={act.busy} onClick={() => void act.run(() => call("job_pause", { id: job.id }))}>{act.busy ? "Pausing…" : "Pause"}</button>
       </section>
     );
   }
   if (!started && !b.resumableJob) return null;
   const go = <button className="main" disabled={act.busy} onClick={() => void resume()}>Continue</button>;
-  const paused = b.resumableJob;
+  // Waiting for the reader is not a problem to solve, so real ones come first.
+  const ahead = b.resumableJob?.state === "paused" && b.resumableJob.pauseReason === "read_ahead";
+  const paused = ahead ? null : b.resumableJob;
+  const failed = chunks.filter((k) => k.status === "qa_failed_deterministic").map((k) => k.id);
+  const old = chunks.filter((k) => k.stale).map((k) => k.id);
   let text: string;
   let actions = go;
   if (paused) {
@@ -78,10 +84,10 @@ export function StatusBar({ book: b, started, openQuestions, openSeries, setup, 
       actions = <form className="row" onSubmit={(e) => { e.preventDefault(); void raise(); }}>
         <label>New limit in dollars <input type="number" min="0.01" step="0.01" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="No limit" /></label>
         <button className="main" disabled={act.busy}>Continue</button></form>;
+    } else if (why === "user" && b.wholeBook) {
+      actions = <>{go}<WholeBook book={b} whole={false} /></>;
     }
-  } else if (editor && done === chunks.length) {
-    const failed = chunks.filter((k) => k.status === "qa_failed_deterministic").map((k) => k.id);
-    const old = chunks.filter((k) => k.stale).map((k) => k.id);
+  } else if (editor && (done === chunks.length || (ahead && failed.length + old.length > 0))) {
     const approved = chunks.filter((k) => k.status === "approved").length;
     if (failed.length === 0 && old.length === 0) {
       return <section className="status done"><p>{approved === chunks.length ? "Every part is approved." : `${approved.toLocaleString("en")} of ${count(chunks.length, "part")} approved.`} {spent}</p></section>;
@@ -95,6 +101,9 @@ export function StatusBar({ book: b, started, openQuestions, openSeries, setup, 
   } else if (b.staleChunks > 0 && !editor) {
     text = `Your answers affect ${count(b.staleChunks, "part")} that ${b.staleChunks === 1 ? "is" : "are"} already translated.`;
     actions = <button className="main" disabled={act.busy} onClick={() => void resume()}>Update the text</button>;
+  } else if (ahead && !behind(b)) {
+    text = PAUSED.read_ahead;
+    actions = <WholeBook book={b} whole />;
   } else if (done < chunks.length) {
     text = "Some of this book is not translated yet.";
   } else {

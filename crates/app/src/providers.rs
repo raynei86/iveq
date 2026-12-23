@@ -200,6 +200,7 @@ impl App {
         let book = store.read(repo::settings)?;
         settings.policy = book.view.unwrap_or(ViewMode::Reader);
         settings.spending_limit_micros = book.spending_limit_micros;
+        settings.follow_reader = true;
         Ok(settings)
     }
 
@@ -280,6 +281,7 @@ impl App {
             .write(move |tx| {
                 let mut s = repo::settings(tx)?;
                 s.spending_limit_micros = limit;
+                s.whole_book = scope.whole_book.unwrap_or(s.whole_book);
                 repo::save_settings(tx, &s)
             })
             .await?;
@@ -288,9 +290,36 @@ impl App {
 
     /// Starts, continues, or tries failed passages again.
     pub(crate) async fn job_resume(&self) -> Result<String, Fail> {
+        self.job_run(true).await
+    }
+
+    /// The person opened a chapter. Translation goes on by itself only if it had
+    /// stopped to wait for them; `jump` asks for everything up to this chapter.
+    pub(crate) async fn reading_at(&self, chapter: String, jump: bool) -> Result<bool, Fail> {
+        let book = self.current()?;
+        // Saved before looking for a run. A run looks at it again as it ends.
+        let further = book.store.write(move |tx| repo::read_to(tx, &chapter, jump)).await?;
+        if self.s.running.lock().unwrap().is_some() {
+            return Ok(further);
+        }
+        let go = book.store.read(|db| {
+            let waited = repo::unfinished_job(db)?
+                .is_some_and(|j| j.1 == JobState::Paused && j.2 == Some(PauseReason::ReadAhead));
+            Ok((waited || jump) && repo::pending_ahead(db)?)
+        })?;
+        if go {
+            match self.job_run(false).await {
+                Err(e) if e.0.code != ErrorCode::JobActive => return Err(e),
+                _ => {}
+            }
+        }
+        Ok(further)
+    }
+
+    async fn job_run(&self, retry_failed: bool) -> Result<String, Fail> {
         let book = self.current()?;
         let settings = self.engine_settings(&book.store).await?;
-        let reader = settings.policy == ViewMode::Reader;
+        let retry = retry_failed && settings.policy == ViewMode::Reader;
         let (cancel, id) = (CancellationToken::new(), new_id("run"));
         {
             let mut running = self.s.running.lock().unwrap();
@@ -314,11 +343,22 @@ impl App {
         tokio::spawn(async move {
             let (listener, name) = (app.clone(), book.id.clone());
             let engine = Engine::new(book.store.clone(), settings, cancel, move |e| listener.engine_event(&name, e));
-            let result = match book.store.write(move |tx| if reader { repo::reset_failed(tx) } else { Ok(0) }).await {
+            let mut result = match book.store.write(move |tx| if retry { repo::reset_failed(tx) } else { Ok(0) }).await
+            {
                 Ok(_) => engine.run().await,
                 Err(e) => Err(e),
             };
-            let last = app.s.running.lock().unwrap().take().map(|r| r.view);
+            let last = loop {
+                {
+                    // Holding the lock, so a chapter opened just now is not missed.
+                    let mut running = app.s.running.lock().unwrap();
+                    let waits = matches!(result, Ok(Outcome::Paused(PauseReason::ReadAhead, _)));
+                    if !(waits && book.store.read(repo::pending_ahead).unwrap_or(false)) {
+                        break running.take().map(|r| r.view);
+                    }
+                }
+                result = engine.run().await;
+            };
             app.s.ended.notify_waiters();
             // Sent after the slot is free, so the page can start again at once.
             if let Some(mut view) = last {

@@ -123,6 +123,36 @@ async fn context_reaches_the_model() {
 }
 
 #[tokio::test]
+async fn stays_two_chapters_ahead_of_the_reader() {
+    const AHEAD: Outcome = Outcome::Paused(PauseReason::ReadAhead, None);
+    let mut b = book(7, 5, false, None).await;
+    b.settings.follow_reader = true;
+    let done = |b: &Book| {
+        b.count("SELECT count(DISTINCT chapter_id) FROM chunks WHERE status NOT IN ('pending','translating')")
+    };
+    let read = async |b: &Book, chapter: &'static str, jump: bool| {
+        b.store.write(move |tx| repo::read_to(tx, chapter, jump)).await.unwrap()
+    };
+    assert_eq!(b.run().await, AHEAD);
+    assert_eq!(done(&b), 3);
+    // Going back changes nothing, and neither does a glance at a far chapter.
+    assert!(!read(&b, "ch01", false).await && !read(&b, "ch06", false).await);
+    assert!(!b.store.read(repo::pending_ahead).unwrap());
+    let asked = b.mock.requests("translation").len();
+    assert_eq!(b.run().await, AHEAD);
+    assert_eq!(b.mock.requests("translation").len(), asked, "nothing is paid for twice");
+
+    assert!(read(&b, "ch02", false).await);
+    assert!(b.store.read(repo::pending_ahead).unwrap());
+    assert_eq!(b.run().await, AHEAD);
+    assert_eq!(done(&b), 4);
+    // The titles and contents come with the last chapter.
+    assert!(read(&b, "ch05", true).await);
+    assert_eq!(b.run().await, DONE);
+    assert_eq!(b.count("SELECT count(*) FROM chunks WHERE status='pending'"), 0);
+}
+
+#[tokio::test]
 async fn pauses_once_for_questions_then_continues() {
     let mut b = book(3, 20, false, None).await;
     b.settings.pause_after_first_chapter = true;

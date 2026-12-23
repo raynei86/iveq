@@ -1,0 +1,59 @@
+import { useEffect } from "react";
+import type { ChapterNode, ProjectOverview } from "../bindings";
+import { call } from "../ipc/client";
+import { client, count, money, useEstimate } from "../lib/state";
+import { Problem, useAction } from "./basics";
+import { EMPTY_SCOPE } from "./StartPanel";
+
+const pending = (c: ChapterNode) => c.chunks.some((k) => k.status === "pending");
+
+/** Tells the app which chapter is open, so translation keeps ahead of it. */
+export function useReading(chapter: string | null | undefined, started: boolean) {
+  useEffect(() => {
+    if (!chapter || !started) return;
+    // If going on fails, the status bar offers to continue and then says why.
+    void call("reading_at", { chapterId: chapter, jump: false })
+      .then((further) => { if (further) void client.invalidateQueries({ queryKey: ["book"] }); }, () => undefined);
+  }, [chapter, started]);
+}
+
+/** Chapters that should be ready by now but are not. */
+export const behind = (b: ProjectOverview) => b.chapters.some((c) => (b.translateThrough === null || c.ordinal <= b.translateThrough) && pending(c));
+
+export const isFar = (b: ProjectOverview, c: ChapterNode | undefined) => !!c && b.translateThrough !== null && c.ordinal > b.translateThrough && c.chunks.length > 0 && c.chunks.every((k) => k.status === "pending");
+
+/** Shown in place of a chapter well past the translated ones. */
+export function FarAhead({ book: b, chapter }: { book: ProjectOverview; chapter: ChapterNode }) {
+  const estimate = useEstimate(b.id);
+  const act = useAction();
+  const n = b.chapters.filter((c) => c.ordinal <= chapter.ordinal && pending(c)).length;
+  const cost = (estimate.data?.perChapterMicros ?? 0) * n;
+  const go = () => act.run(async () => {
+    await call("reading_at", { chapterId: chapter.id, jump: true });
+    await client.invalidateQueries({ queryKey: ["book"] });
+  });
+  return (
+    <section className="start">
+      <p>This chapter has not been translated yet. iveq works in order and stays two chapters ahead of you, so names and story stay consistent.</p>
+      <Problem>{act.error}</Problem>
+      <button disabled={act.busy} onClick={() => void go()}>{n === 1 ? "Translate this chapter" : `Translate the ${count(n, "chapter")} up to here`}</button>
+      {cost > 0 && <p className="hint">About {money(cost)}, and two more chapters after that.</p>}
+    </section>
+  );
+}
+
+/** Changes how much is translated, and goes on. */
+export function WholeBook({ book: b, whole }: { book: ProjectOverview; whole: boolean }) {
+  const estimate = useEstimate(b.id);
+  const act = useAction();
+  const go = () => act.run(async () => {
+    await call("job_start", { kind: "translate", scope: { ...EMPTY_SCOPE, spendingLimitMicros: b.spendingLimitMicros, wholeBook: whole } });
+    await client.invalidateQueries({ queryKey: ["book"] });
+  });
+  const e = estimate.data;
+  return <>
+    {whole && !!e?.highMicros && <small>The rest costs about {money(e.lowMicros)} to {money(e.highMicros)}.</small>}
+    <button disabled={act.busy} onClick={() => void go()}>{whole ? "Translate the whole book" : "Only stay ahead of me"}</button>
+    <Problem>{act.error}</Problem>
+  </>;
+}

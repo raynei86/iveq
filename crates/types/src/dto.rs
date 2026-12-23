@@ -20,7 +20,7 @@ dto! {
 
     // Library and ingest
     ProjectCard { id: String, title: String, source_lang: SourceLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String> }
-    ProjectOverview { id: String, title: String, source_lang: SourceLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32 }
+    ProjectOverview { id: String, title: String, source_lang: SourceLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, translate_through: Option<u32> }
     ChapterNode { id: String, ordinal: u32, title: Option<String>, english_title: Option<String>, chunks: Vec<ChunkNode> }
     ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool, clean: bool }
     IngestPreview { preview_id: String, title: String, format: SourceFormat, guessed_lang: Option<SourceLang>, encoding: String, chapters: Vec<DetectedChapter>, warnings: Vec<String> }
@@ -56,7 +56,8 @@ dto! {
     SummaryView { chapter_id: String, chapter_digest: Option<String>, story_so_far: Option<String>, human_edited: bool }
 
     // Jobs
-    JobScope { chapter_ids: Vec<String>, chunk_ids: Vec<String>, only_paragraph_ids: Vec<String>, wait_for_off_peak: bool, #[ts(type = "number | null")] spending_limit_micros: Option<i64> }
+    // `whole_book` false stays a few chapters ahead of the reader; null keeps the choice made before.
+    JobScope { chapter_ids: Vec<String>, chunk_ids: Vec<String>, only_paragraph_ids: Vec<String>, wait_for_off_peak: bool, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, whole_book: Option<bool> }
     // `policy` is fixed when the job starts; switching views does not change it.
     JobView { id: String, kind: JobKind, state: JobState, policy: ViewMode, done: u32, total: u32, pause_reason: Option<PauseReason>, error_code: Option<ErrorCode> }
 
@@ -103,6 +104,8 @@ pub enum PauseReason {
     SeriesReview,
     QuestionsAfterChapterOne,
     TermReviewAfterChapterOne,
+    /// Far enough ahead of the person reading; opening a later chapter goes on.
+    ReadAhead,
     KeyProblem,
     ProviderUnreachable,
     NoCredit,
@@ -213,6 +216,7 @@ pub const COMMANDS: &[&str] = &[
     "job_pause",
     "job_resume",
     "job_cancel",
+    "reading_at",
     "job_list",
     "chapter_tree",
     "chapter_view",

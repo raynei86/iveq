@@ -172,6 +172,8 @@ impl App {
                 spending_limit_micros: settings.spending_limit_micros,
                 failed_chunks: failed,
                 stale_chunks: repo::stale(db)?.len() as u32,
+                whole_book: settings.whole_book,
+                translate_through: repo::translate_through(db)?,
             })
         })?;
         Ok(view)

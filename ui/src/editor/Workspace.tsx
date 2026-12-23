@@ -4,6 +4,7 @@ import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
 import { call } from "../ipc/client";
 import { client, count, explain, useLive, useProviders, useStages, useTree } from "../lib/state";
 import { Drawer, Problem, useAction } from "../parts/basics";
+import { FarAhead, isFar, useReading } from "../parts/Ahead";
 import { Export } from "../parts/Export";
 import { SeriesNames } from "../parts/Series";
 import { StartPanel } from "../parts/StartPanel";
@@ -40,12 +41,15 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
     }
   });
 
+  const started = (tree.data ?? []).some((c) => c.chunks.some((k) => k.status !== "pending"));
+  const chapter = place?.chapter ?? (tree.data?.find((c) => c.ordinal > 0) ?? tree.data?.[0])?.id;
+  const far = b.chapters.find((c) => c.id === chapter);
+  useReading(chapter, started);
+
   if (tree.error) return <main className="page narrow"><Problem>{explain(tree.error)}</Problem><button onClick={back}>Back to your books</button></main>;
   if (!tree.data) return <main className="page"><p>Opening…</p></main>;
   const all = tree.data;
   const chunks = all.flatMap((c) => c.chunks);
-  const started = chunks.some((k) => k.status !== "pending");
-  const chapter = place?.chapter ?? (all.find((c) => c.ordinal > 0) ?? all[0])?.id;
   const shown = all.filter((c) => c.id === chapter || matches(c, filter));
   return (
     <div className="reader editor">
@@ -82,6 +86,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         </div>
         <div className="content">
           {!started && !job && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
+            : far && started && isFar(b, far) ? <FarAhead key={far.id} book={b} chapter={far} />
             : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place?.target ?? null} tree={all} retrying={retrying} show={show} retry={retry} help={() => setPanel("keys")} />}
         </div>
       </div>

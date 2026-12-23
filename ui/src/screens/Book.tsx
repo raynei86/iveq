@@ -5,6 +5,7 @@ import { call } from "../ipc/client";
 import { client, count, explain, useBook, useChapter, useLive } from "../lib/state";
 import { Workspace } from "../editor/Workspace";
 import { Problem, useAction } from "../parts/basics";
+import { FarAhead, isFar, useReading } from "../parts/Ahead";
 import { Export } from "../parts/Export";
 import { Passage } from "../parts/Passage";
 import { Questions } from "../parts/Questions";
@@ -29,12 +30,16 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
     setChapter(c); setTarget(paragraph); setPanel(null);
   }, []);
 
+  const chapters = book.data?.chapters ?? [];
+  const started = chapters.some((c) => c.chunks.some((k) => k.status !== "pending"));
+  const open = chapter ?? (started ? (chapters.find((c) => c.chunks.some((k) => k.status !== "pending"))?.id ?? null) : null);
+  useReading(open, started && book.data?.view === "reader");
+
   if (book.error) return <main className="page narrow"><Problem>{explain(book.error)}</Problem><button onClick={back}>Back to your books</button></main>;
   if (!book.data) return <main className="page"><p>Opening…</p></main>;
   const b = book.data;
   if (b.view === "editor") return <Workspace book={b} back={back} setup={setup} />;
-  const started = b.chapters.some((c) => c.chunks.some((k) => k.status !== "pending"));
-  const open = chapter ?? (started ? (b.chapters.find((c) => c.chunks.some((k) => k.status !== "pending"))?.id ?? null) : null);
+  const shown = b.chapters.find((c) => c.id === open);
 
   return (
     <div className="reader">
@@ -58,7 +63,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
       <div className="content">
         <Tools b={b} setPanel={setPanel} started={started} />
         <StatusBar book={b} started={started} openQuestions={() => setPanel("questions")} openSeries={() => setPanel("series")} setup={setup} />
-        {open ? <Chapter book={id} chapter={open} target={target} show={show} /> : job ? <p className="start">{reading ? "Reading the earlier volumes first. After that, you can check the names iveq found." : "Translating the first chapter. It will appear here."}</p>
+        {shown && started && isFar(b, shown) ? <FarAhead key={shown.id} book={b} chapter={shown} /> : open ? <Chapter book={id} chapter={open} target={target} show={show} /> : job ? <p className="start">{reading ? "Reading the earlier volumes first. After that, you can check the names iveq found." : "Translating the first chapter. It will appear here."}</p>
           : b.resumableJob?.pauseReason === "series_review" ? <p className="start">Nothing has been translated yet. The first chapter comes next.</p> : <StartPanel book={b} setup={setup} />}
       </div>
       {panel === "questions" && <Questions book={id} close={() => setPanel(null)} />}

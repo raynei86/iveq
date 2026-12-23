@@ -5,4 +5,4 @@ import type { SourceFormat } from "./SourceFormat";
 import type { SourceLang } from "./SourceLang";
 import type { ViewMode } from "./ViewMode";
 
-export type ProjectOverview = { id: string, title: string, sourceLang: SourceLang, sourceFormat: SourceFormat, view: ViewMode, chapters: Array<ChapterNode>, openQuestions: number, pendingLore: number, resumableJob: JobView | null, spentMicros: number, spendingLimitMicros: number | null, failedChunks: number, staleChunks: number, };
+export type ProjectOverview = { id: string, title: string, sourceLang: SourceLang, sourceFormat: SourceFormat, view: ViewMode, chapters: Array<ChapterNode>, openQuestions: number, pendingLore: number, resumableJob: JobView | null, spentMicros: number, spendingLimitMicros: number | null, failedChunks: number, staleChunks: number, wholeBook: boolean, translateThrough: number | null, };

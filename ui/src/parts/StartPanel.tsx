@@ -11,13 +11,14 @@ const TONES = [
   { name: "Literary", about: "Closer to the original's rhythm", tone: "Literary and precise. Keep the rhythm, imagery and restraint of the original rather than smoothing it out." },
 ] as const;
 
-export const EMPTY_SCOPE = { chapterIds: [], chunkIds: [], onlyParagraphIds: [], waitForOffPeak: false };
+export const EMPTY_SCOPE = { chapterIds: [], chunkIds: [], onlyParagraphIds: [], waitForOffPeak: false, wholeBook: null };
 
 export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () => void }) {
   const estimate = useEstimate(book.id);
   const stages = useStages();
   const [tone, setTone] = useState(0);
   const [limit, setLimit] = useState("");
+  const [whole, setWhole] = useState(book.wholeBook);
   const act = useAction();
   const needsSetup = stages.isSuccess && stages.data.length === 0;
   const begin = () => act.run(async () => {
@@ -25,14 +26,14 @@ export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () =
     await call("style_brief_set", { brief: { ...brief, tone: TONES[tone]!.tone } });
     const dollars = Number.parseFloat(limit);
     const spendingLimitMicros = dollars > 0 ? Math.round(dollars * 1e6) : null;
-    await call("job_start", { kind: "translate", scope: { ...EMPTY_SCOPE, spendingLimitMicros } });
+    await call("job_start", { kind: "translate", scope: { ...EMPTY_SCOPE, spendingLimitMicros, wholeBook: whole } });
     await client.invalidateQueries({ queryKey: ["book"] });
   });
   const e = estimate.data;
   return (
     <section className="start">
       <h2>Translate this book</h2>
-      <p>{count(book.chapters.length, "section")}. iveq translates the first chapter, then stops to ask you about names. After that it carries on by itself.</p>
+      <p>{count(book.chapters.length, "section")}. iveq translates the first chapter, then stops to ask you about names. After that it stays two chapters ahead of you as you read.</p>
       <EarlierVolumes book={book.id} />
       <fieldset>
         <legend>How should it read?</legend>
@@ -49,7 +50,9 @@ export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () =
         <><p>First, choose the AI service that does the translating.</p><button className="main" onClick={setup}>Set up a service</button></>
       ) : (
         <form onSubmit={(ev) => { ev.preventDefault(); void begin(); }}>
-          {e && <p className="cost"><strong>{e.highMicros === 0 && e.assumptions.length === 1 ? "Free" : e.highMicros === 0 ? "Cost unknown" : `About ${money(e.lowMicros)} to ${money(e.highMicros)}`}</strong> <small>{e.assumptions.join(" ")}</small></p>}
+          <label className="tick"><input type="checkbox" checked={whole} onChange={(ev) => setWhole(ev.target.checked)} />
+            <span>Translate the whole book without waiting for me<small>You can also choose this later.</small></span></label>
+          {e && <p className="cost"><strong>{e.highMicros === 0 && e.assumptions.length === 1 ? "Free" : e.highMicros === 0 ? "Cost unknown" : `About ${money(e.lowMicros)} to ${money(e.highMicros)}`}</strong> <small>{e.highMicros > 0 && "For the whole book. "}{e.assumptions.join(" ")}</small></p>}
           <label>Stop at this amount <span className="hint">in US dollars, optional</span>
             <input type="number" inputMode="decimal" min="0.01" step="0.01" value={limit} onChange={(ev) => setLimit(ev.target.value)} placeholder="No limit" /></label>
           <Problem>{act.error}</Problem>
