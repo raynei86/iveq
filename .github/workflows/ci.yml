@@ -7,7 +7,6 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
-  # Never stop a run on master halfway through replacing the nightly release.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
@@ -66,29 +65,3 @@ jobs:
           name: iveq-windows-setup
           path: target/release/bundle/nsis/*
           if-no-files-found: error
-  # Replaces the "nightly" pre-release after every push to master that passes.
-  nightly:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-    needs: [windows-installer, licenses]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: iveq-windows-setup
-          path: files
-      - name: Replace the nightly release
-        run: |
-          cat > notes.md <<EOF
-          Automatic test build of ${GITHUB_SHA::7}, made on $(date -u +%F). It may be broken.
-
-          **Windows:** download the file ending in \`-setup.exe\` and open it. iveq is not signed, so Windows may warn you about an unknown publisher: choose "More info", then "Run anyway".
-          EOF
-          if gh release view nightly > /dev/null 2>&1; then
-            gh release delete nightly --cleanup-tag --yes
-          fi
-          gh release create nightly files/* --prerelease --target "$GITHUB_SHA" --title "Nightly build" --notes-file notes.md

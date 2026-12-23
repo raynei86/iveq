@@ -2,7 +2,7 @@
 
 A desktop app that translates Japanese, Chinese and Korean novels into EPUBs in English or Simplified Chinese (the latter from Japanese and Korean) with the help of an LLM.
 
-In development: the Reader view (M2) and the Editor view (M3) work; the latest Windows test build is on the [nightly release](https://github.com/raynei86/iveq/releases/tag/nightly).
+In development: the Reader view (M2) and the Editor view (M3) work; the Windows installer is on the [latest release](https://github.com/raynei86/iveq/releases/latest).
 
 - Design: [docs/design.md](docs/design.md)
 - Test results: [docs/spikes](docs/spikes)
