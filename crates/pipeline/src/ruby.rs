@@ -110,8 +110,9 @@ async fn ask(e: &Engine, run: &Run, rows: &[ParagraphRow]) -> Result<(), Stop> {
         .filter_map(|r| {
             let p = rows.iter().find(|p| p.id == r.paragraph_id)?;
             let source = candidates(p).get((r.n as usize).checked_sub(1)?)?.0.to_string();
-            let (words, reading) = (r.words?.trim().to_string(), r.reading?.trim().to_string());
-            let fits = usable(&words, &reading) && find_words(p.translated.as_deref()?, &words).is_some();
+            let (words, reading) = (bare(&r.words?), bare(&r.reading?));
+            let text = p.translated.as_deref()?;
+            let fits = usable(&words, &reading) && !said(text, &reading) && find_words(text, &words).is_some();
             fits.then_some(NewReading { paragraph: p.id.clone(), source, words, reading })
         })
         .collect();
@@ -119,11 +120,24 @@ async fn ask(e: &Engine, run: &Run, rows: &[ParagraphRow]) -> Result<(), Stop> {
     Ok(e.store.write(move |tx| annotations::save(tx, &checked, &found)).await?)
 }
 
+/// Without the brackets or quotes that stand around a term.
+fn bare(s: &str) -> String {
+    s.trim_matches(|c: char| !c.is_alphanumeric()).to_string()
+}
+
+/// When the passage says it already, it is no second meaning, or a mix-up.
+fn said(text: &str, reading: &str) -> bool {
+    plain_text(text).to_lowercase().contains(&reading.to_lowercase())
+}
+
 /// Short, in the script of the book, and not the same thing twice.
 pub fn usable(words: &str, reading: &str) -> bool {
     let kana = |c: char| matches!(c, '\u{3041}'..='\u{30fa}' | '\u{ff66}'..='\u{ff9d}');
     let same = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
-    !same(words).is_empty()
+    // 圆盾 above 小圆盾 tells a reader nothing.
+    let synonym = reading.chars().any(|c| crate::qa::is_han(c) && words.contains(c));
+    !synonym
+        && !same(words).is_empty()
         && !same(reading).is_empty()
         && same(words) != same(reading)
         && words.chars().count() <= LONGEST
@@ -139,6 +153,9 @@ mod tests {
     #[test]
     fn only_short_readings_that_add_something_are_used() {
         assert!(usable("单人", "Solo") && usable("杀人", "PK"));
+        assert!(!usable("圆盾", "小圆盾") && usable("世界", "游戏"));
+        assert!(super::said("公会《[[TAG_01]]泰坦[[/TAG_01]]之手》", "泰坦之手") && !super::said("公会", "Guild"));
+        assert_eq!(super::bare("《转移》"), "转移");
         assert!(!usable("PK", "pk") && !usable("单人", "ソロ") && !usable("单人", " ") && !usable("", "Solo"));
         assert!(!usable("单人", &"长".repeat(30)));
     }

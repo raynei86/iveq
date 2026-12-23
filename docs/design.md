@@ -704,8 +704,9 @@ Summaries, remarks and glossary notes are in the language of the book, because t
 ### 3.19 Readings above words
 Some Japanese novels print a second reading above a word that says something else, such as 単独 read as "solo". Printed novels in Chinese keep these. Only books from Japanese into Chinese get them; English books never do, because ruby looks foreign there and the translator already sees the reading.
 - **Candidates are chosen without a model:** words whose reading has no hiragana. In one novel 3,553 of 3,615 readings were hiragana, which nearly always gives only the pronunciation. This misses rare cases such as 宇宙 read as そら.
-- After a chapter is checked, `ruby.rs` asks the extractor's model which of them matter and which words of the translation they belong to. Code checks that the words are there. The translation prompt, the markers and the saved text do not change.
+- After a chapter is checked, `ruby.rs` asks the extractor's model which of them matter and which words of the translation they belong to. Code checks that the words are there, and drops readings that share a character with them or that the passage says anyway. The translation prompt, the markers and the saved text do not change.
 - Readings are in `annotations`, tied to the words themselves. If an edit removes the words, the reading is not exported and the editor says so. One that a person changed or removed is never made again.
+- **Live test** with `deepseek-flash` on the passages of two novels that have candidates: 28 of 51 and 24 of 30 were kept before the last check was added. In the second novel, which the prompt was not tuned on, two of the 24 were wrong; the last check catches one of them. A person can remove the rest in the Editor view.
 - Books translated earlier are offered them in the export window. Exporting itself never calls a model.
 
 ## 4. UI and UX
