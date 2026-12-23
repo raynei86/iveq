@@ -18,7 +18,8 @@ const focused = () => page.evaluate(() => {
 });
 /** Presses Tab until something with this name has the focus. */
 async function reach(name, by = "Tab") {
-  for (let i = 0; i < 120; i++) {
+  // Every passage with a problem adds about ten stops on the way.
+  for (let i = 0; i < 400; i++) {
     const { text } = await focused();
     if (name instanceof RegExp ? name.test(text) : text === name) return;
     await key(by);
