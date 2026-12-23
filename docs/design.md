@@ -1,6 +1,6 @@
 # iveq: Design Brief, ADRs and Build Plan
 
-Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Windows, M3 built on the `editor-view` branch for the release after 0.2.0. The original brief is a tentative outline, and its choices are tested and changed on evidence; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
+Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Windows, M3 built for the release after 0.2.0 (0.3.0), "Continue a series" (3.14) in progress for 0.4.0. The original brief is a tentative outline, and its choices are tested and changed on evidence; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
 
 ## 0. Summary and decisions
 
@@ -617,6 +617,20 @@ Output schema:
 - Reader view estimates include a margin for automatic fixes.
 
 ---
+
+### 3.14 Continuing a series
+
+For a volume whose earlier ones exist only in English. The test behind these choices is in `docs/spikes/series-matching.md`.
+
+- **Part of the translation job,** before its first chapter. Pausing, limits and retries work as usual, and each answer is saved (`series_steps`), so a stopped run repeats nothing.
+- **Steps:** read the English in parts (names and a running story), take a voice sample, scan the original for names, search it for likely spellings of the English names, then compare both lists with thinking on.
+- **Code decides what is believable.** A name must occur in the text it is said to come from. Rare misspellings of common names are dropped. Names in Latin letters need no model.
+- **Every match is a `pending_review` lorebook entry** (`origin = prescan`) with its other translations in `series_matches`. The latest volume's most used one is suggested. Nothing is approved without a person; until then matches are only hints.
+- **The job pauses** (`series_review`) before anything is translated.
+- **The recap** is the story summary of chapter 0, so chapter 1 sees it like any earlier chapter. When the story is rebuilt from digests, the recap goes in first.
+- **The voice** and up to two short passages join the style brief, unless it already has a voice.
+- An unusable answer is saved as empty, and the book is translated without it.
+- Replacing the volumes forgets suggestions but keeps every decision a person made.
 
 ## 4. UI and UX
 
