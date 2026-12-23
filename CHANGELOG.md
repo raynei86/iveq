@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.0 - 2026-12-23
+
+Chinese, and answers about the text.
+
+- **Translate into Simplified Chinese**, from Japanese and Korean. You choose the language when you add a book.
+- **iveq itself in Simplified Chinese.** It follows your computer's language, and the shelf has a link to change it. Summaries and remarks are shown in that language too.
+- **Fewer wrong "you"s.** Japanese often does not say who a sentence is about, and the translation then said "you" about someone who was not there. iveq now looks further back in the scene, and its check catches most of these mistakes.
+- **Ask AI about a passage** in the Editor view: why a word was chosen, what the original says, or for other wordings. Answers are kept with the book.
+- **Find a line everywhere in the book,** compare its translations side by side and correct them there. Passages point out lines that appear elsewhere.
+- **Bookmark passages** to come back to.
+- Mark words in the text to add them to the glossary.
+- Suggestions and earlier versions show which words would change.
+- Fixed: about one check in ten was thrown away and paid for twice with DeepSeek.
+
+### Known limits
+
+- Text that is already translated stays as it is. To correct a wrong "you" there, have the passage translated again.
+- The better handling of "you" was measured with DeepSeek, from Japanese into English. In the Editor view, iveq points out such mistakes but does not fix them by itself.
+- Chinese novels cannot be translated into Chinese, and earlier volumes of a series can only be added in English.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
+
 ## 0.5.0 - 2026-12-23
 
 Reading along, and books that grow.

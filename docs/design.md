@@ -1,6 +1,6 @@
 # iveq: Design Brief, ADRs and Build Plan
 
-Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Windows, M3 built for the release after 0.2.0 (0.3.0), "Continue a series" (3.14) released in 0.4.0, reading comfort and "Adding chapters to a book" (3.15) in 0.5.0. The original brief is a tentative outline, and its choices are tested and changed on evidence; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
+Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Windows, M3 built for the release after 0.2.0 (0.3.0), "Continue a series" (3.14) released in 0.4.0, reading comfort and "Adding chapters to a book" (3.15) in 0.5.0, Simplified Chinese (3.16) and "Questions about a passage" (3.17) in 0.6.0. The original brief is a tentative outline, and its choices are tested and changed on evidence; M0 results are in `docs/spikes/m0-results.md`. Versions and external facts were checked on 2026-12-22 (sources at the end).
 
 ## 0. Summary and decisions
 
