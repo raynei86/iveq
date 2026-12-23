@@ -38,9 +38,12 @@ dto! {
     CostEstimate { #[ts(type = "number")] per_chapter_micros: i64, #[ts(type = "number")] low_micros: i64, #[ts(type = "number")] high_micros: i64, assumptions: Vec<String> }
 
     // Context
-    StyleBrief { point_of_view: Option<String>, tense: Option<String>, tone: String, honorifics: String, extra_rules: Vec<String>, examples: Vec<StyleExample> }
+    StyleBrief { point_of_view: Option<String>, tense: Option<String>, tone: String, honorifics: String, extra_rules: Vec<String>, examples: Vec<StyleExample>, #[serde(default)] voice: Option<String>, #[serde(default)] passages: Vec<String> }
     StyleExample { source: String, translation: String }
     LoreEntry { id: String, #[serde(rename = "type")] entry_type: LoreType, source_term: String, target_term: Option<String>, aliases: Vec<String>, pronouns: Option<String>, speech_style: Option<String>, notes: Option<String>, match_mode: MatchMode, status: LoreStatus, supersedes_id: Option<String>, origin: LoreOrigin, evidence_paragraph_id: Option<String>, revision: u32 }
+    // How a name was matched to earlier volumes. `options` starts with the suggestion.
+    SeriesMatch { entry_id: String, sure: bool, options: Vec<SeriesOption> }
+    SeriesOption { english: String, volume: u32, uses: u32 }
     LoreFilter { status: Option<LoreStatus>, entry_type: Option<LoreType>, query: Option<String>, page: u32 }
     LorePage { entries: Vec<LoreEntry>, total: u32 }
     LoreImportPreview { preview_id: String, entries: Vec<LoreEntry>, conflicts: u32, warnings: Vec<String> }
@@ -90,6 +93,8 @@ dto! {
 #[ts(export)]
 pub enum PauseReason {
     User,
+    /// Names matched to earlier volumes wait for a person.
+    SeriesReview,
     QuestionsAfterChapterOne,
     TermReviewAfterChapterOne,
     KeyProblem,
@@ -122,6 +127,9 @@ pub enum AppEvent {
     JobState { job: JobView },
     #[serde(rename = "job.progress")]
     JobProgress { job_id: String, done: u32, total: u32, current_chunk_id: Option<String> },
+    /// Earlier volumes are being read, before any chapter is translated.
+    #[serde(rename = "series.progress")]
+    SeriesProgress { done: u32, total: u32 },
     #[serde(rename = "job.backoff")]
     JobBackoff { job_id: String, provider_id: String, resume_at: String, reason: ErrorCode },
     #[serde(rename = "job.usage")]

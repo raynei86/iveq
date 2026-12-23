@@ -7,6 +7,7 @@ import { EMPTY_SCOPE } from "./StartPanel";
 
 const PAUSED: Record<PauseReason, string> = {
   user: "Paused. Everything finished so far is saved.",
+  series_review: "The earlier volumes have been read. Check the names that were found, then continue.",
   questions_after_chapter_one: "The first chapter is ready to read. Answer the questions so names stay right, then continue.",
   term_review_after_chapter_one: "The first chapter is ready. Review the new terms, then continue.",
   key_problem: "Your API key was not accepted.",

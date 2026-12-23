@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Recorded with every call, so results can be traced to a prompt.
-pub const VERSION: &str = "2026-12-22.2";
+pub const VERSION: &str = "2026-12-22.3";
 
 pub fn default_style(lang: SourceLang) -> StyleBrief {
     let honorifics = match lang {
@@ -33,6 +33,8 @@ pub fn default_style(lang: SourceLang) -> StyleBrief {
             .into(),
         ],
         examples: vec![],
+        voice: None,
+        passages: vec![],
     }
 }
 
@@ -44,6 +46,7 @@ pub fn translator_system(style: &StyleBrief, wire: Wire) -> String {
         ("Tense", style.tense.as_deref()),
         ("Tone", Some(&*style.tone)),
         ("Forms of address", Some(&*style.honorifics)),
+        ("Voice of the earlier volumes, which this one continues", style.voice.as_deref()),
     ] {
         if let Some(v) = value.filter(|v| !v.is_empty()) {
             s.push_str(&format!("- {name}: {v}\n"));
@@ -54,6 +57,9 @@ pub fn translator_system(style: &StyleBrief, wire: Wire) -> String {
     }
     for e in &style.examples {
         s.push_str(&format!("\nVoice example\nsource: {}\nenglish: {}\n", e.source, e.translation));
+    }
+    for p in &style.passages {
+        s.push_str(&format!("\nPassage from an earlier volume. Match its voice, never its content.\n{p}\n"));
     }
     s
 }

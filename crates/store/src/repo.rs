@@ -733,7 +733,7 @@ pub struct Memory {
 /// What came before this chapter: the running story and the latest digests.
 pub fn memory(db: &Connection, before: u32, digests: u32) -> Result<Memory> {
     let sql = "SELECT s.id,s.body FROM summaries s JOIN chapters c ON c.id=s.chapter_id
-               WHERE s.kind=?1 AND s.is_current=1 AND c.ordinal BETWEEN 1 AND ?2 ORDER BY c.ordinal DESC LIMIT ?3";
+               WHERE s.kind=?1 AND s.is_current=1 AND c.ordinal BETWEEN 0 AND ?2 ORDER BY c.ordinal DESC LIMIT ?3";
     let Some(last) = before.checked_sub(1) else { return Ok(Memory::default()) };
     let mut q = db.prepare(sql)?;
     let story = q.query_row(params!["story_so_far", last, 1], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;

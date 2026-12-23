@@ -3,6 +3,7 @@
 pub mod editor;
 pub mod library;
 pub mod repo;
+pub mod series;
 mod writer;
 
 pub use writer::Store;
@@ -11,7 +12,8 @@ use iveq_types::{ChunkStatus, ErrorCode};
 use rusqlite::Connection;
 use std::path::Path;
 
-const PROJECT: &[&str] = &[include_str!("../migrations/project/0001_init.sql")];
+const PROJECT: &[&str] =
+    &[include_str!("../migrations/project/0001_init.sql"), include_str!("../migrations/project/0002_series.sql")];
 const APP: &[&str] =
     &[include_str!("../migrations/app/0001_init.sql"), include_str!("../migrations/app/0002_local.sql")];
 
@@ -149,6 +151,22 @@ mod tests {
         .unwrap();
         db.execute("DELETE FROM provider_configs WHERE id='p'", []).unwrap();
         assert_eq!(db.query_row("SELECT count(*) FROM stage_defaults", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    }
+
+    #[test]
+    fn books_from_0_1_0_open_and_keep_their_story() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("book.iveq");
+        let sql = "INSERT INTO projects(id,title,source_lang,target_lang,source_format,created_at,updated_at) VALUES('p','t','ja','en','epub','x','x');
+                   INSERT INTO chapters(id,project_id,ordinal) VALUES('ch00','p',0),('ch01','p',1);
+                   INSERT INTO summaries(chapter_id,kind,body,created_at) VALUES('ch01','story_so_far','so far','x');";
+        open(&path, &PROJECT[..1]).unwrap().execute_batch(sql).unwrap();
+        verify_project(&path).unwrap();
+        let db = open_project(&path).unwrap();
+        assert!(!series::waiting(&db).unwrap());
+        assert_eq!(repo::memory(&db, 2, 3).unwrap().story.unwrap().1, "so far");
+        drop(db);
+        verify_project(&path).unwrap();
     }
 
     #[test]

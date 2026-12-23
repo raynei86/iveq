@@ -59,6 +59,8 @@ export type * from "./ReaderQuestion";
 export type * from "./RenameMatch";
 export type * from "./RenamePreview";
 export type * from "./ReviewComment";
+export type * from "./SeriesMatch";
+export type * from "./SeriesOption";
 export type * from "./Severity";
 export type * from "./Snapshot";
 export type * from "./SourceFormat";
