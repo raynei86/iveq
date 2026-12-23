@@ -345,3 +345,19 @@ fn an_indent_before_a_tag_does_not_reach_english() {
     assert!(english.contains("<p class=\"iveq-p\">Kurosaki.</p><p class=\"iveq-p\"><b>Wait</b></p>"), "{english}");
     assert!(run(TargetLang::En, false).contains("<p>　Kurosaki.</p>"));
 }
+
+#[test]
+fn a_byte_order_mark_does_not_move_the_text() {
+    let page = "\u{feff}<html><head><title>一</title></head><body><p>猫である。</p></body></html>";
+    let b = import_epub(epub(&[("a.xhtml", page.as_bytes())])).unwrap();
+    assert_eq!(texts(&b)[1], ["猫である。"]);
+    let options = |layout| ExportSettings {
+        lang: TargetLang::En,
+        layout,
+        draft: false,
+        quotes: QUOTES,
+    };
+    let run = |layout| read(&translate(&b, &[("猫である。", "I am a cat.")], &options(layout)), "OPS/a.xhtml");
+    assert_eq!(run(false), page.replace("猫である。", "I am a cat."));
+    assert!(run(true).contains(">I am a cat.</p></body>"));
+}

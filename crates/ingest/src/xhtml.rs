@@ -138,14 +138,16 @@ fn is_opaque(name: &str) -> bool {
 }
 
 fn parse(src: &str) -> Result<Vec<Node>, IngestError> {
-    let mut reader = Reader::from_str(src);
+    // The reader skips a byte-order mark without counting it.
+    let mark = if src.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+    let mut reader = Reader::from_str(&src[mark..]);
     let mut stack: Vec<(Elem, Vec<Node>)> = Vec::new();
     let mut nodes: Vec<Node> = Vec::new();
     loop {
-        let start = reader.buffer_position() as usize;
+        let start = mark + reader.buffer_position() as usize;
         let fail = |message: String| IngestError::Malformed { at: start, message };
         let event = reader.read_event().map_err(|e| fail(e.to_string()))?;
-        let span = start..reader.buffer_position() as usize;
+        let span = start..mark + reader.buffer_position() as usize;
         match event {
             Event::Eof => break,
             Event::Start(ref e) | Event::Empty(ref e) => {
