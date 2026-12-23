@@ -657,7 +657,7 @@ For web novels that grow. The file usually holds only the new chapters, but the 
 Measurements are in `docs/spikes/chinese-output.md`.
 
 - **Chosen when a book is added** (`projects.target_lang`, `en` or `zh-Hans`) and fixed after that, because the glossary, summaries and text all depend on it. The last choice is kept in the page's local storage.
-- **Each prompt has a version per language.** A test pins the English ones, because changing them needs new real runs. Explanations by the critic stay in English, like the app.
+- **Each prompt has a version per language.** A test pins the English ones, because changing them needs new real runs. Explanations by the critic and notes in the glossary are in Chinese too, for readers who use the app in Chinese.
 - **Leftover source text:** only kana, 々 and Korean letters count. Japanese and traditional character forms are found with the GB2312 character set, which has nearly every simplified character and no others. One is reported if the source has it too, or if there are many. A long line identical to its source is reported as well. The last two are soft, so the text can still be read and saved.
 - **Rename everywhere** treats every place in Chinese text as a word, because Chinese has no spaces. The person sees all changes first.
 - **Export** marks the book `zh-CN`, which reading apps know best, and sets Chinese fonts, because fonts of a Japanese book may lack simplified characters.
@@ -679,6 +679,13 @@ Measurements are in `docs/spikes/chinese-output.md`.
 - Pictures are found in the stored book file when a chapter is opened, so nothing is stored twice and older imports have them too. A page with only a picture ends the chapter before it. Small pictures are left out, because they are ornaments or rare characters drawn as images. SVG drawings are not shown.
 - The size of every picture is known before the text is shown, so the page does not move when one loads. For the same reason passages are always laid out in full.
 - Appearance (size, font, width, colours) belongs to the computer, not the book, and is kept in the page's local storage.
+
+**Language of the interface**
+- English or Simplified Chinese. The first start follows the computer's language; a link at the bottom of the shelf, named in the other language, changes it at once. The choice belongs to the computer. It also decides which language is suggested for the first book, but each book keeps its own.
+- **English text is the key** (`ui/src/lib/i18n.ts`, `zh.ts`), so components stay readable and a text without a Chinese version does not compile. "one|many" holds both English forms.
+- **The Rust side always writes English.** Stored books, logs and prompts then do not depend on who looks at them, and a book can be opened in either language. The page translates those texts by pattern (`zh-app.ts`). A test searches the Rust code for sentences without a Chinese version, and `e2e/interface.mjs` walks through the app and fails on any English left on screen.
+- **What the model writes** follows the book, not the interface: for a book in Chinese, its explanations, notes and summaries are in Chinese.
+- The names of file types in file dialogs are the same in both languages. The Windows installer follows Windows.
 
 ### 4.2 Main journeys
 1. **First run:** the wizard explains what an API key is, links to the provider's page and offers "Use a local model". Users can skip it and still import and look around.
