@@ -21,4 +21,6 @@ set -a; . ./.env; set +a                                       # IVEQ_BASE_URL, 
 cargo run -p iveq-pipeline -- book.epub out.epub ja --limit 0.50
 ```
 
+`--earlier volume1.txt,volume2.txt` adds earlier volumes in English, and `--approve-names` accepts every name they match.
+
 Progress is saved in `out.iveq`. Run the same command again to continue.

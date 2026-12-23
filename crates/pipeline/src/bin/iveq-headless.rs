@@ -1,7 +1,10 @@
 //! Translates one book without the app, for testing.
 //!
 //! iveq-headless INPUT OUTPUT.epub ja|zh|ko [--mock MILLISECONDS] [--stop-after-first]
-//!               [--limit DOLLARS] [--no-critic]
+//!               [--limit DOLLARS] [--no-critic] [--earlier VOLUME.txt,...] [--approve-names]
+//!
+//! `--earlier` adds the English of earlier volumes. The run stops once their names
+//! are matched and prints them; `--approve-names` approves them all and goes on.
 //!
 //! Progress is kept in OUTPUT.iveq; run it again to continue. Without `--mock` it
 //! uses IVEQ_BASE_URL and IVEQ_API_KEY, and IVEQ_MODEL if set.
@@ -12,8 +15,9 @@ use iveq_pipeline::{
     Engine, Outcome, Settings, StageModel,
     book::{ExportMode, export_book, save_new},
     mock::Mock,
+    series,
 };
-use iveq_store::{Store, repo};
+use iveq_store::{Store, repo, series as volumes};
 use iveq_types::*;
 use std::{path::Path, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
@@ -44,6 +48,15 @@ async fn main() -> Result<(), AnyError> {
             })?,
         };
         save_new(&store, "book", lang, book, &[]).await?;
+        let mut earlier = vec![];
+        for path in option("--earlier").iter().flat_map(|o| o.split(',')) {
+            let title = Path::new(path).file_stem().unwrap_or_default().to_string_lossy();
+            let book = import_text(&std::fs::read(path)?, &title, &TextRules::default())?;
+            earlier.push(series::volume(&book).ok_or("an earlier volume has hardly any text")?);
+        }
+        if !earlier.is_empty() {
+            series::set_volumes(&store, earlier).await?;
+        }
     }
 
     let mock = option("--mock").map(|ms| ms.parse()).transpose()?.map(Duration::from_millis);
@@ -74,7 +87,9 @@ async fn main() -> Result<(), AnyError> {
         }
     };
     let mut settings = Settings::new(translator);
-    settings.pause_after_first_chapter = flag("--stop-after-first");
+    let waiting = store.read(volumes::waiting)?;
+    let stop = flag("--stop-after-first");
+    settings.pause_after_first_chapter = stop || waiting;
     if let Some(limit) = option("--limit") {
         settings.spending_limit_micros = Some((limit.parse::<f64>()? * 1e6) as i64);
     }
@@ -83,12 +98,32 @@ async fn main() -> Result<(), AnyError> {
     }
 
     let cancel = CancellationToken::new();
-    let engine = Engine::new(store.clone(), settings, cancel, |e| {
-        if let AppEvent::JobProgress { done, total, .. } = e {
-            eprintln!("{done}/{total}");
+    let new_engine = |settings| {
+        Engine::new(store.clone(), settings, cancel.clone(), |e| {
+            if let AppEvent::JobProgress { done, total, .. } = e {
+                eprintln!("{done}/{total}");
+            }
+        })
+    };
+    let mut outcome = new_engine(settings.clone()).run().await?;
+    if matches!(outcome, Outcome::Paused(PauseReason::SeriesReview, _)) {
+        let (matches, lore) = store.read(|db| Ok((volumes::matches(db)?, repo::lore(db)?)))?;
+        for m in &matches {
+            let Some(l) = lore.iter().find(|l| l.id == m.entry_id) else { continue };
+            let options: Vec<&str> = m.options.iter().map(|o| o.english.as_str()).collect();
+            println!("{} {} = {}", if m.sure { "sure  " } else { "unsure" }, l.source_term, options.join(" / "));
         }
-    });
-    let outcome = engine.run().await?;
+        if flag("--approve-names") {
+            let ids: Vec<String> = matches.into_iter().map(|m| m.entry_id).collect();
+            store.write(move |tx| ids.iter().try_for_each(|id| repo::review_lore(tx, id, true))).await?;
+            settings.pause_after_first_chapter = stop;
+            outcome = new_engine(settings).run().await?;
+        }
+    } else if waiting && !stop && matches!(outcome, Outcome::Paused(PauseReason::QuestionsAfterChapterOne, _)) {
+        // No names matched, so the only pause was one nobody asked for.
+        settings.pause_after_first_chapter = false;
+        outcome = new_engine(settings).run().await?;
+    }
     let (spent, uncertain) = store.read(|db| Ok((repo::spent(db)?, repo::uncertain(db)?.len())))?;
     println!("{outcome:?}; ${:.4} so far; {uncertain} uncertain remarks", spent as f64 / 1e6);
     if outcome == (Outcome::Finished { failed: 0 }) {
