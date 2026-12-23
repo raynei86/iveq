@@ -16,6 +16,8 @@
 
 iveq is a desktop app that translates whole novels with an AI model and saves them as EPUBs. It keeps names consistent from chapter to chapter, checks its own work, and shows you the passages it is unsure of. You can simply read the result, or edit it line by line.
 
+![The Reader view: an English translation, with the Japanese original shown under one passage](docs/images/reader.png)
+
 | From | Into |
 |---|---|
 | Japanese, Korean | English, Simplified Chinese |
@@ -43,6 +45,12 @@ It opens EPUB, TXT and HTML files. DRM-protected books are not supported.
 **For keeping**
 
 - Saves EPUB 3 files with the original's pictures and links, a complete table of contents, and the typography of the new language.
+
+| Checking a translation in the Editor view | Answering questions about names |
+|---|---|
+| ![The Editor view: original and translation side by side, with a mistake explained and a correction suggested](docs/images/editor.png) | ![A list of questions about how names and terms should be written in English](docs/images/questions.png) |
+
+<sub>Screenshots: the first three of Natsume Sōseki's <i>Ten Nights of Dreams</i> (public domain, text from <a href="https://www.aozora.gr.jp/cards/000148/card799.html">Aozora Bunko</a>), translated by iveq with DeepSeek and not edited.</sub>
 
 The app itself is in English and Simplified Chinese.
 
