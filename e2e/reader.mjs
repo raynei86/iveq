@@ -24,7 +24,7 @@ await run(async () => {
   await page.getByLabel("Title").fill("Rain Gate");
   await shot("import");
   await button("Add to my books").click();
-  await see("How should it read?");
+  await see("Translate this book");
   await shot("start-without-service");
 
   // A wrong key is explained, then the right one works.
@@ -45,7 +45,6 @@ await run(async () => {
   await shot("service-ready");
   await button("Continue").click();
 
-  await page.getByText("Light and casual").click();
   await shot("start");
   await button("Start translating").click();
   await see("Translating the next chapters");

@@ -52,7 +52,7 @@ await run(async () => {
   if (await page.getByLabel(/^译成/).inputValue() !== "zh-Hans") throw new Error("Chinese is not suggested");
   await chinese("import");
   await button("加入书架").click();
-  await see("想要什么样的文风？");
+  await see("翻译这本书");
   await chinese("start");
   await button("开始翻译").click();
   await button(/^回答 \d+ 个问题/).click();

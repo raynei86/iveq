@@ -51,7 +51,7 @@ await run(async () => {
   await press("Add a book");
   await see("Check the book");
   await press("Add to my books");
-  await see("How should it read?");
+  await see("Translate this book");
   await press("Editor");
   await page.getByLabel("Show chapters").waitFor();
   await press("Start translating");

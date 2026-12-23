@@ -59,11 +59,9 @@ export const ZH = {
   "Checking the file…": "正在检查文件…", "Downloading, {done} of {total}": "正在下载，{done} / {total}", "Setting up": "正在设置", "Download": "下载",
   "You can leave this page. A stopped download continues where it left off.": "你可以离开此页面。中断的下载会从断点继续。",
   // Before the first run
-  "Natural": "自然", "Reads like a modern novel": "读起来像现代小说", "Light and casual": "轻松口语", "Good for light novels and web novels": "适合轻小说和网络小说",
-  "Literary": "文学性", "Closer to the original's rhythm": "更贴近原文的节奏",
   "Translate this book": "翻译这本书", "{n} section.|{n} sections.": "共 {n} 节。",
   "iveq translates the first chapter, then stops to ask you about names. After that it stays two chapters ahead of you as you read.": "iveq 会先翻译第一章，然后停下来向你确认名字。之后随着你的阅读，始终提前译好两章。",
-  "How should it read?": "想要什么样的文风？", "First, choose the AI service that does the translating.": "请先选择用来翻译的 AI 服务。", "Set up a service": "设置服务",
+  "First, choose the AI service that does the translating.": "请先选择用来翻译的 AI 服务。", "Set up a service": "设置服务",
   "Translate the whole book without waiting for me": "直接翻译整本书，不必等我阅读", "You can also choose this later.": "之后也可以再选。",
   "Free": "免费", "Cost unknown": "费用未知", "About {low} to {high}": "约 {low} 到 {high}", "For the whole book.": "整本书的费用。",
   "Stop at this amount": "达到此金额时停止", "in US dollars, optional": "单位为美元，可不填", "Starting…": "正在开始…", "Start translating": "开始翻译",

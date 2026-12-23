@@ -697,7 +697,7 @@ Summaries, remarks and glossary notes are in the language of the book, because t
 - **Library:** book cards with progress, plus Import.
 - **Setup wizard:** provider (OpenCode first) → key, with a link to where it is created → Test Connection → sample cost.
 - **Import preview:** detected chapters, language, encoding, warnings.
-- **Book setup:** style brief form with presets, term scan, lorebook import.
+- **Book setup:** term scan, lorebook import. There is no choice of tone: models take it from the original, and the presets hardly changed the text (`docs/spikes/tone.md`).
 - **Reader view (default):** the English text laid out like a book, with chapter navigation, a "Something's off" button on each paragraph, tap to see the original, a Questions inbox and an uncertain passages list. No chunks, tokens or status badges.
 - **Repeated lines:** a passage says when a quotation in it, or all of it if it has none, is also in 1 to 7 others. Lines under 4 characters are left out, those under 6 must be a whole quotation twice, and lines in more than 8 passages count as common phrases. "Translated differently" appears only if the line can be told apart in both translations (equally many quotations in original and translation). It is a hint and never counts as something to check, because a difference can be intended. The search runs once per opened book, over the original.
 - **What would change:** suggestions, answers and earlier versions are shown against the current text, by word, or by character where a script has no spaces. A text with little in common is shown as it is.
