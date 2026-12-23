@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.0 - 2026-12-23
+
+Steadier names, and quicker editing.
+
+- **The parts of a chapter beside the text.** The Editor view now lists the parts of the open chapter with their status, and a click takes you there. Chapters are in a menu above the list.
+- **Wrong and misspelled names are noticed,** also for characters who have only just appeared and are not in the glossary yet.
+- **One title, one translation.** A chapter title now reads the same on cover pages, in the contents and above the chapter. iveq asks you about titles that appear on several pages.
+- **Quotation marks and indents stay consistent,** also for silent lines such as 「………」.
+- Parts whose check gave no usable answer are checked again the next time the translation runs.
+- Fixed: "Next problem" said there were no others while some remained further up in the chapter, and passed over parts with an outdated glossary term.
+- Fixed: a few remarks appeared beside the wrong passage, or ended by saying that nothing was wrong.
+
+### Known limits
+
+- Text that is already translated stays as it is. To use the new checks there, have the part translated again.
+- The new checks were tested with DeepSeek, on a Japanese novel translated into English and Chinese. They miss some mistakes, for example when a name also appears correctly in the same paragraph.
+- Chinese novels cannot be translated into Chinese, and earlier volumes of a series can only be added in English.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
+
 ## 0.6.0 - 2026-12-23
 
 Chinese, and answers about the text.
