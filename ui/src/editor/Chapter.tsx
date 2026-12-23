@@ -7,7 +7,7 @@ import { remember } from "../lib/place";
 import { Problem, useAction } from "../parts/basics";
 import { asking } from "./asking";
 import { marked, nextChapter, nextRow, spoken } from "./logic";
-import { type Mode, Row } from "./Row";
+import { type Mode, refresh, Row } from "./Row";
 
 const STATUS: Record<ChunkStatus, Key> = {
   pending: "Not translated yet", translating: "Being translated", translated: "Ready to approve",
@@ -56,6 +56,7 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, show, re
     else await call("chunk_approve", { chunkIds: [k.id] });
     await Promise.all(["rows", "tree", "book"].map((x) => client.invalidateQueries({ queryKey: [x] })));
   };
+  const bookmark = (id: string, on: boolean) => void act.run(async () => { await call("bookmark_set", { paragraphId: id, on }); await refresh(); });
   const canApprove = (k: ChunkView) => ["translated", "qa_flagged_llm", "approved"].includes(k.status);
   const approveAndGoOn = async (k: ChunkView) => {
     await approve(k);
@@ -79,6 +80,7 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, show, re
       Home: () => focus(rows[0]?.id), End: () => focus(rows.at(-1)?.id),
       Enter: () => setMode("edit"), n: next, "[": () => turn(-1), "]": () => turn(1), "?": help,
       q: current ? () => { asking.point(book, current, marked()); setMode("ask"); } : undefined,
+      b: current ? () => bookmark(current, !rows[at]!.bookmarked) : undefined,
       f: () => find(marked() ?? spoken(rows[at]?.sourceText ?? "")),
       c: part && part.id !== chapter ? () => setMode("comment") : undefined,
       a: part && canApprove(part) ? () => void act.run(() => approveAndGoOn(part)) : undefined,
@@ -107,6 +109,7 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, show, re
           {k.paragraphs.map((p) => (
             <Row key={p.id} book={book} part={k} p={p} active={p.id === current} mode={p.id === current ? mode : "read"}
               find={() => find(marked() ?? spoken(p.sourceText))}
+              bookmark={() => bookmark(p.id, !p.bookmarked)}
               select={() => { setActive(p.id); setMode("read"); }}
               setMode={(m) => { setMode(m); if (m === "read") requestAnimationFrame(() => document.getElementById(p.id)?.focus({ preventScroll: true })); }}
               approve={async () => { if (k.status !== "approved") await approve({ ...k, status: "translated" }); }} />

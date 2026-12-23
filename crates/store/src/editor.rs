@@ -7,7 +7,7 @@ use crate::{
 };
 use iveq_types::*;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Result<T> = std::result::Result<T, StoreError>;
 
@@ -85,6 +85,9 @@ pub fn chapter_view(db: &Connection, chapter: &str) -> Result<Vec<ChunkView>> {
         let a = a?;
         asked.entry(a.paragraph_id.clone()).or_default().push(a);
     }
+    let mut q =
+        db.prepare("SELECT p.id FROM bookmarks b JOIN paragraphs p ON p.id=b.paragraph_id WHERE p.chapter_id=?1")?;
+    let bookmarks: BTreeSet<String> = q.query_map([chapter], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let mut parts: BTreeMap<Option<String>, Vec<ParagraphView>> = BTreeMap::new();
     for p in repo::chapter_paragraphs(db, chapter)? {
         parts.entry(p.chunk_id.clone()).or_default().push(ParagraphView {
@@ -96,6 +99,7 @@ pub fn chapter_view(db: &Connection, chapter: &str) -> Result<Vec<ChunkView>> {
             revision: p.revision,
             issues: issues.remove(&p.id).unwrap_or_default(),
             comments: comments.remove(&p.id).unwrap_or_default(),
+            bookmarked: bookmarks.contains(&p.id),
             questions: asked.remove(&p.id).unwrap_or_default(),
             id: p.id,
         });
@@ -270,6 +274,35 @@ pub fn update_comment(tx: &Transaction, id: u32, body: &str) -> Result<()> {
 pub fn delete_comment(tx: &Transaction, id: u32) -> Result<()> {
     tx.execute("DELETE FROM review_comments WHERE id=?1 AND state='open'", [id])?;
     Ok(())
+}
+
+// ---------------------------------------------------------------- bookmarks
+
+pub fn set_bookmark(tx: &Transaction, paragraph: &str, on: bool) -> Result<()> {
+    chunk_of(tx, paragraph)?;
+    let sql = if on {
+        "INSERT OR IGNORE INTO bookmarks(paragraph_id,created_at) VALUES(?1,?2)"
+    } else {
+        "DELETE FROM bookmarks WHERE paragraph_id=?1 AND ?2<>''"
+    };
+    tx.execute(sql, params![paragraph, now()])?;
+    Ok(())
+}
+
+/// In book order, to go through them one by one.
+pub fn bookmarks(db: &Connection) -> Result<Vec<Bookmark>> {
+    let mut q = db.prepare(
+        "SELECT p.id,p.source_text,p.translated_text FROM bookmarks b JOIN paragraphs p ON p.id=b.paragraph_id
+           JOIN chapters c ON c.id=p.chapter_id ORDER BY c.ordinal, p.ordinal",
+    )?;
+    let rows = q.query_map([], |r| {
+        Ok(Bookmark {
+            paragraph_id: r.get(0)?,
+            source: plain_text(&r.get::<_, String>(1)?),
+            translation: r.get::<_, Option<String>>(2)?.map(|t| plain_text(&t)),
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 // ---------------------------------------------------------------- questions

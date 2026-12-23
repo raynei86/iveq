@@ -186,6 +186,8 @@ export const ZH = {
   "The passage now reads like this.": "这一段已改为此版本。", "Earlier questions ({n})": "以前的提问（{n}）", "These were about an earlier version of the text.": "这些提问针对的是旧版译文。", "Thinking…": "正在思考…",
   "Ask about the whole passage": "改为询问整个段落", "This is about the whole passage. Mark words in it to ask about just those.": "当前询问的是整个段落。选中其中的文字，就可以只问那一部分。",
   "Ask more": "继续提问", "Your question": "你的问题", "Ask": "提问",
+  "Bookmark": "加书签", "Bookmarked": "已加书签", "Remove bookmark": "移除书签", "Bookmarks": "书签", "Bookmarks ({n})": "书签（{n}）", "Bookmark, or remove it": "添加或移除书签",
+  "There are no bookmarks. Press B on a passage to come back to it later.": "还没有书签。在段落上按 B 键，方便以后回来查看。",
   // Glossary
   "Character": "人物", "Place": "地点", "Group": "组织", "Object": "物品", "Term": "术语", "Style rule": "文风规则", "Automatically": "自动", "Anywhere, even inside words": "任何位置，包括词语内部", "Only as a whole word": "仅限完整词语", "In every part of the book": "全书每个部分",
   "To review": "待审阅", "Rejected": "已拒绝", "Edit term": "编辑术语", "Add a term": "添加术语", "Import a glossary": "导入术语表",

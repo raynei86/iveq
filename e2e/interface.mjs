@@ -100,6 +100,11 @@ await run(async () => {
   await see("Answer 1 about");
   await chinese("answer");
   await button("关闭").click();
+  await button("加书签").click();
+  await button(/^书签（1）/).click();
+  await see("移除书签");
+  await chinese("bookmarks");
+  await close();
   await button("全书查找").click();
   await page.getByLabel("要查找的文字").fill("雨やみを静かに");
   await see(/^出现在 \d+ 个段落中/);

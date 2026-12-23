@@ -70,6 +70,8 @@ export interface Commands {
   passage_ask: { args: { paragraphId: string; marked: string | null; question: string }; result: T.PassageQuestion };
   passage_ask_stop: { args: {}; result: null };
   passage_question_delete: { args: { id: number }; result: null };
+  bookmark_set: { args: { paragraphId: string; on: boolean }; result: null };
+  bookmark_list: { args: {}; result: T.Bookmark[] };
   tokens_validate: { args: { paragraphId: string; text: string }; result: T.TokenIssue[] };
   paragraph_save: { args: { paragraphId: string; text: string; expectedRevision: number }; result: T.ParagraphView };
   paragraph_unlock: { args: { paragraphId: string }; result: null };

@@ -272,6 +272,8 @@ impl App {
                 }
                 "passage_question_delete" => json!(self.passage_question_delete(arg(a, "id")?).await?),
                 "passage_ask_stop" => json!(self.passage_ask_stop()),
+                "bookmark_set" => json!(self.bookmark_set(arg(a, "paragraphId")?, arg(a, "on")?).await?),
+                "bookmark_list" => json!(self.bookmark_list()?),
                 "tokens_validate" => json!(self.tokens_validate(arg(a, "paragraphId")?, arg(a, "text")?)?),
                 "paragraph_save" => {
                     json!(

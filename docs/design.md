@@ -439,6 +439,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `chapter_tree() -> ChapterNode[]` (with titles; the window filters), `chapter_view(chapterId) -> ChunkView[]`
 - `text_find(query) -> TextHits` (both languages, in book order, ignoring case, width and punctuation; lists the first 100)
 - `passage_ask(paragraphId, marked?, question) -> PassageQuestion` (one at a time; the text does not change), `passage_ask_stop()`, `passage_question_delete(id)`
+- `bookmark_set(paragraphId, on)`, `bookmark_list() -> Bookmark[]` (in book order; bookmarks never count as something to check)
 - `tokens_validate(paragraphId, text) -> TokenIssue[]`
 - `paragraph_save(paragraphId, text, expectedRevision) -> ParagraphView`
 - `paragraph_unlock(paragraphId)`, `paragraph_history(paragraphId)`, `paragraph_restore(versionId)`

@@ -227,3 +227,20 @@ async fn answers_are_kept_and_step_back_when_the_text_changes() {
     s.write(move |tx| editor::delete_answer(tx, better.id)).await.unwrap();
     assert_eq!(s.read(|db| editor::answers(db, "ch01_p001", 6)).unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn bookmarks_are_listed_in_book_order_and_hold_nothing_up() {
+    let (_dir, s) = book(vec![]).await;
+    let set = async |id: &'static str, on| s.write(move |tx| editor::set_bookmark(tx, id, on)).await;
+    let list =
+        || s.read(editor::bookmarks).unwrap().into_iter().map(|b| (b.paragraph_id, b.translation)).collect::<Vec<_>>();
+    for id in ["ch01_p004", "ch01_p001", "ch01_p001"] {
+        set(id, true).await.unwrap();
+    }
+    assert_eq!(list(), [("ch01_p001".into(), Some("Text.".into())), ("ch01_p004".into(), None)]);
+    assert_eq!(parts(&s)[0].paragraphs.iter().map(|p| p.bookmarked).collect::<Vec<_>>(), [true, false]);
+    assert_eq!(clean(&s), [ONE]);
+    set("ch01_p001", false).await.unwrap();
+    assert_eq!(list().len(), 1);
+    assert!(matches!(set("ch09_p001", true).await, Err(StoreError::NotFound(_))));
+}

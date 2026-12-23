@@ -4,6 +4,7 @@ export type * from "./AddedState";
 export type * from "./AppError";
 export type * from "./AppEvent";
 export type * from "./ApprovedVia";
+export type * from "./Bookmark";
 export type * from "./ChapterNode";
 export type * from "./ChapterRules";
 export type * from "./ChunkNode";

@@ -5,4 +5,4 @@ import type { QaIssue } from "./QaIssue";
 import type { ReviewComment } from "./ReviewComment";
 import type { TokenBadge } from "./TokenBadge";
 
-export type ParagraphView = { id: string, kind: ParagraphKind, sourceText: string, translatedText: string | null, tokens: Array<TokenBadge>, humanEdited: boolean, revision: number, issues: Array<QaIssue>, comments: Array<ReviewComment>, questions: Array<PassageQuestion>, };
+export type ParagraphView = { id: string, kind: ParagraphKind, sourceText: string, translatedText: string | null, tokens: Array<TokenBadge>, humanEdited: boolean, revision: number, issues: Array<QaIssue>, comments: Array<ReviewComment>, questions: Array<PassageQuestion>, bookmarked: boolean, };

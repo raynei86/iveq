@@ -13,17 +13,19 @@ import { SeriesNames } from "../parts/Series";
 import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
 import { ViewSwitch } from "../parts/ViewSwitch";
+import { Bookmarks, useBookmarks } from "./Bookmarks";
 import { Chapter } from "./Chapter";
 import { Find } from "./Find";
 import { Glossary } from "./Glossary";
 import { type Filter, marked, matches, summary, untouched } from "./logic";
 
 const FILTERS: Record<Filter, Key> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
-type Panel = "find" | "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
+type Panel = "bookmarks" | "find" | "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
 const name = (c: ChapterNode) => (c.ordinal === 0 ? tr("Titles and contents") : c.translatedTitle ?? c.title ?? tr("Section {n}", { n: c.ordinal }));
 
 export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
   const tree = useTree(b.id);
+  const bookmarks = useBookmarks(b.id).data?.length ?? 0;
   const [place, setPlace] = useState<{ chapter: string; target: string | null; n: number } | null>(null);
   const [start] = useState(() => placeIn(b));
   const [filter, setFilter] = useState<Filter>("all");
@@ -73,6 +75,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   if (!tree.data) return <main className="page"><p>{tr("Opening…")}</p></main>;
   const all = tree.data;
   const chunks = all.flatMap((c) => c.chunks);
+  const title = (id: string) => { const c = all.find((x) => x.id === id); return c ? name(c) : ""; };
   const shown = all.filter((c) => c.id === chapter || matches(c, filter));
   return (
     <div className="reader editor">
@@ -81,6 +84,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         <button className="quiet" onClick={back}>{tr("Your books")}</button>
         <h1>{b.title}</h1>
         <AddChapters />
+        {bookmarks > 0 && <button className="add" onClick={() => setPanel("bookmarks")}>{tr("Bookmarks ({n})", { n: bookmarks })}</button>}
         <select aria-label={tr("Show chapters")} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
           {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{tr(FILTERS[f])} ({all.filter((c) => matches(c, f)).length.toLocaleString("en")})</option>)}
         </select>
@@ -115,7 +119,8 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
             : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place ? place.target : last ? start : null} visit={place?.n ?? 0} tree={all} retrying={retrying} show={show} retry={retry} find={find} help={() => setPanel("keys")} />}
         </div>
       </div>
-      {panel === "find" && <Find book={b.id} query={query} setQuery={setQuery} title={(id) => { const c = all.find((x) => x.id === id); return c ? name(c) : ""; }} close={() => setPanel(null)} show={show} />}
+      {panel === "find" && <Find book={b.id} query={query} setQuery={setQuery} title={title} close={() => setPanel(null)} show={show} />}
+      {panel === "bookmarks" && <Bookmarks book={b.id} title={title} close={() => setPanel(null)} show={show} />}
       {panel === "glossary" && <Glossary book={b.id} pending={b.pendingLore} close={() => setPanel(null)} show={show} retry={retry} />}
       {panel === "series" && <SeriesNames book={b.id} close={() => setPanel(null)} />}
       {panel === "summary" && chapter && <Summary chapter={chapter} title={name(all.find((c) => c.id === chapter)!)} close={() => setPanel(null)} />}
@@ -182,7 +187,7 @@ function SummaryText({ chapter, kind, label, start }: { chapter: string; kind: S
 
 const KEYS: [string, Key][] = [
   ["↑ ↓", "Move between passages"], ["Enter", "Edit the passage"], ["N", "Next problem"], ["C", "Comment"], ["A", "Approve this part and go on"],
-  ["R", "Translate this part again"], ["Q", "Ask AI about the passage or the marked words"], ["F", "Find this line elsewhere"], ["Ctrl+F", "Find the marked text"], ["[ ]", "Previous or next chapter"], ["?", "Show this list"],
+  ["R", "Translate this part again"], ["Q", "Ask AI about the passage or the marked words"], ["B", "Bookmark, or remove it"], ["F", "Find this line elsewhere"], ["Ctrl+F", "Find the marked text"], ["[ ]", "Previous or next chapter"], ["?", "Show this list"],
 ];
 const EDITING: [string, Key][] = [["Enter", "Save"], ["Ctrl+Enter", "Save and approve this part"], ["Esc", "Stop editing and keep a draft"], ["Ctrl+Z", "Undo"]];
 

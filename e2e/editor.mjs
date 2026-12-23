@@ -217,6 +217,19 @@ await run(async () => {
   await key("Escape");
   await until("the row to have the focus", async () => (await focused()).id === asked);
 
+  // A bookmark leads back from another chapter, and is gone once removed.
+  await key("b");
+  await subject.getByText("Bookmarked").waitFor();
+  await until("the row to keep the focus", async () => (await focused()).id === asked);
+  await key("]");
+  await until("the next chapter", async () => (await focused()).id.startsWith("ch02"));
+  await page.getByRole("button", { name: "Bookmarks (1)" }).click();
+  await shot("bookmarks");
+  await page.locator(".found").getByRole("button", { name: "See in the text" }).click();
+  await until("the bookmarked passage", async () => (await focused()).id === asked);
+  await key("b");
+  await page.getByRole("button", { name: /^Bookmarks/ }).waitFor({ state: "detached" });
+
   // Everything clean at once, the rest one problem after another.
   await approveClean();
   await press("Save as EPUB");

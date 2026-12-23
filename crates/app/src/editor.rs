@@ -131,6 +131,17 @@ impl App {
         Ok(self.current()?.store.read(|db| editor::chapter_view(db, &id))?)
     }
 
+    pub(crate) async fn bookmark_set(&self, id: String, on: bool) -> Result<(), Fail> {
+        let book = self.current()?;
+        let paragraph = id.clone();
+        book.store.write(move |tx| editor::set_bookmark(tx, &paragraph, on)).await?;
+        self.touched(&book, &id).map(|_| ())
+    }
+
+    pub(crate) fn bookmark_list(&self) -> Result<Vec<Bookmark>, Fail> {
+        Ok(self.current()?.store.read(editor::bookmarks)?)
+    }
+
     pub(crate) fn tokens_validate(&self, id: String, text: String) -> Result<Vec<TokenIssue>, Fail> {
         let p = self.current()?.store.read(|db| repo::find_paragraph(db, &id))?;
         Ok(validate(&p.source_text, &text))

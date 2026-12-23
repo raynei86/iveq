@@ -16,6 +16,7 @@ const PROJECT: &[&str] = &[
     include_str!("../migrations/project/0001_init.sql"),
     include_str!("../migrations/project/0002_series.sql"),
     include_str!("../migrations/project/0003_questions.sql"),
+    include_str!("../migrations/project/0004_bookmarks.sql"),
 ];
 const APP: &[&str] =
     &[include_str!("../migrations/app/0001_init.sql"), include_str!("../migrations/app/0002_local.sql")];

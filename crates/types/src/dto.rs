@@ -79,7 +79,8 @@ dto! {
 
     // Editor view
     ChunkView { id: String, chapter_id: String, status: ChunkStatus, critic_state: CriticState, stale_reason: Option<String>, last_error: Option<ErrorCode>, paragraphs: Vec<ParagraphView> }
-    ParagraphView { id: String, kind: ParagraphKind, source_text: String, translated_text: Option<String>, tokens: Vec<TokenBadge>, human_edited: bool, revision: u32, issues: Vec<QaIssue>, comments: Vec<ReviewComment>, questions: Vec<PassageQuestion> }
+    ParagraphView { id: String, kind: ParagraphKind, source_text: String, translated_text: Option<String>, tokens: Vec<TokenBadge>, human_edited: bool, revision: u32, issues: Vec<QaIssue>, comments: Vec<ReviewComment>, questions: Vec<PassageQuestion>, bookmarked: bool }
+    Bookmark { paragraph_id: String, source: String, translation: Option<String> }
     TokenBadge { token: String, label: String, paired: bool }
     QaIssue { id: u32, paragraph_id: Option<String>, category: String, severity: Severity, explanation: String, suggested_revision: Option<String>, can_accept: bool, resolution: IssueResolution }
     ReviewComment { id: u32, paragraph_id: String, category: NoteCategory, body: String, state: CommentState }
@@ -260,6 +261,8 @@ pub const COMMANDS: &[&str] = &[
     "passage_ask",
     "passage_ask_stop",
     "passage_question_delete",
+    "bookmark_set",
+    "bookmark_list",
     "tokens_validate",
     "paragraph_save",
     "paragraph_unlock",
