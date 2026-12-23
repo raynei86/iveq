@@ -155,7 +155,7 @@ fn guess_lang(chapters: &[Chapter]) -> Option<SourceLang> {
     }
 }
 
-const HEADING: &str = r"(?i)^[\s【\[「]*(第\s*[0-9０-９一二三四五六七八九十百千零〇两兩]+\s*[章話话回節节卷巻部幕集]|제\s*\d+\s*[장화권부]|\d+\s*화(\s|$|[.:]) ?|chapter\s+[0-9ivxlc]+\b|(プロローグ|エピローグ|序章|序幕|終章|终章|楔子|尾声|番外|프롤로그|에필로그|prologue|epilogue)(\s|$|[：:　「]))";
+pub(crate) const HEADING: &str = r"(?i)^[\s【\[「]*(第\s*[0-9０-９一二三四五六七八九十百千零〇两兩]+\s*[章話话回節节卷巻部幕集]|제\s*\d+\s*[장화권부]|\d+\s*화(\s|$|[.:]) ?|chapter\s+[0-9ivxlc]+\b|(プロローグ|エピローグ|序章|序幕|終章|终章|楔子|尾声|番外|프롤로그|에필로그|prologue|epilogue)(\s|$|[：:　「]))";
 
 pub fn import_text(bytes: &[u8], name: &str, rules: &TextRules) -> Result<Book, IngestError> {
     let encoding = encoding_rs::Encoding::for_bom(bytes)

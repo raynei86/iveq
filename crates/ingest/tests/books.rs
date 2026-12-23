@@ -84,7 +84,7 @@ fn vertical_japanese_becomes_a_readable_english_book() {
         &ExportSettings { lang: TargetLang::En, layout: true, draft: true, quotes: QUOTES },
     );
     let page = read(&out, "OPS/text/a b.xhtml");
-    assert!(page.contains("<p>“<em>Wait</em>,” said Kurosaki.</p>"), "{page}");
+    assert!(page.contains("<p class=\"iveq-p iveq-first\">“<em>Wait</em>,” said Kurosaki.</p>"), "{page}");
     assert!(page.contains(r#"xml:lang="en""#) && page.contains(r#" lang="en""#));
     assert!(page.contains(r#"href="../iveq-english.css"/></head>"#));
     let opf = read(&out, "OPS/book.opf");
@@ -331,17 +331,17 @@ fn a_chinese_export_is_marked_as_chinese() {
 
 #[test]
 fn an_indent_before_a_tag_does_not_reach_english() {
-    let page = "<html><body><p>　<ruby>黒崎<rt>くろさき</rt></ruby>だ。</p><p>　<b>　待て</b></p><p>前　<i>後</i></p></body></html>";
+    let page = "<html><body><p>　<ruby>黒崎<rt>くろさき</rt></ruby>だ。</p><p>　<b>　待て。</b></p><p>前　<i>後</i></p></body></html>";
     let b = import_epub(epub(&[("a.xhtml", page.as_bytes())])).unwrap();
     let pairs = [
         ("黒崎だ。", "Kurosaki."),
-        ("　待て", "Wait"),
+        ("　待て。", "Wait"),
         ("前　[[TAG_01]]後[[/TAG_01]]", "Before　[[TAG_01]]after[[/TAG_01]]"),
     ];
     let run = |lang, layout| {
         read(&translate(&b, &pairs, &ExportSettings { lang, layout, draft: false, quotes: QUOTES }), "OPS/a.xhtml")
     };
     let english = run(TargetLang::En, true);
-    assert!(english.contains("<p>Kurosaki.</p><p><b>Wait</b></p>"), "{english}");
+    assert!(english.contains("<p class=\"iveq-p\">Kurosaki.</p><p class=\"iveq-p\"><b>Wait</b></p>"), "{english}");
     assert!(run(TargetLang::En, false).contains("<p>　Kurosaki.</p>"));
 }

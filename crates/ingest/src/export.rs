@@ -2,11 +2,13 @@
 
 use crate::{
     IngestError,
-    epub::Epub,
+    epub::{Epub, attributes, resolve},
+    structure::{self, Edit, Look, Page, Text, normal},
+    style::{Classes, has_class, stylesheet},
     typography,
-    xhtml::{restore, splice, tag_spans},
+    xhtml::{TagSpan, restore, splice, tag_spans},
 };
-use iveq_types::{ChineseQuotes, TargetLang, TokenMap};
+use iveq_types::{ChineseQuotes, TargetLang, TokenDef, TokenMap, plain_text};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -30,31 +32,29 @@ pub struct ExportSettings {
     pub quotes: ChineseQuotes,
 }
 
-// EPUBCheck rejects the `direction` property, so it must not be added here.
 /// What an export in one language needs. `zh-CN` is what most reading apps know.
 struct Layout {
     tag: &'static str,
     id: &'static str,
     draft: &'static str,
-    /// Fonts of a Japanese book may lack simplified characters.
-    fonts: &'static str,
 }
 
 fn layout(lang: TargetLang) -> Layout {
     match lang {
-        TargetLang::En => Layout { tag: "en", id: "iveq-english", draft: "[Draft] ", fonts: "" },
-        TargetLang::ZhHans => Layout {
-            tag: "zh-CN",
-            id: "iveq-chinese",
-            draft: "【草稿】",
-            fonts: "html, body, body * {\n  font-family: \"Songti SC\", \"Noto Serif CJK SC\", \"Source Han Serif SC\", SimSun, serif !important;\n}\n",
-        },
+        TargetLang::En => Layout { tag: "en", id: "iveq-english", draft: "[Draft] " },
+        TargetLang::ZhHans => Layout { tag: "zh-CN", id: "iveq-chinese", draft: "【草稿】" },
     }
 }
 
-const CSS: &str = "html, body, body * {\n  writing-mode: horizontal-tb !important;\n  -webkit-writing-mode: horizontal-tb !important;\n  -epub-writing-mode: horizontal-tb !important;\n  text-orientation: mixed !important;\n}\n";
-
-type Edits = BTreeMap<String, Vec<(Range<usize>, String)>>;
+/// One page and what is known about it.
+struct Sheet<'a> {
+    path: String,
+    src: String,
+    tags: Vec<TagSpan>,
+    /// In the order of the page.
+    paragraphs: Vec<&'a ExportParagraph>,
+    page: Page,
+}
 
 pub fn export(
     container: Vec<u8>,
@@ -63,59 +63,208 @@ pub fn export(
     options: &ExportSettings,
 ) -> Result<Vec<u8>, IngestError> {
     let epub = Epub::open(container)?;
-    let l = layout(options.lang);
-    let css = format!("{}.css", l.id);
-    let mut edits: Edits = BTreeMap::new();
-    let mut stray = Vec::new();
+    let read = |path: &str| -> Result<Option<String>, IngestError> {
+        Ok(match repaired.get(path) {
+            Some(t) => Some(t.clone()),
+            // Unreadable pages were reported at import and stay as they are.
+            None => epub.read(path)?.and_then(|b| String::from_utf8(b).ok()),
+        })
+    };
+    let mut by_path: BTreeMap<&str, Vec<&ExportParagraph>> = BTreeMap::new();
     for p in paragraphs {
-        let Some(t) = &p.translated else { continue };
-        let t = match options.lang {
-            _ if !options.layout => t.clone(),
-            TargetLang::En => typography::english(t, &p.token_map),
-            TargetLang::ZhHans => typography::chinese(t, &p.token_map, options.quotes),
-        };
-        if options.layout && options.lang == TargetLang::En {
-            stray.push((p.doc_path.clone(), p.span.start));
-        }
-        let mut text = restore(&p.source_text, &p.token_map, &t)?;
-        if options.draft && p.doc_path == epub.opf_path {
-            text = format!("{}{text}", l.draft);
-        }
-        edits.entry(p.doc_path.clone()).or_default().push((p.span.clone(), text));
+        by_path.entry(&p.doc_path).or_default().push(p);
     }
-    let mut added = BTreeMap::new();
-    let mut paths: BTreeSet<String> = edits.keys().chain(repaired.keys()).cloned().collect();
-    if options.layout {
-        paths.extend(epub.documents.iter().filter(|d| d.bytes.is_some()).map(|d| d.path.clone()));
-        paths.insert(epub.opf_path.clone());
-        added.insert(sibling(&epub.opf_path, &css), format!("{CSS}{}", l.fonts));
-    }
+    by_path.values_mut().for_each(|l| l.sort_by_key(|p| p.span.start));
+
     let mut changed = BTreeMap::new();
-    for path in paths {
-        let original = match repaired.get(&path) {
-            Some(t) => t.clone(),
-            None => match epub.read(&path)?.map(String::from_utf8) {
-                Some(Ok(t)) => t,
-                // Unreadable pages were reported at import and stay as they are.
-                _ => continue,
-            },
-        };
-        let mut list = edits.remove(&path).unwrap_or_default();
-        for (_, start) in stray.iter().filter(|s| s.0 == path) {
-            list.extend(indent_before(&original, *start).into_iter().map(|r| (r, String::new())));
+    if !options.layout {
+        let paths: BTreeSet<&str> = by_path.keys().copied().chain(repaired.keys().map(String::as_str)).collect();
+        for path in paths {
+            let Some(src) = read(path)? else { continue };
+            let mut edits = Vec::new();
+            for p in by_path.get(path).into_iter().flatten() {
+                let Some(t) = &p.translated else { continue };
+                let draft = if options.draft && path == epub.opf_path { layout(options.lang).draft } else { "" };
+                edits.push((p.span.clone(), format!("{draft}{}", restore(&p.source_text, &p.token_map, t)?)));
+            }
+            changed.insert(path.to_string(), splice(&src, edits)?);
         }
-        let is_page = epub.documents.iter().any(|d| d.path == path) || epub.nav.as_ref().is_some_and(|n| n.0 == path);
-        if options.layout && (is_page || path == epub.opf_path) {
-            let extra = if path == epub.opf_path {
-                opf_layout(&original, &l)
-            } else {
-                page_layout(&original, &path, &epub.opf_path, &l)
-            };
-            list.extend(extra);
-        }
-        changed.insert(path, splice(&original, list)?);
+        return epub.write(&changed, &BTreeMap::new());
     }
+
+    let l = layout(options.lang);
+    let mut classes = Classes::default();
+    for a in attributes(&epub.opf, "item", &["href", "media-type"])?.iter().filter(|a| a[1] == "text/css") {
+        if let Some(css) = epub.read(&resolve(&epub.opf_path, &a[0]))? {
+            classes.read(&String::from_utf8_lossy(&css));
+        }
+    }
+    let lines = contents_lines(&epub, repaired);
+    let nav = epub.nav.as_ref().map(|n| n.0.as_str());
+    let mut sheets = Vec::new();
+    for d in epub.documents.iter().filter(|d| d.bytes.is_some() && Some(d.path.as_str()) != nav) {
+        let Some(src) = read(&d.path)? else { continue };
+        let tags = tag_spans(&src);
+        let paragraphs = by_path.get(d.path.as_str()).cloned().unwrap_or_default();
+        let labels: Vec<String> = lines.iter().filter(|l| l.0 == d.path).map(|l| l.1.clone()).collect();
+        let plain: Vec<String> = paragraphs.iter().map(|p| with_indent(&src, p)).collect();
+        let page = structure::read(&src, &tags, &texts(&paragraphs, &plain), &labels);
+        sheets.push(Sheet { path: d.path.clone(), src, tags, paragraphs, page });
+    }
+    let (mut single, mut longer, mut all) = (0, 0, 0);
+    for s in &sheets {
+        let c = s.page.count();
+        (single, longer, all) = (single + c.0, longer + c.1, all + c.2);
+    }
+    let look = Look::new(options.lang, single, longer, all);
+
+    for s in &sheets {
+        let plain: Vec<String> = s.paragraphs.iter().map(|p| with_indent(&s.src, p)).collect();
+        let (mut edits, set) = s.page.edits(&s.src, &s.tags, &texts(&s.paragraphs, &plain), &classes, &look);
+        for (n, p) in s.paragraphs.iter().enumerate() {
+            let Some(text) = finished(p, options, set.contains(&n), &classes)? else { continue };
+            if set.contains(&n) || options.lang == TargetLang::En {
+                edits.extend(indent_before(&s.src, p.span.start).into_iter().map(|r| (r, String::new())));
+            }
+            edits.push((p.span.clone(), text));
+        }
+        edits.extend(emphasis_around(s, options.lang, &classes));
+        edits.extend(page_layout(&s.src, &s.path, &epub.opf_path, &l, &classes));
+        changed.insert(s.path.clone(), splice(&s.src, edits)?);
+    }
+    // The package file and the contents.
+    let others = [Some(epub.opf_path.as_str()), nav, epub.ncx.as_ref().map(|n| n.0.as_str())];
+    for path in others.into_iter().flatten() {
+        let Some(src) = read(path)? else { continue };
+        let mut edits = Vec::new();
+        for p in by_path.get(path).into_iter().flatten() {
+            let Some(text) = finished(p, options, true, &classes)? else { continue };
+            let draft = if options.draft && path == epub.opf_path { l.draft } else { "" };
+            edits.push((p.span.clone(), format!("{draft}{text}")));
+        }
+        if path == epub.opf_path {
+            edits.extend(opf_layout(&src, &l));
+        } else if Some(path) == nav {
+            edits.extend(page_layout(&src, path, &epub.opf_path, &l, &classes));
+        }
+        changed.insert(path.to_string(), splice(&src, edits)?);
+    }
+    // Repaired files that are none of these, such as a page listed twice.
+    for (path, text) in repaired {
+        changed.entry(path.clone()).or_insert_with(|| text.clone());
+    }
+    let added = [(sibling(&epub.opf_path, &format!("{}.css", l.id)), stylesheet(options.lang))].into();
     epub.write(&changed, &added)
+}
+
+/// Text ready for the page. The indent of a paragraph that is `set` comes from the
+/// stylesheet instead.
+fn finished(
+    p: &ExportParagraph,
+    options: &ExportSettings,
+    set: bool,
+    classes: &Classes,
+) -> Result<Option<String>, IngestError> {
+    let Some(t) = &p.translated else { return Ok(None) };
+    let t = if set { typography::without_indent(t) } else { t.clone() };
+    let t = match options.lang {
+        TargetLang::En => typography::english(&t, &p.token_map),
+        TargetLang::ZhHans => typography::chinese(&t, &p.token_map, options.quotes),
+    };
+    if options.lang != TargetLang::En {
+        return restore(&p.source_text, &p.token_map, &t).map(Some);
+    }
+    let mut map = p.token_map.clone();
+    for def in map.values_mut() {
+        if let TokenDef::Pair { open, close } = def
+            && let Some(new) = emphasis(open, classes)
+        {
+            if open.starts_with("<span") {
+                *close = "</em>".into();
+            }
+            *open = new;
+        }
+    }
+    restore(&p.source_text, &map, &t).map(Some)
+}
+
+/// The tag of a stressed word as English marks it, if it is one.
+fn emphasis(open: &str, classes: &Classes) -> Option<String> {
+    let whole = format!("{open}</{}>", open[1..].split(|c: char| !c.is_ascii_alphanumeric()).next()?);
+    let tags = tag_spans(&whole);
+    let t = tags.first()?;
+    let a = t.attribute(&whole, "class").filter(|a| has_class(&whole[a.value.clone()], &classes.emphasis))?;
+    let new = format!("{} iveq-em{}", &open[..a.value.end], &open[a.value.end..]);
+    Some(match new.strip_prefix("<span") {
+        Some(rest) => format!("<em{rest}"),
+        None => new,
+    })
+}
+
+/// The same for tags around a whole paragraph, which are not part of its text.
+fn emphasis_around(s: &Sheet, lang: TargetLang, classes: &Classes) -> Vec<Edit> {
+    let mut out = Vec::new();
+    if lang != TargetLang::En {
+        return out;
+    }
+    for t in s.tags.iter().filter(|t| t.name == "span") {
+        let Some(a) = t.attribute(&s.src, "class") else { continue };
+        let holds = |p: &&&ExportParagraph| t.content.contains(&p.span.start) && p.translated.is_some();
+        if has_class(&s.src[a.value], &classes.emphasis) && s.paragraphs.iter().find(holds).is_some() {
+            out.extend(structure::rename(&s.src, t, "em").unwrap_or_default());
+            out.push(structure::add_class(&s.src, t, "iveq-em"));
+        }
+    }
+    out
+}
+
+/// The original text with an indent that import left outside of it.
+fn with_indent(src: &str, p: &ExportParagraph) -> String {
+    let before = indent_before(src, p.span.start).len();
+    format!("{}{}", "\u{3000}".repeat(before), plain_text(&p.source_text))
+}
+
+fn texts<'a>(paragraphs: &[&ExportParagraph], plain: &'a [String]) -> Vec<Text<'a>> {
+    let read = |(p, s): (&&ExportParagraph, &'a String)| Text {
+        span: p.span.clone(),
+        source: s,
+        translated: p.translated.is_some(),
+    };
+    paragraphs.iter().zip(plain).map(read).collect()
+}
+
+/// Every line of the contents: the page it leads to and its words.
+fn contents_lines(epub: &Epub, repaired: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut add = |path: &str, src: &str, line: &str, label: &str, link: &str| {
+        let tags = tag_spans(src);
+        for t in tags.iter().filter(|t| t.name == line) {
+            let inside = |x: &&TagSpan| x.open.start >= t.open.start && x.open.start < t.close.end;
+            let words = tags.iter().filter(inside).find(|x| x.name == label);
+            let target = tags.iter().filter(inside).find_map(|x| x.attribute(src, link));
+            if let (Some(w), Some(a)) = (words, target) {
+                out.push((resolve(path, &unescape(&src[a.value])), normal(&text_of(&src[w.content.clone()]))));
+            }
+        }
+    };
+    if let Some((path, bytes)) = &epub.nav {
+        let src = repaired.get(path).cloned().unwrap_or_else(|| String::from_utf8_lossy(bytes).into_owned());
+        add(path, &src, "a", "a", "href");
+    }
+    if let Some((path, src)) = &epub.ncx {
+        add(path, src, "navpoint", "text", "src");
+    }
+    out
+}
+
+fn unescape(s: &str) -> String {
+    quick_xml::escape::unescape(s).map_or_else(|_| s.to_string(), |v| v.into_owned())
+}
+
+/// The words of some markup, without readings.
+fn text_of(markup: &str) -> String {
+    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<rt\b.*?</rt>|<rp\b.*?</rp>|<[^>]*>").unwrap());
+    unescape(&TAG.replace_all(markup, ""))
 }
 
 /// Ideographic spaces between the start of a block and its first word. Before a tag
@@ -149,7 +298,7 @@ pub(crate) fn relative(from: &str, to: &str) -> String {
     "../".repeat(a.len() - 1 - same) + &b[same..].join("/")
 }
 
-fn opf_layout(src: &str, l: &Layout) -> Vec<(Range<usize>, String)> {
+fn opf_layout(src: &str, l: &Layout) -> Vec<Edit> {
     let mut out = Vec::new();
     let mut languages = 0;
     for t in tag_spans(src) {
@@ -177,9 +326,18 @@ fn opf_layout(src: &str, l: &Layout) -> Vec<(Range<usize>, String)> {
     out
 }
 
-fn page_layout(src: &str, path: &str, opf_path: &str, l: &Layout) -> Vec<(Range<usize>, String)> {
+fn page_layout(src: &str, path: &str, opf_path: &str, l: &Layout, classes: &Classes) -> Vec<Edit> {
+    static VERTICAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|\s)vrtl(?:\s|$)").unwrap());
     let mut out = Vec::new();
+    let mut linked = false;
     for t in tag_spans(src) {
+        if classes.horizontal
+            && let Some(a) = t.attribute(src, "class")
+            && let Some(m) = VERTICAL.find(&src[a.value.clone()])
+        {
+            let at = a.value.start + m.start() + m.as_str().find('v').unwrap_or(0);
+            out.push((at..at + 4, "hltr".into()));
+        }
         match t.name.as_str() {
             "html" => {
                 for name in ["xml:lang", "lang"] {
@@ -189,13 +347,14 @@ fn page_layout(src: &str, path: &str, opf_path: &str, l: &Layout) -> Vec<(Range<
                     }
                 }
             }
-            "head" if !t.empty => {
+            "body" => out.push(structure::add_class(src, &t, "iveq-page")),
+            "head" if !t.empty && !linked => {
                 let href = relative(path, &sibling(opf_path, &format!("{}.css", l.id)))
                     .replace('&', "&amp;")
                     .replace(' ', "%20");
                 let link = format!("<link rel=\"stylesheet\" type=\"text/css\" href=\"{href}\"/>");
                 out.push((t.content.end..t.content.end, link));
-                break;
+                linked = true;
             }
             _ => {}
         }

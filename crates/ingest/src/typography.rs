@@ -54,6 +54,14 @@ impl Line {
     }
 }
 
+/// Without spaces before the first word, also behind formatting markers.
+pub fn without_indent(text: &str) -> String {
+    let line = Line::new(text, &TokenMap::new());
+    let start = line.chars.iter().take_while(|c| c.is_whitespace()).count();
+    let keep = |(i, c): (usize, &char)| if i < start { String::new() } else { c.to_string() };
+    line.write(&line.chars.iter().enumerate().map(keep).collect::<Vec<_>>())
+}
+
 pub fn english(text: &str, map: &TokenMap) -> String {
     let line = Line::new(text, map);
     // A line of signs is a decoration, not prose.
@@ -187,7 +195,8 @@ fn closes_later(rest: &[char]) -> bool {
     next.is_some_and(|i| !rest[i - 1].is_whitespace())
 }
 
-/// Quotation marks of Chinese text in the form the person chose.
+/// Quotation marks of Chinese text in the form the person chose, and digits and Latin
+/// letters in their normal width.
 pub fn chinese(text: &str, map: &TokenMap, style: ChineseQuotes) -> String {
     let line = Line::new(text, map);
     let c = &line.chars;
@@ -206,6 +215,9 @@ pub fn chinese(text: &str, map: &TokenMap, style: ChineseQuotes) -> String {
                 // The same sign is an apostrophe inside foreign words.
                 '’' if i > 0 && latin(c.get(i - 1)) && latin(c.get(i + 1)) => return "’".into(),
                 '’' | '』' => 3,
+                x @ ('０'..='９' | 'Ａ'..='Ｚ' | 'ａ'..='ｚ') => {
+                    return char::from_u32(x as u32 - 0xfee0).unwrap_or(x).to_string();
+                }
                 x => return x.to_string(),
             };
             let marks = match style {
@@ -296,6 +308,7 @@ mod tests {
         assert_eq!(zh(curly, ChineseQuotes::Corner), corner);
         assert_eq!(zh(corner, ChineseQuotes::Curly), curly);
         assert_eq!(zh(corner, ChineseQuotes::Corner), corner);
+        assert_eq!(zh("００１　Ａ班！", ChineseQuotes::Corner), "001　A班！");
         assert_eq!(zh("\"好\"", ChineseQuotes::Corner), "「好」");
         assert_eq!(zh("[[TAG_01]]“好”[[/TAG_01]]", ChineseQuotes::Corner), "[[TAG_01]]「好」[[/TAG_01]]");
     }

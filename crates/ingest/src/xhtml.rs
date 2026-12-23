@@ -51,7 +51,7 @@ impl Node {
     }
 }
 
-fn is_block(name: &str) -> bool {
+pub(crate) fn is_block(name: &str) -> bool {
     matches!(
         name,
         "address"
@@ -226,7 +226,11 @@ pub struct TagSpan {
     pub name: String,
     pub open: Range<usize>,
     pub content: Range<usize>,
+    /// Empty when the tag closes itself.
+    pub close: Range<usize>,
     pub empty: bool,
+    /// Position in the same list.
+    pub parent: Option<usize>,
 }
 
 pub struct AttributeSpan {
@@ -253,21 +257,24 @@ impl TagSpan {
 
 /// Every element in document order; empty when the document is malformed.
 pub fn tag_spans(src: &str) -> Vec<TagSpan> {
-    fn walk(nodes: &[Node], out: &mut Vec<TagSpan>) {
+    fn walk(nodes: &[Node], parent: Option<usize>, out: &mut Vec<TagSpan>) {
         for n in nodes {
             if let Node::Elem(e) = n {
+                let here = out.len();
                 out.push(TagSpan {
                     name: e.name.clone(),
                     open: e.open.clone(),
                     content: e.open.end..e.close.start,
+                    close: e.close.clone(),
                     empty: e.close.is_empty(),
+                    parent,
                 });
-                walk(&e.kids, out);
+                walk(&e.kids, Some(here), out);
             }
         }
     }
     let mut out = Vec::new();
-    walk(&parse(src).unwrap_or_default(), &mut out);
+    walk(&parse(src).unwrap_or_default(), None, &mut out);
     out
 }
 
@@ -531,7 +538,8 @@ pub fn restore(source_text: &str, map: &TokenMap, text: &str) -> Result<String, 
 
 /// Replaces the given byte ranges. Everything else is copied untouched.
 pub fn splice(src: &str, mut edits: Vec<(Range<usize>, String)>) -> Result<String, IngestError> {
-    edits.sort_by_key(|(r, _)| r.start);
+    // What is put in at a place comes before what replaces the text there.
+    edits.sort_by_key(|(r, _)| (r.start, r.end));
     let mut out = String::with_capacity(src.len());
     let mut at = 0;
     for (r, new) in edits {
