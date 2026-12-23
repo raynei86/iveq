@@ -625,7 +625,7 @@ Output schema:
 For a volume whose earlier ones exist only in English. The test behind these choices is in `docs/spikes/series-matching.md`.
 
 - **Part of the translation job,** before its first chapter. Pausing, limits and retries work as usual, and each answer is saved (`series_steps`), so a stopped run repeats nothing.
-- **Steps:** read the English in parts (names and a running story), take a voice sample, scan the original for names, search it for likely spellings of the English names, then compare both lists with thinking on.
+- **Steps:** read the English in parts (names and what happens), merge each volume into the story so far, take a voice sample, scan the original for names, search it for likely spellings of the English names, then compare both lists with thinking on.
 - **Code decides what is believable.** A name must occur in the text it is said to come from. Rare misspellings of common names are dropped. Names in Latin letters need no model.
 - **Every match is a `pending_review` lorebook entry** (`origin = prescan`) with its other translations in `series_matches`. The latest volume's most used one is suggested. Nothing is approved without a person; until then matches are only hints.
 - **The job pauses** (`series_review`) before anything is translated.

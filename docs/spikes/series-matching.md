@@ -26,4 +26,28 @@ The last row is just over the limit for wrong names (2.2%). It was accepted: all
 - Both books shaped the instructions, so these figures are optimistic. A pair of books not used for tuning has to confirm them before release.
 - "Sure" was sometimes wrong, so it only sorts the list and approves nothing.
 - Series patterns can still be confused: "Month of the Ash Tree" was offered for a cypress month in one of three runs.
-- Not tested: Chinese and Korean, local models, volumes that disagree with each other, and three additions made when this was built (the recap in the same request as the names, the list of alternative translations, and the voice sample).
+- Not tested: Chinese and Korean, local models, and volumes that disagree with each other.
+
+# Translating with and without earlier volumes (2026-12-22)
+
+**Question:** does the finished feature improve a translation?
+
+**Setup:** three later chapters of *Sword Art Online* 1 (15,000 characters), translated by the whole pipeline with `deepseek-flash`. The English of chapters 1 to 13 was the earlier volume. All matched names were approved unseen. A mention counts as right if its paragraph has the published name, so a pronoun counts as a miss.
+
+| Version | Mentions with the published name |
+|---|---|
+| Without earlier volumes | 122 of 140 |
+| With them | 137 of 140 |
+| With them, most names invented | 127 of 140 |
+
+- **Names:** without earlier volumes, Agil, Grandum, Salemburg and Nerve Gear came out differently every time. With them, always as published. With invented names, two mentions slipped back to the famous ones; the other misses that were looked at are pronouns.
+- **Voice:** the difference is small. It was judged by reading some passages, not measured.
+- **Cost:** reading the earlier half and matching its names added about $0.05 to $0.06 at peak prices.
+
+The first run showed three faults, which are fixed; the table is from the run after that:
+
+- The recap told only the last scene. Asked to list names and retell the whole story at once, the model kept only its own part. Each step now describes its part, and a separate step per volume merges these.
+- Curly quotation marks from the sample appeared in some chapters and not in others.
+- One reading step was lost. One odd entry can no longer discard a whole answer, and there is a third try.
+
+This is one run per version, on a book that was also used for tuning.
