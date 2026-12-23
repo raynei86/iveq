@@ -1935,7 +1935,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "iveq"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "iveq-app",
  "iveq-types",
@@ -1950,7 +1950,7 @@ dependencies = [
 
 [[package]]
 name = "iveq-app"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "apple-native-keyring-store",
  "flate2",
@@ -1975,7 +1975,7 @@ dependencies = [
 
 [[package]]
 name = "iveq-ingest"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -1992,7 +1992,7 @@ dependencies = [
 
 [[package]]
 name = "iveq-llm"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "iveq-types",
  "jiff",
@@ -2005,7 +2005,7 @@ dependencies = [
 
 [[package]]
 name = "iveq-local"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "getrandom 0.4.4",
@@ -2024,7 +2024,7 @@ dependencies = [
 
 [[package]]
 name = "iveq-pipeline"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "aho-corasick",
  "iveq-ingest",
@@ -2043,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "iveq-store"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "iveq-types",
  "jiff",
@@ -2057,7 +2057,7 @@ dependencies = [
 
 [[package]]
 name = "iveq-types"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
