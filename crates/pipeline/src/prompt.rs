@@ -421,13 +421,22 @@ pub struct AskReply {
 pub fn parse_reply<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
     let t = text.trim();
     let t = t.strip_prefix("```json").or(t.strip_prefix("```")).and_then(|t| t.strip_suffix("```")).unwrap_or(t);
-    serde_json::from_str(t).ok()
+    // Models sometimes write a field twice. As a `Value` the last one counts; read
+    // directly, the whole reply would be refused.
+    serde_json::from_value(serde_json::from_str(t).ok()?).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use iveq_ingest::book::hash_hex;
+
+    #[test]
+    fn a_field_written_twice_does_not_spoil_the_reply() {
+        let text = r#"{"issues":[{"paragraph_id":"p","category":"omission","severity":"minor","explanation":"x","suggested_revision":"A.","severity":"major"}]}"#;
+        let r: CriticReply = parse_reply(text).unwrap();
+        assert_eq!((r.issues[0].severity.as_str(), r.issues[0].suggested_revision.as_deref()), ("major", Some("A.")));
+    }
 
     /// Languages are added beside English. Changing English needs new real runs.
     #[test]
