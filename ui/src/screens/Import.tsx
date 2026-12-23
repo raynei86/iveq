@@ -1,22 +1,28 @@
 import { useState } from "react";
 import type { Place } from "../App";
-import type { IngestPreview, SourceLang } from "../bindings";
+import type { IngestPreview, SourceLang, TargetLang } from "../bindings";
 import { call } from "../ipc/client";
 import { client, count } from "../lib/state";
+import { lastTarget, rememberTarget, TARGETS, targetsFor } from "../lib/target";
 import { Problem, useAction } from "../parts/basics";
 
 export function Import({ preview: p, go }: { preview: IngestPreview; go: (p: Place) => void }) {
   const [title, setTitle] = useState(p.title);
   const [lang, setLang] = useState<SourceLang | "">(p.guessedLang ?? "");
+  const [wish, setWish] = useState<TargetLang>(lastTarget);
+  const offered = targetsFor(lang);
+  const target = offered.includes(wish) ? wish : "en";
   const [skip, setSkip] = useState<ReadonlySet<number>>(new Set());
   const act = useAction();
   const toggle = (n: number) => setSkip((s) => { const t = new Set(s); if (!t.delete(n)) t.add(n); return t; });
   const save = () => act.run(async () => {
     const options = {
-      title, sourceLang: lang as SourceLang,
+      title, sourceLang: lang as SourceLang, targetLang: target,
       chapterRules: { headingPattern: null, blankLineParagraphs: null, excludedChapters: [...skip] },
     };
     const id = await call("ingest_commit", { previewId: p.previewId, options });
+    // A Chinese book had no choice, so it says nothing about the next one.
+    if (offered.length > 1) rememberTarget(target);
     await client.invalidateQueries({ queryKey: ["books"] });
     go({ at: "book", id });
   });
@@ -31,6 +37,10 @@ export function Import({ preview: p, go }: { preview: IngestPreview; go: (p: Pla
           <select value={lang} onChange={(e) => setLang(e.target.value as SourceLang)} required>
             <option value="" disabled>Choose a language</option>
             <option value="ja">Japanese</option><option value="zh">Chinese</option><option value="ko">Korean</option>
+          </select></label>
+        <label>Translate into {offered.length > 1 && <span className="hint">cannot be changed later</span>}
+          <select value={target} onChange={(e) => setWish(e.target.value as TargetLang)}>
+            {offered.map((t) => <option key={t} value={t}>{TARGETS[t]}</option>)}
           </select></label>
         {p.warnings.map((w) => <p className="note" key={w}>{w}</p>)}
         <fieldset>

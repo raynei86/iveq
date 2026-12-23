@@ -2046,6 +2046,7 @@ name = "iveq-pipeline"
 version = "0.5.0"
 dependencies = [
  "aho-corasick",
+ "encoding_rs",
  "iveq-ingest",
  "iveq-llm",
  "iveq-store",

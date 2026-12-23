@@ -108,6 +108,7 @@ pub(crate) struct Run {
     /// Absent for small corrections made outside a job.
     pub job: Option<String>,
     pub lang: SourceLang,
+    pub target: TargetLang,
     pub wire: Wire,
     pub system: String,
 }
@@ -278,9 +279,9 @@ impl Engine {
         let sources: Vec<&str> = paragraphs.iter().map(|p| p.source_text.as_str()).collect();
         // One spelling for the whole book keeps the cached prompt prefix identical.
         let wire = Wire::safe_for(&sources);
-        let style = info.style.unwrap_or_else(|| prompt::default_style(info.source_lang));
-        let system = prompt::translator_system(&style, wire);
-        Ok(Run { job, lang: info.source_lang, wire, system })
+        let style = info.style.unwrap_or_else(|| prompt::default_style(info.source_lang, info.target_lang));
+        let system = prompt::translator_system(&style, info.target_lang, wire);
+        Ok(Run { job, lang: info.source_lang, target: info.target_lang, wire, system })
     }
 
     async fn divide(&self) -> Result<(), Stop> {

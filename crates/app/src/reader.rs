@@ -21,11 +21,11 @@ fn readable(p: &ParagraphRow, uncertain: bool) -> ReaderParagraph {
     }
 }
 
-fn prompt_for(kind: QuestionKind, term: &str) -> String {
+fn prompt_for(kind: QuestionKind, term: &str, target: TargetLang) -> String {
     match kind {
         QuestionKind::Pronouns => format!("Is {term} he, she or they?"),
         QuestionKind::Spelling => format!("Is “{term}” how this name should be written?"),
-        QuestionKind::TermChoice => format!("Should this be called “{term}” in English?"),
+        QuestionKind::TermChoice => format!("Should this be called “{term}” in {}?", target.name()),
         QuestionKind::SpeechStyle => format!("How does {term} speak?"),
     }
 }
@@ -45,7 +45,7 @@ impl App {
         let at = at.ok_or_else(|| Fail::new(ErrorCode::NotFound, "This chapter does not exist."))?;
         let uncertain: BTreeSet<String> = uncertain.into_iter().map(|u| u.0).collect();
         let c = &chapters[at];
-        let title = c.english_title.clone().or(c.title.clone()).unwrap_or_else(|| format!("Chapter {}", c.ordinal));
+        let title = c.translated_title.clone().or(c.title.clone()).unwrap_or_else(|| format!("Chapter {}", c.ordinal));
         Ok(ReaderChapter {
             id,
             title,
@@ -116,6 +116,7 @@ impl App {
             return Ok(vec![]);
         }
         let book = self.current()?;
+        let target = book.store.read(repo::book)?.target_lang;
         let (open, lore, rows) =
             book.store.read(|db| Ok((repo::open_questions(db)?, repo::lore(db)?, repo::all_paragraphs(db)?)))?;
         let view = |(id, q): (i64, NewQuestion)| {
@@ -127,16 +128,17 @@ impl App {
                 let text = plain_text(p.translated.as_deref()?);
                 let at = text.find(&term)?;
                 let start = text[..at]
-                    .rfind(['.', '!', '?', '”'])
+                    .rfind(['.', '!', '?', '”', '。', '！', '？'])
                     .map_or(0, |i| i + text[i..].chars().next().map_or(1, char::len_utf8));
-                let end = text[at..].find(['.', '!', '?']).map_or(text.len(), |i| at + i + 1);
+                let end = text[at..].find(['.', '!', '?', '。', '！', '？']);
+                let end = end.map_or(text.len(), |i| at + i + text[at + i..].chars().next().map_or(1, char::len_utf8));
                 Some(text[start..end].trim().to_string())
             });
             Some(ReaderQuestion {
                 id: id as u32,
                 chapter_id: seen.map(|p| p.id.split('_').next().unwrap_or_default().into()).unwrap_or_default(),
                 kind: q.kind,
-                prompt: prompt_for(q.kind, &term),
+                prompt: prompt_for(q.kind, &term, target),
                 term,
                 source_term: l.source_term.clone(),
                 example,

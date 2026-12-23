@@ -18,6 +18,7 @@ tokio-util.workspace = true
 aho-corasick.workspace = true
 unicode-normalization.workspace = true
 jiff.workspace = true
+encoding_rs.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

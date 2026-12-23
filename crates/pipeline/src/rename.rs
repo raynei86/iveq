@@ -1,5 +1,6 @@
 //! "Rename everywhere": exact, reversible, and never inside formatting tokens.
 
+use crate::qa::is_han;
 use iveq_store::{Store, StoreError, repo};
 use iveq_types::{Piece, RenameMatch, pieces};
 
@@ -40,10 +41,14 @@ pub async fn undo(store: &Store, batch: String) -> Result<usize, StoreError> {
     store.write(move |tx| repo::undo_rename(tx, &batch)).await
 }
 
+/// Chinese is written without spaces, so there every place counts. The person sees
+/// all of them before anything changes.
+fn one_word(a: char, b: char) -> bool {
+    a.is_alphanumeric() && b.is_alphanumeric() && !is_han(a) && !is_han(b)
+}
+
 fn replace(text: &str, from: &str, to: &str) -> String {
-    if from.is_empty() {
-        return text.into();
-    }
+    let (Some(first), Some(last)) = (from.chars().next(), from.chars().next_back()) else { return text.into() };
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     for piece in pieces(text) {
@@ -53,8 +58,8 @@ fn replace(text: &str, from: &str, to: &str) -> String {
         at = start + t.len();
         let mut done = 0;
         for (i, _) in t.match_indices(from) {
-            let whole = !t[..i].chars().next_back().is_some_and(char::is_alphanumeric)
-                && !t[i + from.len()..].chars().next().is_some_and(char::is_alphanumeric);
+            let whole = !t[..i].chars().next_back().is_some_and(|c| one_word(c, first))
+                && !t[i + from.len()..].chars().next().is_some_and(|c| one_word(last, c));
             if whole {
                 out.push_str(&t[done..i]);
                 out.push_str(to);
@@ -75,6 +80,8 @@ mod tests {
         let r = |t| replace(t, "Kuro", "Black");
         assert_eq!(r("Kuro's cat, Kuro-san and Kurosaki."), "Black's cat, Black-san and Kurosaki.");
         assert_eq!(r("[[TAG_01]]Kuro[[/TAG_01]] ran[[TAG_02/]]"), "[[TAG_01]]Black[[/TAG_01]] ran[[TAG_02/]]");
+        assert_eq!(replace("林说，小林来了。", "林", "森"), "森说，小森来了。");
+        assert_eq!(replace("Kuro黑崎", "黑崎", "白崎"), "Kuro白崎");
         assert_eq!(replace("[[TAG_01]]TAG[[/TAG_01]]", "TAG", "X"), "[[TAG_01]]X[[/TAG_01]]");
     }
 }

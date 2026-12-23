@@ -78,7 +78,7 @@ fn check(path: &std::path::Path, out: Option<&str>) -> (String, bool) {
         Err(e) => return (format!("{name:<34} NOT OPENED: {e}"), false),
     };
     let mut notes = Vec::new();
-    let plain = ExportSettings { english_layout: false, draft: false };
+    let plain = ExportSettings { lang: iveq_types::TargetLang::En, layout: false, draft: false };
     let run = |p: &[ExportParagraph], o: &ExportSettings| export(book.container.clone(), &book.repaired, p, o);
     if book.repaired.is_empty() && !entries_equal(&bytes, &run(&[], &plain).unwrap()) {
         notes.push("untouched export differs".to_string());
@@ -103,7 +103,10 @@ fn check(path: &std::path::Path, out: Option<&str>) -> (String, bool) {
             }
         }
     }
-    match run(&paragraphs(&book, |s| Some(pseudo(s))), &ExportSettings { english_layout: true, draft: false }) {
+    match run(
+        &paragraphs(&book, |s| Some(pseudo(s))),
+        &ExportSettings { lang: iveq_types::TargetLang::En, layout: true, draft: false },
+    ) {
         Err(e) => notes.push(format!("translated export: {e}")),
         Ok(done) => {
             if import_epub(done.clone()).is_err() {

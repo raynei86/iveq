@@ -5,7 +5,7 @@ use crate::{
     epub::Epub,
     xhtml::{restore, splice, tag_spans},
 };
-use iveq_types::TokenMap;
+use iveq_types::{TargetLang, TokenMap};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
@@ -18,14 +18,35 @@ pub struct ExportParagraph {
 }
 
 pub struct ExportSettings {
-    /// Horizontal, left-to-right pages marked as English.
-    pub english_layout: bool,
+    pub lang: TargetLang,
+    /// Horizontal, left-to-right pages marked as being in that language.
+    pub layout: bool,
     /// Prefixed to the book title of an unfinished export.
     pub draft: bool,
 }
 
 // EPUBCheck rejects the `direction` property, so it must not be added here.
-const CSS_NAME: &str = "iveq-english.css";
+/// What an export in one language needs. `zh-CN` is what most reading apps know.
+struct Layout {
+    tag: &'static str,
+    id: &'static str,
+    draft: &'static str,
+    /// Fonts of a Japanese book may lack simplified characters.
+    fonts: &'static str,
+}
+
+fn layout(lang: TargetLang) -> Layout {
+    match lang {
+        TargetLang::En => Layout { tag: "en", id: "iveq-english", draft: "[Draft] ", fonts: "" },
+        TargetLang::ZhHans => Layout {
+            tag: "zh-CN",
+            id: "iveq-chinese",
+            draft: "【草稿】",
+            fonts: "html, body, body * {\n  font-family: \"Songti SC\", \"Noto Serif CJK SC\", \"Source Han Serif SC\", SimSun, serif !important;\n}\n",
+        },
+    }
+}
+
 const CSS: &str = "html, body, body * {\n  writing-mode: horizontal-tb !important;\n  -webkit-writing-mode: horizontal-tb !important;\n  -epub-writing-mode: horizontal-tb !important;\n  text-orientation: mixed !important;\n}\n";
 
 type Edits = BTreeMap<String, Vec<(Range<usize>, String)>>;
@@ -37,21 +58,23 @@ pub fn export(
     options: &ExportSettings,
 ) -> Result<Vec<u8>, IngestError> {
     let epub = Epub::open(container)?;
+    let l = layout(options.lang);
+    let css = format!("{}.css", l.id);
     let mut edits: Edits = BTreeMap::new();
     for p in paragraphs {
         let Some(t) = &p.translated else { continue };
         let mut text = restore(&p.source_text, &p.token_map, t)?;
         if options.draft && p.doc_path == epub.opf_path {
-            text = format!("[Draft] {text}");
+            text = format!("{}{text}", l.draft);
         }
         edits.entry(p.doc_path.clone()).or_default().push((p.span.clone(), text));
     }
     let mut added = BTreeMap::new();
     let mut paths: BTreeSet<String> = edits.keys().chain(repaired.keys()).cloned().collect();
-    if options.english_layout {
+    if options.layout {
         paths.extend(epub.documents.iter().filter(|d| d.bytes.is_some()).map(|d| d.path.clone()));
         paths.insert(epub.opf_path.clone());
-        added.insert(sibling(&epub.opf_path, CSS_NAME), CSS.to_string());
+        added.insert(sibling(&epub.opf_path, &css), format!("{CSS}{}", l.fonts));
     }
     let mut changed = BTreeMap::new();
     for path in paths {
@@ -65,11 +88,11 @@ pub fn export(
         };
         let mut list = edits.remove(&path).unwrap_or_default();
         let is_page = epub.documents.iter().any(|d| d.path == path) || epub.nav.as_ref().is_some_and(|n| n.0 == path);
-        if options.english_layout && (is_page || path == epub.opf_path) {
+        if options.layout && (is_page || path == epub.opf_path) {
             let extra = if path == epub.opf_path {
-                opf_layout(&original)
+                opf_layout(&original, &l)
             } else {
-                page_layout(&original, &path, &epub.opf_path)
+                page_layout(&original, &path, &epub.opf_path, &l)
             };
             list.extend(extra);
         }
@@ -89,15 +112,15 @@ pub(crate) fn relative(from: &str, to: &str) -> String {
     "../".repeat(a.len() - 1 - same) + &b[same..].join("/")
 }
 
-fn opf_layout(src: &str) -> Vec<(Range<usize>, String)> {
+fn opf_layout(src: &str, l: &Layout) -> Vec<(Range<usize>, String)> {
     let mut out = Vec::new();
     let mut languages = 0;
     for t in tag_spans(src) {
         match t.name.as_str() {
             "language" if !t.empty => {
-                // The first language becomes English; later ones stay as extra facts.
+                // The first language becomes the new one; later ones stay as extra facts.
                 if languages == 0 {
-                    out.push((t.content.clone(), "en".into()));
+                    out.push((t.content.clone(), l.tag.into()));
                 }
                 languages += 1;
             }
@@ -108,7 +131,7 @@ fn opf_layout(src: &str) -> Vec<(Range<usize>, String)> {
             }
             "manifest" if !t.empty => {
                 let prefix = src[t.open.clone()].trim_start_matches('<').split_once("manifest").map_or("", |(p, _)| p);
-                let item = format!("<{prefix}item id=\"iveq-english\" href=\"{CSS_NAME}\" media-type=\"text/css\"/>");
+                let item = format!("<{prefix}item id=\"{0}\" href=\"{0}.css\" media-type=\"text/css\"/>", l.id);
                 out.push((t.content.end..t.content.end, item));
             }
             _ => {}
@@ -117,20 +140,22 @@ fn opf_layout(src: &str) -> Vec<(Range<usize>, String)> {
     out
 }
 
-fn page_layout(src: &str, path: &str, opf_path: &str) -> Vec<(Range<usize>, String)> {
+fn page_layout(src: &str, path: &str, opf_path: &str, l: &Layout) -> Vec<(Range<usize>, String)> {
     let mut out = Vec::new();
     for t in tag_spans(src) {
         match t.name.as_str() {
             "html" => {
                 for name in ["xml:lang", "lang"] {
                     match t.attribute(src, name) {
-                        Some(a) => out.push((a.value, "en".into())),
-                        None => out.push((t.open.start + 5..t.open.start + 5, format!(" {name}=\"en\""))),
+                        Some(a) => out.push((a.value, l.tag.into())),
+                        None => out.push((t.open.start + 5..t.open.start + 5, format!(" {name}=\"{}\"", l.tag))),
                     }
                 }
             }
             "head" if !t.empty => {
-                let href = relative(path, &sibling(opf_path, CSS_NAME)).replace('&', "&amp;").replace(' ', "%20");
+                let href = relative(path, &sibling(opf_path, &format!("{}.css", l.id)))
+                    .replace('&', "&amp;")
+                    .replace(' ', "%20");
                 let link = format!("<link rel=\"stylesheet\" type=\"text/css\" href=\"{href}\"/>");
                 out.push((t.content.end..t.content.end, link));
                 break;

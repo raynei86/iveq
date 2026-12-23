@@ -67,7 +67,7 @@ export function Glossary({ book, pending, close, show, retry }: Props) {
         {entries.map((e) => (
           <li key={e.id}>
             <div>
-              <strong>{e.targetTerm ?? "(no English yet)"}</strong> <span lang="und">{e.sourceTerm}</span>
+              <strong>{e.targetTerm ?? "(no translation yet)"}</strong> <span lang="und">{e.sourceTerm}</span>
               <small>{[TYPES[e.type], e.pronouns, e.speechStyle, e.supersedesId && "Suggested change to an approved term", e.status !== "approved" && STATUS[e.status]].filter(Boolean).join(", ")}</small>
               {e.notes && <small>{e.notes}</small>}
             </div>
@@ -132,7 +132,7 @@ function Entry({ start, done, retry }: { start: LoreEntry; done: () => void; ret
       <label>Kind<select value={e.type} onChange={(x) => setE({ ...e, type: x.target.value as LoreType })}>{(Object.keys(TYPES) as LoreType[]).map((t) => <option key={t} value={t}>{TYPES[t]}</option>)}</select></label>
       <label>{e.type === "style_rule" ? "Rule" : "Original"}<input required maxLength={500} {...field("sourceTerm")} /></label>
       {e.type !== "style_rule" && <>
-        <label>English<input required={e.status === "approved"} maxLength={500} {...field("targetTerm")} /></label>
+        <label>Translation<input required={e.status === "approved"} maxLength={500} {...field("targetTerm")} /></label>
         <label>Other forms in the original <span className="hint">separated by commas</span><input value={aliases} onChange={(x) => setAliases(x.target.value)} /></label>
       </>}
       {e.type === "character" && <>

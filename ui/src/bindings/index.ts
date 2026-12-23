@@ -82,6 +82,7 @@ export type * from "./StyleBrief";
 export type * from "./StyleExample";
 export type * from "./SummaryKind";
 export type * from "./SummaryView";
+export type * from "./TargetLang";
 export type * from "./TextOrigin";
 export type * from "./TokenBadge";
 export type * from "./TokenDef";

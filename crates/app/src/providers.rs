@@ -260,7 +260,7 @@ impl App {
 
     pub(crate) fn style_get(&self) -> Result<StyleBrief, Fail> {
         let info = self.current()?.store.read(repo::book)?;
-        Ok(info.style.unwrap_or_else(|| prompt::default_style(info.source_lang)))
+        Ok(info.style.unwrap_or_else(|| prompt::default_style(info.source_lang, info.target_lang)))
     }
 
     pub(crate) async fn style_set(&self, brief: StyleBrief) -> Result<(), Fail> {

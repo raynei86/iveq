@@ -78,6 +78,10 @@ impl Test {
     }
 
     async fn import(&self, excluded: &[u32]) -> String {
+        self.import_into(excluded, "en").await
+    }
+
+    async fn import_into(&self, excluded: &[u32], target: &str) -> String {
         let path = self.dir.path().join("novel.txt");
         let mut text = String::new();
         for c in 1..=4 {
@@ -93,7 +97,7 @@ impl Test {
         let preview = self.call("ingest_pick_file", json!({})).await;
         assert_eq!(preview["guessedLang"], "ja");
         let rules = json!({"headingPattern": null, "blankLineParagraphs": null, "excludedChapters": excluded});
-        let options = json!({"title": "Rain", "sourceLang": "ja", "chapterRules": rules});
+        let options = json!({"title": "Rain", "sourceLang": "ja", "targetLang": target, "chapterRules": rules});
         let id = self.call("ingest_commit", json!({"previewId": preview["previewId"], "options": options})).await;
         id.as_str().unwrap().to_string()
     }
@@ -619,7 +623,7 @@ async fn pictures_and_the_place_are_kept() {
     *t.desk.open.lock().unwrap() = Some(file("novel.html"));
     let preview = t.call("ingest_pick_file", json!({})).await;
     let rules = json!({"headingPattern": null, "blankLineParagraphs": null, "excludedChapters": []});
-    let options = json!({"title": "Rain", "sourceLang": "ja", "chapterRules": rules});
+    let options = json!({"title": "Rain", "sourceLang": "ja", "targetLang": "en", "chapterRules": rules});
     let id = t.call("ingest_commit", json!({"previewId": preview["previewId"], "options": options})).await;
     let book = t.call("project_open", json!({"projectId": id})).await;
     assert_eq!(book["place"], Value::Null);
@@ -750,4 +754,54 @@ async fn a_finished_book_grows_from_the_whole_novel() {
     let saved = t.export().await;
     let labels: Vec<_> = saved.chapters[0].paragraphs.iter().map(|p| &p.block.source_text).collect();
     assert!(labels.iter().all(|l| !l.contains('章')), "{labels:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_novel_can_become_chinese() {
+    let mut t = Test::new();
+    t.provider("good", 0).await;
+    let id = t.import_into(&[], "zh-Hans").await;
+    let book = t.call("project_open", json!({"projectId": id})).await;
+    assert_eq!((&book["targetLang"], &book["sourceLang"]), (&json!("zh-Hans"), &json!("ja")));
+    assert_eq!(t.call("library_list", json!({})).await[0]["targetLang"], "zh-Hans");
+    assert_eq!(t.fails("series_add", json!({})).await, ErrorCode::InvalidInput);
+
+    t.start().await;
+    assert_eq!(t.until_stopped().await.1, json!("questions_after_chapter_one"));
+    t.call("job_resume", json!({})).await;
+    assert_eq!(t.until_stopped().await, (JobState::Succeeded, Value::Null));
+    let text = t.call("reader_chapter", json!({"chapterId": "ch01"})).await;
+    let first = text["paragraphs"][1]["text"].as_str().unwrap().to_string();
+    assert!(first.chars().all(|c| c > '\u{3000}'), "{first}");
+    // Within a sentence, as Chinese has no spaces.
+    let r = t.call("rename_preview", json!({"entryId": null, "from": "石头", "to": "岩石"})).await;
+    assert!(!r["matches"].as_array().unwrap().is_empty());
+    let saved = t.export().await;
+    assert_eq!(saved.guessed_lang, Some(iveq_types::SourceLang::Zh));
+
+    // A glossary says which language its translations are in.
+    let file = t.dir.path().join("glossary.json");
+    let entry = json!({"type": "character", "source_term": "黒崎", "target_term": "Kurosaki", "aliases": [], "status": "approved"});
+    let mut glossary =
+        json!({"format": "novel-lorebook", "version": 1, "source_lang": "ja", "target_lang": "en", "entries": [entry]});
+    for (lang, warnings) in [("en", 1), ("zh-Hans", 0)] {
+        glossary["target_lang"] = json!(lang);
+        std::fs::write(&file, glossary.to_string()).unwrap();
+        *t.desk.open.lock().unwrap() = Some(file.clone());
+        let p = t.call("lore_import", json!({})).await;
+        assert_eq!(p["warnings"].as_array().unwrap().len(), warnings, "{p}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chinese_into_chinese_is_refused() {
+    let t = Test::new();
+    let path = t.dir.path().join("zh.txt");
+    std::fs::write(&path, "第1章 山门\n清晨，雾气弥漫在山谷之间。\n他推开了门。\n").unwrap();
+    *t.desk.open.lock().unwrap() = Some(path);
+    let preview = t.call("ingest_pick_file", json!({})).await;
+    let rules = json!({"headingPattern": null, "blankLineParagraphs": null, "excludedChapters": []});
+    let options = json!({"title": "山", "sourceLang": "zh", "targetLang": "zh-Hans", "chapterRules": rules});
+    let args = json!({"previewId": preview["previewId"], "options": options});
+    assert_eq!(t.fails("ingest_commit", args).await, ErrorCode::InvalidInput);
 }

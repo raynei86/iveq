@@ -3,7 +3,7 @@
 use crate::{
     engine::{Engine, Run, Stop},
     lore::Matcher,
-    prompt::{CRITIC, CriticInput, CriticReply, Item, critic_schema, lore_line, parse_reply, readings},
+    prompt::{CriticInput, CriticReply, Item, critic, critic_schema, lore_line, parse_reply, readings},
     qa::needs_no_translation,
     translate::{self, Context, read_only, request},
 };
@@ -209,10 +209,11 @@ async fn critique(
     if paragraphs.is_empty() {
         return Ok(Some(vec![]));
     }
-    let input = CriticInput { glossary: ctx.lore.approved.iter().map(lore_line).collect(), paragraphs };
+    let input =
+        CriticInput { glossary: ctx.lore.approved.iter().map(|l| lore_line(l, run.target)).collect(), paragraphs };
     for _ in 0..2 {
         let schema = ("review", critic_schema());
-        let reply = e.call(run, Stage::Critic, Some(chunk), attempt, CRITIC, &input, 4000, schema).await?;
+        let reply = e.call(run, Stage::Critic, Some(chunk), attempt, critic(run.target), &input, 4000, schema).await?;
         let Ok(reply) = reply else { return Ok(None) };
         if let Some(r) = parse_reply::<CriticReply>(&reply.text) {
             return Ok(Some(r.issues.into_iter().filter_map(|i| known(run, rows, i)).collect()));

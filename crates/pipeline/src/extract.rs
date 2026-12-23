@@ -4,7 +4,7 @@ use crate::{
     chunk::estimate_tokens,
     engine::{Engine, Run, Stop, new_id},
     lore::normalize,
-    prompt::{EXTRACTOR, ExtractEntry, ExtractInput, ExtractReply, ReadOnly, extractor_schema, parse_reply},
+    prompt::{ExtractEntry, ExtractInput, ExtractReply, ReadOnly, extractor, extractor_schema, parse_reply},
 };
 use iveq_store::repo::{self, ChapterRow, NewQuestion, ParagraphRow};
 use iveq_types::*;
@@ -105,7 +105,7 @@ async fn set_state(e: &Engine, chapter: &str, state: &'static str) -> Result<(),
 async fn ask(e: &Engine, run: &Run, attempt: &str, input: &ExtractInput) -> Result<Option<ExtractReply>, Stop> {
     for _ in 0..2 {
         let schema = ("chapter_notes", extractor_schema());
-        match e.call(run, Stage::Extractor, None, attempt, EXTRACTOR, input, 6000, schema).await? {
+        match e.call(run, Stage::Extractor, None, attempt, extractor(run.target), input, 6000, schema).await? {
             Ok(r) => {
                 if let Some(r) = parse_reply::<ExtractReply>(&r.text).filter(|r| !r.story_so_far.trim().is_empty()) {
                     return Ok(Some(r));

@@ -19,13 +19,13 @@ dto! {
     AppError { code: ErrorCode, message: String, retryable: bool, details: Option<serde_json::Value> }
 
     // Library and ingest
-    ProjectCard { id: String, title: String, source_lang: SourceLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String>, reading: Option<String> }
-    ProjectOverview { id: String, title: String, source_lang: SourceLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, translate_through: Option<u32>, place: Option<String> }
-    ChapterNode { id: String, ordinal: u32, title: Option<String>, english_title: Option<String>, chunks: Vec<ChunkNode> }
+    ProjectCard { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String>, reading: Option<String> }
+    ProjectOverview { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, translate_through: Option<u32>, place: Option<String> }
+    ChapterNode { id: String, ordinal: u32, title: Option<String>, translated_title: Option<String>, chunks: Vec<ChunkNode> }
     ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool, clean: bool }
     IngestPreview { preview_id: String, title: String, format: SourceFormat, guessed_lang: Option<SourceLang>, encoding: String, chapters: Vec<DetectedChapter>, warnings: Vec<String> }
     DetectedChapter { title: Option<String>, paragraphs: u32, characters: u32, include: bool }
-    IngestOptions { title: String, source_lang: SourceLang, chapter_rules: ChapterRules }
+    IngestOptions { title: String, source_lang: SourceLang, target_lang: TargetLang, chapter_rules: ChapterRules }
     // Heading pattern applies to TXT imports only.
     ChapterRules { heading_pattern: Option<String>, blank_line_paragraphs: Option<bool>, excluded_chapters: Vec<u32> }
 

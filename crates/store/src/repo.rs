@@ -31,6 +31,7 @@ pub struct NewBook {
     pub id: String,
     pub title: String,
     pub source_lang: SourceLang,
+    pub target_lang: TargetLang,
     pub format: SourceFormat,
     pub container: Vec<u8>,
     pub repaired: BTreeMap<String, String>,
@@ -55,8 +56,8 @@ pub struct NewParagraph {
 pub fn create_book(tx: &Transaction, b: &NewBook) -> Result<()> {
     let t = now();
     tx.execute(
-        "INSERT INTO projects(id,title,source_lang,target_lang,source_format,created_at,updated_at) VALUES(?1,?2,?3,'en',?4,?5,?5)",
-        params![b.id, b.title, b.source_lang.as_str(), b.format.as_str(), t],
+        "INSERT INTO projects(id,title,source_lang,target_lang,source_format,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6)",
+        params![b.id, b.title, b.source_lang.as_str(), b.target_lang.as_str(), b.format.as_str(), t],
     )?;
     let mut file = tx.prepare("INSERT INTO source_files(project_id,role,path,sha256,bytes) VALUES(?1,?2,?3,'',?4)")?;
     file.execute(params![b.id, "original", "book.epub", b.container])?;
@@ -172,16 +173,18 @@ pub struct BookInfo {
     pub id: String,
     pub title: String,
     pub source_lang: SourceLang,
+    pub target_lang: TargetLang,
     pub format: SourceFormat,
     pub style: Option<StyleBrief>,
 }
 
 pub fn book(db: &Connection) -> Result<BookInfo> {
-    Ok(db.query_row("SELECT id,title,source_lang,source_format,style_brief FROM projects", [], |r| {
+    Ok(db.query_row("SELECT id,title,source_lang,source_format,style_brief,target_lang FROM projects", [], |r| {
         Ok(BookInfo {
             id: r.get(0)?,
             title: r.get(1)?,
             source_lang: parse(&r.get::<_, String>(2)?)?,
+            target_lang: parse(&r.get::<_, String>(5)?)?,
             format: parse(&r.get::<_, String>(3)?)?,
             style: match r.get::<_, String>(4)?.as_str() {
                 "{}" => None,
@@ -1137,7 +1140,7 @@ pub fn chapter_tree(db: &Connection) -> Result<Vec<ChapterNode>> {
             id,
             ordinal: r.get(1)?,
             title: r.get(2)?,
-            english_title: r.get::<_, Option<String>>(3)?.map(|t| plain_text(&t)),
+            translated_title: r.get::<_, Option<String>>(3)?.map(|t| plain_text(&t)),
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

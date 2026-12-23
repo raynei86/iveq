@@ -22,6 +22,7 @@ macro_rules! text_enum {
 }
 
 text_enum!(SourceLang { Ja = "ja", Zh = "zh", Ko = "ko" });
+text_enum!(TargetLang { En = "en", ZhHans = "zh-Hans" });
 text_enum!(SourceFormat { Epub = "epub", Html = "html", Txt = "txt" });
 text_enum!(ViewMode { Reader = "reader", Editor = "editor" });
 text_enum!(ChunkStatus {
@@ -133,6 +134,20 @@ impl ChunkStatus {
                 // edited, un-approved, or sent back with comments
                 | (Approved, Translated | Pending)
         )
+    }
+}
+
+impl TargetLang {
+    /// Chinese into Chinese is no translation.
+    pub fn suits(self, source: SourceLang) -> bool {
+        self != Self::ZhHans || source != SourceLang::Zh
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::En => "English",
+            Self::ZhHans => "Chinese",
+        }
     }
 }
 

@@ -28,6 +28,7 @@ async fn book(issues: Vec<NewIssue>) -> (tempfile::TempDir, Store) {
         id: "b".into(),
         title: "t".into(),
         source_lang: SourceLang::Ja,
+        target_lang: TargetLang::En,
         format: SourceFormat::Txt,
         container: vec![],
         repaired: BTreeMap::new(),

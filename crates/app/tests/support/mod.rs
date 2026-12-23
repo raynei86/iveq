@@ -102,7 +102,7 @@ pub fn chat_reply(body: &[u8]) -> Value {
     let name = v["response_format"]["json_schema"]["name"].as_str().unwrap_or("translation");
     let request = ChatRequest {
         model: String::new(),
-        system: String::new(),
+        system: v["messages"][0]["content"].as_str().unwrap_or_default().into(),
         user: v["messages"][1]["content"].as_str().unwrap().into(),
         temperature: None,
         thinking: false,

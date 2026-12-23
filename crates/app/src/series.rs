@@ -69,7 +69,10 @@ impl App {
 
     /// Lets the person choose files and puts them after the volumes already there.
     pub(crate) async fn series_add(&self) -> Result<Option<SeriesView>, Fail> {
-        self.idle_book()?;
+        if self.idle_book()?.store.read(repo::book)?.target_lang != TargetLang::En {
+            let why = "Earlier volumes can only be added to a book that is translated into English.";
+            return Err(Fail::new(ErrorCode::InvalidInput, why));
+        }
         let mut paths = self.s.host.pick_volumes().await;
         if paths.is_empty() {
             return Ok(None);

@@ -80,7 +80,7 @@ fn vertical_japanese_becomes_a_readable_english_book() {
             ("第一章", "Chapter 1"),
             ("黒崎は「[[TAG_01]]待て[[/TAG_01]]」と言った。", "“[[TAG_01]]Wait[[/TAG_01]],” said Kurosaki."),
         ],
-        &ExportSettings { english_layout: true, draft: true },
+        &ExportSettings { lang: TargetLang::En, layout: true, draft: true },
     );
     let page = read(&out, "OPS/text/a b.xhtml");
     assert!(page.contains("<p>“<em>Wait</em>,” said Kurosaki.</p>"), "{page}");
@@ -106,7 +106,11 @@ fn broken_and_old_encodings_are_repaired_with_a_warning() {
     assert_eq!(texts(&b)[1..], [vec!["一[[TAG_01/]]二", "三\u{a0}[[TAG_01]]四[[/TAG_01]]"], vec!["猫である"]]);
     assert_eq!(b.warnings.len(), 2);
     let page = read(
-        &translate(&b, &[("猫である", "I am a cat")], &ExportSettings { english_layout: false, draft: false }),
+        &translate(
+            &b,
+            &[("猫である", "I am a cat")],
+            &ExportSettings { lang: TargetLang::En, layout: false, draft: false },
+        ),
         "OPS/s.xhtml",
     );
     assert!(page.contains("I am a cat") && page.contains(r#"encoding="utf-8""#), "{page}");
@@ -260,7 +264,7 @@ fn chapters_are_added_without_touching_the_old_ones() {
                     translated: Some(p.block.source_text.clone()),
                 })
                 .collect();
-            let options = ExportSettings { english_layout: true, draft: false };
+            let options = ExportSettings { lang: TargetLang::En, layout: true, draft: false };
             let out = export(a.container.clone(), &a.repaired, &paragraphs, &options).unwrap();
             assert_eq!(import_epub(out).unwrap().chapters.len(), after.chapters.len());
             let twice = append(a.container, a.repaired, built(), &[2].into()).unwrap();
@@ -307,4 +311,19 @@ fn known_chapters_are_recognised() {
     assert_eq!(old.iter().map(|x| x.0.as_str()).collect::<String>(), book[1][4]);
     assert!(new.contains(&("した".into(), true)) || new.iter().any(|x| x.1), "{new:?}");
     assert!(!new[0].1, "the start is the same");
+}
+
+#[test]
+fn a_chinese_export_is_marked_as_chinese() {
+    let b = import_epub(epub(&[("a.xhtml", VERTICAL.as_bytes())])).unwrap();
+    let options = ExportSettings { lang: TargetLang::ZhHans, layout: true, draft: true };
+    let out = translate(&b, &[("吾輩", "我是"), ("第一章", "第1章")], &options);
+    let page = read(&out, "OPS/a.xhtml");
+    assert!(page.contains(r#"xml:lang="zh-CN""#) && page.contains(r#"href="iveq-chinese.css""#), "{page}");
+    let opf = read(&out, "OPS/book.opf");
+    for want in ["【草稿】我是", "<dc:language>zh-CN<", r#"direction="ltr""#, r#"id="iveq-chinese""#] {
+        assert!(opf.contains(want), "{want} not in {opf}");
+    }
+    let css = read(&out, "OPS/iveq-chinese.css");
+    assert!(css.contains("horizontal-tb") && css.contains("Songti SC"));
 }

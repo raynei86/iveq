@@ -100,7 +100,7 @@ pub(crate) async fn prepare(e: &Engine, run: &Arc<Run>) -> Result<(), Stop> {
         .store
         .write(move |tx| {
             series::finish(tx, &entries, recap.as_deref())?;
-            let mut style = info.style.unwrap_or_else(|| default_style(lang));
+            let mut style = info.style.unwrap_or_else(|| default_style(lang, info.target_lang));
             if let Some((voice, passages)) = voice.filter(|_| style.voice.is_none()) {
                 (style.voice, style.passages) = (Some(voice), passages);
                 repo::set_style(tx, &style)?;

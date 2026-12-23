@@ -75,7 +75,7 @@ fn check(mut e: LoreEntry) -> Result<LoreEntry, Fail> {
         return Err(invalid("Terms cannot contain formatting marks."));
     }
     if e.status == LoreStatus::Approved && e.target_term.is_none() && e.entry_type != LoreType::StyleRule {
-        return Err(invalid("Please enter the English term."));
+        return Err(invalid("Please enter the translation."));
     }
     Ok(e)
 }
@@ -417,6 +417,11 @@ impl App {
         if file.source_lang != info.source_lang.as_str() {
             warnings.push("This glossary was made for a book in another language.".into());
         }
+        if file.target_lang != info.target_lang.as_str() {
+            let name = info.target_lang.name();
+            warnings
+                .push(format!("The translations in this glossary are not in {name}, like this book. Check each one."));
+        }
         for i in file.entries {
             let e = LoreEntry {
                 id: new_id("lore"),
@@ -515,7 +520,7 @@ impl App {
             format: "novel-lorebook".into(),
             version: 1,
             source_lang: info.source_lang.as_str().into(),
-            target_lang: "en".into(),
+            target_lang: info.target_lang.as_str().into(),
             entries,
         };
         books::write_whole(&path, &serde_json::to_vec_pretty(&file).expect("plain data serializes"))?;

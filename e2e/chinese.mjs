@@ -1,0 +1,80 @@
+// A Japanese novel into Simplified Chinese: choosing the language, reading,
+// correcting, renaming and saving. Usage: node e2e/chinese.mjs [SCREENSHOT_DIR]
+import { readdirSync, readFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
+import { join } from "node:path";
+import { session } from "./session.mjs";
+
+const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 50;
+const chapter = (c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 12 }, (_, p) =>
+  `　黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n`).join("");
+const { page, shot, see, run, call, url, dir } = await session({ port: PORT, name: "novel.txt", delay: 5, content: [1, 2].map(chapter).join("") });
+const button = (name, exact = true) => page.getByRole("button", { name, exact });
+const into = () => page.getByLabel(/^Translate into/);
+
+/** Every file in a zip whose name matches, as text. */
+function unzip(bytes, match) {
+  const out = [];
+  let at = bytes.readUInt32LE(bytes.length - 6);
+  while (bytes.readUInt32LE(at) === 0x02014b50) {
+    const [method, size, name, extra, comment, start] = [bytes.readUInt16LE(at + 10), bytes.readUInt32LE(at + 20), bytes.readUInt16LE(at + 28), bytes.readUInt16LE(at + 30), bytes.readUInt16LE(at + 32), bytes.readUInt32LE(at + 42)];
+    if (match.test(bytes.toString("utf8", at + 46, at + 46 + name))) {
+      const from = start + 30 + bytes.readUInt16LE(start + 26) + bytes.readUInt16LE(start + 28);
+      const data = bytes.subarray(from, from + size);
+      out.push((method === 8 ? inflateRawSync(data) : data).toString());
+    }
+    at += 46 + name + extra + comment;
+  }
+  return out;
+}
+
+await run(async () => {
+  const p = await call("provider_save", { config: { id: "", name: "Test", kind: "openai_compatible", baseUrl: `http://127.0.0.1:${PORT + 1}/v1`, hasKey: false, maxConcurrency: 2 } });
+  await call("provider_set_key", { id: p.id, key: "good", storage: "session" });
+  for (const stage of ["translator", "extractor", "critic"]) await call("stage_settings_set", { settings: { stage, providerId: p.id, model: "mock-model", temperature: null, thinking: false } });
+  await page.goto(url);
+  await button("Add a book").click();
+
+  // English unless chosen otherwise, and nothing but English for a Chinese book.
+  if (await into().inputValue() !== "en") throw new Error("English is not the default");
+  await into().selectOption("zh-Hans");
+  await page.getByLabel("Original language").selectOption("zh");
+  if (await into().locator("option").count() !== 1 || await into().inputValue() !== "en") throw new Error("Chinese is offered for a Chinese book");
+  await page.getByLabel("Original language").selectOption("ja");
+  if (await into().inputValue() !== "zh-Hans") throw new Error("the choice was lost");
+  await shot("import");
+  await button("Add to my books").click();
+  await button("Start translating").waitFor();
+  if (await page.getByText("Does this continue a series?").count()) throw new Error("earlier volumes are offered");
+  await button("Start translating").click();
+  await button(/^Continue without/).click();
+  await see("Finished.");
+
+  if (await page.locator("article").getAttribute("lang") !== "zh-Hans") throw new Error("the text is not marked as Chinese");
+  const text = await page.locator(".passage.body").nth(1).innerText();
+  if (!/\p{Script=Han}/u.test(text) || /[a-z]{4}/.test(text)) throw new Error(`not Chinese: ${text}`);
+  await shot("reader");
+
+  await button("Editor").click();
+  const row = page.locator(".pair").nth(1);
+  await row.click();
+  if (await page.locator(".target").first().getAttribute("lang") !== "zh-Hans") throw new Error("the Editor text is not marked as Chinese");
+  await shot("editor");
+  await button("Your books").click();
+  await see("Japanese to Simplified Chinese");
+  await shot("shelf");
+
+  // The next book starts with the same choice.
+  await button("Add a book").click();
+  if (await into().inputValue() !== "zh-Hans") throw new Error("the choice was not remembered");
+  await button("Cancel").click();
+  await page.locator(".book").click();
+  await button("Reader").click();
+  await button("Save as EPUB").click();
+  await page.locator(".drawer").getByRole("button", { name: /^Save/ }).first().click();
+  await see("Saved to");
+  const file = readdirSync(join(dir, "saved")).find((f) => f.endsWith(".epub"));
+  const [opf] = unzip(readFileSync(join(dir, "saved", file)), /\.opf$/);
+  if (!opf.includes(">zh-CN<")) throw new Error(`the book is not marked as Chinese: ${opf}`);
+  console.log("chinese journey passed");
+});

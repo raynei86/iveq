@@ -66,7 +66,7 @@ await run(async () => {
   await press("Add a term");
   await reach(/^Original/);
   await page.keyboard.type("朽木");
-  await reach(/^English/);
+  await reach(/^Translation/);
   await page.keyboard.type("Kuchiki");
   await key("Enter");
   await see(/mentions? this term/);
@@ -114,7 +114,7 @@ await run(async () => {
   await press("Skip to the text");
   if ((await focused()).id !== id) throw new Error("the place was not kept");
   await key("Enter");
-  await reach("English text");
+  await reach("Translation");
   await key("Enter");
   await row.getByText("Your text").waitFor();
   await shot("edited");

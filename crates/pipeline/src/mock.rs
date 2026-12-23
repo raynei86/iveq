@@ -60,10 +60,11 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
     let list = |key: &str| input[key].as_array().cloned().unwrap_or_default();
     match r.schema_name {
         "translation" => {
+            let chinese = r.system.contains("Simplified Chinese");
             let paragraphs: Vec<Value> = (list("translate").iter())
                 .filter_map(|p| {
                     let source = p["text"].as_str()?;
-                    let mut text = pseudo(source);
+                    let mut text = pseudo(source, chinese);
                     if !p["reviewer_comments"].is_null() {
                         text = format!("Revised. {text}");
                     }
@@ -71,7 +72,7 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
                         match dice(source) % 3 {
                             0 => return None,
                             1 => text += "<t99/>",
-                            _ => text += "漢字",
+                            _ => text += if chinese { "カナ" } else { "漢字" },
                         }
                     }
                     Some(json!({"id": p["id"], "text": text}))
@@ -164,8 +165,10 @@ fn dice(s: &str) -> u32 {
     u32::from_str_radix(&hash_hex(s.as_bytes())[..7], 16).unwrap()
 }
 
-/// English-looking text about as long as a real translation, with markers kept.
-fn pseudo(wire: &str) -> String {
+/// English- or Chinese-looking text about as long as a real translation, with markers kept.
+fn pseudo(wire: &str, chinese: bool) -> String {
+    const CHINESE: [&str; 12] =
+        ["他", "雨", "落在", "古老的", "石头", "上", "等着", "早晨", "静静地", "来了", "门下", "黑夜"];
     const WORDS: [&str; 12] =
         ["the", "rain", "fell", "on", "old", "stones", "while", "he", "waited", "for", "morning", "quietly"];
     let stored = Wire::Xml.decode(wire);
@@ -175,6 +178,11 @@ fn pseudo(wire: &str) -> String {
             Piece::Text(t) if needs_no_translation(t) => t.to_string(),
             Piece::Text(t) => {
                 let (want, mut n, mut out) = (t.chars().count() * 3, dice(t) as usize, String::new());
+                // Three bytes each, so about as many characters as the source.
+                while chinese && out.len() < want {
+                    out += CHINESE[n % 12];
+                    n = n / 5 + n % 97 + 7;
+                }
                 while out.len() < want {
                     out = out + WORDS[n % 12] + " ";
                     n = n / 5 + n % 97 + 7;

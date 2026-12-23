@@ -36,7 +36,15 @@ async fn book(hook: Option<Hook>) -> Book {
     }
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("b.iveq")).unwrap();
-    save_new(&store, "b", SourceLang::Ja, import_html(html.into_bytes(), "b", &|_| None).unwrap(), &[]).await.unwrap();
+    save_new(
+        &store,
+        "b",
+        (SourceLang::Ja, TargetLang::En),
+        import_html(html.into_bytes(), "b", &|_| None).unwrap(),
+        &[],
+    )
+    .await
+    .unwrap();
     let mock = Arc::new(Mock { hook, ..Mock::default() });
     let model =
         StageModel { chat: mock.clone(), model: "m".into(), thinking: false, temperature: Some(0.2), price: None };

@@ -2,6 +2,7 @@
 //!
 //! iveq-headless INPUT OUTPUT.epub ja|zh|ko [--mock MILLISECONDS] [--stop-after-first]
 //!               [--limit DOLLARS] [--no-critic] [--earlier VOLUME.txt,...] [--approve-names]
+//!               [--into zh-Hans]
 //!
 //! `--earlier` adds the English of earlier volumes. The run stops once their names
 //! are matched and prints them; `--approve-names` approves them all and goes on.
@@ -34,6 +35,11 @@ async fn main() -> Result<(), AnyError> {
     };
     let (input, output, lang) = (Path::new(input), Path::new(output), lang.parse::<SourceLang>()?);
 
+    let into = option("--into").map_or(Ok(TargetLang::En), |t| t.parse())?;
+    if !into.suits(lang) {
+        return Err("a Chinese book cannot be translated into Chinese".into());
+    }
+
     let store = Store::open(&output.with_extension("iveq"))?;
     if store.read(|db| Ok(db.query_row("SELECT count(*) FROM projects", [], |r| r.get::<_, u32>(0))?))? == 0 {
         let bytes = std::fs::read(input)?;
@@ -47,7 +53,7 @@ async fn main() -> Result<(), AnyError> {
                 safe.then(|| std::fs::read(folder.join(p)).ok())?
             })?,
         };
-        save_new(&store, "book", lang, book, &[]).await?;
+        save_new(&store, "book", (lang, into), book, &[]).await?;
         let mut earlier = vec![];
         for path in option("--earlier").iter().flat_map(|o| o.split(',')) {
             let title = Path::new(path).file_stem().unwrap_or_default().to_string_lossy();

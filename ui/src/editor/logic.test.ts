@@ -4,7 +4,7 @@ import { drafts, insertion, matches, nextChapter, repairs, summary, withoutToken
 
 const part = (status: ChunkNode["status"], more: Partial<ChunkNode> = {}): ChunkNode =>
   ({ id: "x", ordinal: 0, status, criticState: "passed", openIssues: 0, stale: false, clean: false, ...more });
-const chapter = (id: string, ...chunks: ChunkNode[]): ChapterNode => ({ id, ordinal: 1, title: null, englishTitle: null, chunks });
+const chapter = (id: string, ...chunks: ChunkNode[]): ChapterNode => ({ id, ordinal: 1, title: null, translatedTitle: null, chunks });
 
 test("chapters are found by what is left to do", () => {
   const done = chapter("a", part("approved", { openIssues: 2 }));

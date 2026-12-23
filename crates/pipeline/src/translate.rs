@@ -236,8 +236,8 @@ pub(crate) async fn request(
         let input = TranslateInput {
             story_so_far: ctx.story.clone(),
             recent_chapters: ctx.recent.clone(),
-            glossary: ctx.lore.approved.iter().map(lore_line).collect(),
-            unconfirmed_suggestions: ctx.lore.pending.iter().map(lore_line).collect(),
+            glossary: ctx.lore.approved.iter().map(|l| lore_line(l, run.target)).collect(),
+            unconfirmed_suggestions: ctx.lore.pending.iter().map(|l| lore_line(l, run.target)).collect(),
             read_only: ctx.read_only.clone(),
             translate: batch.clone(),
         };
@@ -262,7 +262,7 @@ pub(crate) async fn request(
         for (p, _) in sent {
             match checked.good.remove(&p.id) {
                 Some(text) => {
-                    let problems = check_text(run.lang, &p.source_text, &text, &allowed);
+                    let problems = check_text(run.lang, run.target, &p.source_text, &text, &allowed);
                     if problems.is_empty() {
                         good.insert(p.id.clone(), text);
                     } else {

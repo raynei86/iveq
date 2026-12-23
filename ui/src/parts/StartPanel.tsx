@@ -6,7 +6,7 @@ import { Problem, useAction } from "./basics";
 import { EarlierVolumes } from "./Series";
 
 const TONES = [
-  { name: "Natural", about: "Reads like a modern English novel", tone: "Natural, vivid modern fiction. Match the register of each speaker." },
+  { name: "Natural", about: "Reads like a modern novel", tone: "Natural, vivid modern fiction. Match the register of each speaker." },
   { name: "Light and casual", about: "Good for light novels and web novels", tone: "Light, casual and quick to read, with lively, contemporary dialogue. Keep jokes funny." },
   { name: "Literary", about: "Closer to the original's rhythm", tone: "Literary and precise. Keep the rhythm, imagery and restraint of the original rather than smoothing it out." },
 ] as const;
@@ -34,7 +34,7 @@ export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () =
     <section className="start">
       <h2>Translate this book</h2>
       <p>{count(book.chapters.length, "section")}. iveq translates the first chapter, then stops to ask you about names. After that it stays two chapters ahead of you as you read.</p>
-      <EarlierVolumes book={book.id} />
+      {book.targetLang === "en" && <EarlierVolumes book={book.id} />}
       <fieldset>
         <legend>How should it read?</legend>
         <div className="choices">

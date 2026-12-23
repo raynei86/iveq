@@ -1,4 +1,5 @@
 import type { Place } from "../App";
+import { TARGETS } from "../lib/target";
 import { call } from "../ipc/client";
 import { client, useBooks, useLive, useStages } from "../lib/state";
 import { useState } from "react";
@@ -40,8 +41,8 @@ export function Library({ go }: { go: (p: Place) => void }) {
       <Problem>{act.error}</Problem>
       {books.isSuccess && list.length === 0 && (
         <section className="welcome">
-          <h2>Read Japanese, Chinese and Korean novels in English</h2>
-          <p>Add a novel as an EPUB, TXT or HTML file. iveq translates it chapter by chapter, and you can read each chapter as soon as it is ready.</p>
+          <h2>Read Japanese, Chinese and Korean novels in English or Chinese</h2>
+          <p>Add a novel as an EPUB, TXT or HTML file. iveq translates it into English or Simplified Chinese, chapter by chapter, and you can read each chapter as soon as it is ready.</p>
           <div className="row"><button className="main" onClick={add} disabled={act.busy}>{act.busy ? "Opening…" : "Add a book"}</button></div>
           {stages.isSuccess && stages.data.length === 0 && (
             <p className="hint">Translating needs an account with an AI service. You can look around first and <button className="link" onClick={() => go({ at: "setup", back: { at: "library" } })}>set that up</button> later.</p>
@@ -61,7 +62,7 @@ export function Library({ go }: { go: (p: Place) => void }) {
             <li key={b.id}>
               <button className="book" onClick={() => go({ at: "book", id: b.id })}>
                 <strong>{b.title}</strong>
-                <span>{LANGUAGE[b.sourceLang]}</span>
+                <span>{LANGUAGE[b.sourceLang]} to {TARGETS[b.targetLang]}</span>
                 <span className="meter" aria-hidden="true"><i style={{ width: `${part * 100}%` }} /></span>
                 <span>{part === 0 ? "Not started" : part === 1 ? "Finished" : `${Math.floor(part * 100)}% translated`}</span>
               </button>

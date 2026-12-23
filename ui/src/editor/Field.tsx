@@ -1,3 +1,4 @@
+import { useTarget } from "../lib/target";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
@@ -22,6 +23,7 @@ export function Field(props: Props) {
   // The editor is made once; it always calls the newest handlers.
   const now = useRef(props);
   now.current = props;
+  const lang = useTarget();
   useEffect(() => {
     const run = (f: () => void) => () => { f(); return true; };
     const v = new EditorView({
@@ -39,7 +41,7 @@ export function Field(props: Props) {
           history(),
           keymap.of([...historyKeymap, ...defaultKeymap]),
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ "aria-label": "English text", spellcheck: "true", lang: "en" }),
+          EditorView.contentAttributes.of({ "aria-label": "Translation", spellcheck: "true", lang }),
           // Pasted line breaks become spaces: a passage is one paragraph.
           EditorState.transactionFilter.of((tr) => {
             if (!tr.docChanged || tr.newDoc.lines === 1) return tr;

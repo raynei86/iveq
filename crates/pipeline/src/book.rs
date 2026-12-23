@@ -25,14 +25,15 @@ pub enum BookError {
 pub async fn save_new(
     store: &Store,
     id: &str,
-    lang: SourceLang,
+    lang: (SourceLang, TargetLang),
     book: Book,
     excluded: &[u32],
 ) -> Result<(), StoreError> {
     let new = repo::NewBook {
         id: id.into(),
         title: book.title,
-        source_lang: lang,
+        source_lang: lang.0,
+        target_lang: lang.1,
         format: book.format,
         container: book.container,
         repaired: book.repaired,
@@ -130,14 +131,14 @@ pub fn blockers(store: &Store, mode: ExportMode) -> Result<Vec<(String, ChunkSta
     })
 }
 
-pub async fn export_book(store: &Store, mode: ExportMode, english_layout: bool) -> Result<Vec<u8>, BookError> {
+pub async fn export_book(store: &Store, mode: ExportMode, layout: bool) -> Result<Vec<u8>, BookError> {
     let stopped = blockers(store, mode)?.len();
     if stopped > 0 {
         return Err(BookError::NotReady(stopped));
     }
-    let (container, repaired, paragraphs) = store.read(|db| {
+    let (container, repaired, paragraphs, lang) = store.read(|db| {
         let (container, repaired) = repo::source_files(db)?;
-        Ok((container, repaired, repo::all_paragraphs(db)?))
+        Ok((container, repaired, repo::all_paragraphs(db)?, repo::book(db)?.target_lang))
     })?;
     let paragraphs: Vec<ExportParagraph> = (paragraphs.into_iter())
         .map(|p| ExportParagraph {
@@ -148,7 +149,7 @@ pub async fn export_book(store: &Store, mode: ExportMode, english_layout: bool) 
             translated: p.translated,
         })
         .collect();
-    let settings = ExportSettings { english_layout, draft: mode == ExportMode::Draft };
+    let settings = ExportSettings { lang, layout, draft: mode == ExportMode::Draft };
     let bytes = tokio::task::spawn_blocking(move || export(container, &repaired, &paragraphs, &settings))
         .await
         .expect("export does not panic")?;

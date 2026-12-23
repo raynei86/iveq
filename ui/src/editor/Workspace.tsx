@@ -18,7 +18,7 @@ import { type Filter, matches, summary } from "./logic";
 
 const FILTERS: Record<Filter, string> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
 type Panel = "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
-const name = (c: ChapterNode) => (c.ordinal === 0 ? "Titles and contents" : c.englishTitle ?? c.title ?? `Section ${c.ordinal}`);
+const name = (c: ChapterNode) => (c.ordinal === 0 ? "Titles and contents" : c.translatedTitle ?? c.title ?? `Section ${c.ordinal}`);
 
 export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
   const tree = useTree(b.id);
@@ -69,7 +69,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
           {shown.map((c) => (
             <li key={c.id}>
               <button aria-current={c.id === chapter ? "page" : undefined} className={summary(c) === "not yet" ? "waiting" : ""} onClick={() => show(c.id)}>
-                <span>{name(c)}</span><small>{summary(c)}</small>
+                <span lang={c.ordinal === 0 ? undefined : c.translatedTitle ? b.targetLang : "und"}>{name(c)}</span><small>{summary(c)}</small>
               </button>
             </li>
           ))}

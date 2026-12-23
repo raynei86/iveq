@@ -1,3 +1,4 @@
+import { useTarget } from "../lib/target";
 import { useEffect, useRef, useState } from "react";
 import type { AppError, ChunkView, ParagraphView, QaIssue, ReviewComment, TokenBadge, TokenIssue } from "../bindings";
 import { call } from "../ipc/client";
@@ -34,12 +35,13 @@ interface Props {
 }
 
 export function Row({ book, part, p, active, mode, select, setMode, approve }: Props) {
+  const lang = useTarget();
   const draft = active || p.translatedText !== null ? drafts.get(book, p.id) : null;
   const classes = ["pair", p.kind, active && "active", p.issues.some((i) => i.severity === "major") && part.status !== "approved" && "flagged"].filter(Boolean).join(" ");
   return (
     <div id={p.id} className={classes} role="group" aria-label={`Passage ${p.id.split("_p")[1]}`} tabIndex={active ? 0 : -1} onFocus={() => { if (!active) select(); }}>
       <p className="source" lang="und"><Marked text={p.sourceText} tokens={p.tokens} /></p>
-      <div className="target" lang="en">
+      <div className="target" lang={lang}>
         {mode === "edit" ? <Edit book={book} p={p} close={() => setMode("read")} approve={approve} /> : (
           <p onClick={() => { if (window.getSelection()?.isCollapsed !== false) { select(); setMode("edit"); } }}>
             {p.translatedText === null ? <span className="hint">{part.status === "qa_failed_deterministic" ? "Could not be translated" : "Not translated yet"}</span> : <Marked text={p.translatedText} tokens={p.tokens} />}

@@ -71,7 +71,10 @@ impl App {
         for b in self.s.library.books()? {
             let path = self.book_path(&b.file);
             let counts = |store: &Store| {
-                store.read(|db| Ok((repo::book(db)?.source_lang, repo::progress(db)?, repo::reading(db)?)))
+                store.read(|db| {
+                    let b = repo::book(db)?;
+                    Ok(((b.source_lang, b.target_lang), repo::progress(db)?, repo::reading(db)?))
+                })
             };
             let read = match &open {
                 Some(o) if o.id == b.id => counts(&o.store),
@@ -79,11 +82,13 @@ impl App {
                 _ => Err(StoreError::NotFound(b.file.clone())),
             };
             // One damaged book must not hide the others.
-            let (source_lang, (done_chunks, total_chunks), reading) = read.unwrap_or((SourceLang::Ja, (0, 0), None));
+            let missing = ((SourceLang::Ja, TargetLang::En), (0, 0), None);
+            let ((source_lang, target_lang), (done_chunks, total_chunks), reading) = read.unwrap_or(missing);
             out.push(ProjectCard {
                 id: b.id,
                 title: b.title,
                 source_lang,
+                target_lang,
                 done_chunks,
                 total_chunks,
                 last_opened_at: b.last_opened_at,
@@ -170,6 +175,7 @@ impl App {
                 id: o.id.clone(),
                 title: o.title.clone(),
                 source_lang: info.source_lang,
+                target_lang: info.target_lang,
                 source_format: info.format,
                 view: policy,
                 chapters,
@@ -255,6 +261,9 @@ impl App {
     }
 
     pub(crate) async fn ingest_commit(&self, preview: String, o: IngestOptions) -> Result<String, Fail> {
+        if !o.target_lang.suits(o.source_lang) {
+            return Err(Fail::new(ErrorCode::InvalidInput, "A Chinese book can only be translated into English."));
+        }
         let (path, kept) = {
             let mut imports = self.s.imports.lock().unwrap();
             let gone = || Fail::new(ErrorCode::NotFound, "Please choose the file again.");
@@ -280,7 +289,7 @@ impl App {
         let id = new_id("book");
         let file = format!("{id}.iveq");
         let store = Store::open(&self.book_path(&file))?;
-        save_new(&store, &id, o.source_lang, book, &excluded).await?;
+        save_new(&store, &id, (o.source_lang, o.target_lang), book, &excluded).await?;
         if title != original {
             // A title the person typed is the title; no need to translate it.
             let typed = title.clone();

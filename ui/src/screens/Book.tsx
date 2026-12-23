@@ -4,6 +4,7 @@ import type { Place } from "../App";
 import type { ChapterNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { client, count, explain, forgetBook, useBook, useChapter, useLive } from "../lib/state";
+import { Target, useTarget } from "../lib/target";
 import { useLook } from "../lib/look";
 import { chapterOf, lastPlace, placeIn, remember } from "../lib/place";
 import { Workspace } from "../editor/Workspace";
@@ -49,11 +50,11 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
   if (book.error) return <main className="page narrow"><Problem>{explain(book.error)}</Problem><button onClick={back}>Back to your books</button></main>;
   if (!book.data) return <main className="page"><p>Opening…</p></main>;
   const b = book.data;
-  if (b.view === "editor") return <Workspace book={b} back={back} setup={setup} />;
+  if (b.view === "editor") return <Target value={b.targetLang}><Workspace book={b} back={back} setup={setup} /></Target>;
   const shown = b.chapters.find((c) => c.id === open);
 
   return (
-    <div className="reader">
+    <Target value={b.targetLang}><div className="reader">
       <nav aria-label="Chapters">
         <button className="quiet" onClick={back}>Your books</button>
         <h1>{b.title}</h1>
@@ -64,7 +65,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
             return (
               <li key={c.id}>
                 <button aria-current={c.id === open ? "page" : undefined} className={state} onClick={() => show(c.id)}>
-                  <span>{c.englishTitle ?? c.title ?? `Section ${c.ordinal}`}</span>
+                  <span lang={c.translatedTitle ? b.targetLang : "und"}>{c.translatedTitle ?? c.title ?? `Section ${c.ordinal}`}</span>
                   {state !== "ready" && <small>{state === "working" ? "in progress" : "not yet"}</small>}
                 </button>
               </li>
@@ -87,7 +88,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
       {panel === "uncertain" && <Uncertain book={id} close={() => setPanel(null)} show={show} />}
       {panel === "look" && <Appearance close={() => setPanel(null)} />}
       {panel === "export" && <Export close={() => setPanel(null)} />}
-    </div>
+    </div></Target>
   );
 }
 
@@ -111,6 +112,7 @@ function Tools({ b, setPanel, started }: { b: ProjectOverview; setPanel: (p: Pan
 function Chapter({ book, chapter, target, start, show }: { book: string; chapter: string; target: string | null; start: string | null; show: (c: string) => void }) {
   const q = useChapter(book, chapter);
   const pictures = useQuery({ queryKey: ["pictures", book, chapter], queryFn: () => call("chapter_pictures", { chapterId: chapter }) });
+  const lang = useTarget();
   const { job } = useLive();
   const [selected, setSelected] = useState<string | null>(null);
   const top = useRef<HTMLElement>(null);
@@ -160,7 +162,7 @@ function Chapter({ book, chapter, target, start, show }: { book: string; chapter
   const c = q.data;
   const missing = c.paragraphs.filter((p) => p.text === null).length;
   return (
-    <article ref={top} lang="en">
+    <article ref={top} lang={lang}>
       {after(null)}
       {c.paragraphs.filter((p) => p.text !== null).map((p) => (
         <Fragment key={p.id}>
