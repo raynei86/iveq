@@ -7,6 +7,7 @@ Books that look made in their new language.
 - **Saved books are set properly.** Paragraphs are indented as in English or Chinese books, section numbers and chapter titles are real headings, stressed words are in italics in English, and scene breaks are clean.
 - **Complete contents.** Chapters and sections that the original contents left out are added.
 - **Consistent punctuation.** English books get curly quotes, one kind of ellipsis and unspaced dashes. For Chinese books you choose 「」 or “” when you save.
+- **Second readings in Chinese books.** Where a Japanese novel prints another meaning above a word, such as a game term, the Chinese book does too. You can change or remove them in the Editor view.
 - **Always EPUB 3,** also for older books, with cleaner information about the book and a label on every picture.
 - Books that you have already translated benefit too: just save them again.
 - Fixed: some books made with older tools could not be saved, or had text in the wrong place, because of an invisible mark at the start of their files. Add such a book again.

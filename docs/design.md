@@ -449,6 +449,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `text_find(query) -> TextHits` (both languages, in book order, ignoring case, width and punctuation; lists the first 100)
 - `passage_ask(paragraphId, marked?, question) -> PassageQuestion` (one at a time; the text does not change), `passage_ask_stop()`, `passage_question_delete(id)`
 - `bookmark_set(paragraphId, on)`, `bookmark_list() -> Bookmark[]` (in book order; bookmarks never count as something to check)
+- `reading_change(id, reading)`, `reading_remove(id)`, `readings_add()` (the last one waits for the model)
 - `notes_translate(texts, into) -> (string | null)[]` (for display only; `null` where the model gave no usable answer; one call at a time)
 - `tokens_validate(paragraphId, text) -> TokenIssue[]`
 - `paragraph_save(paragraphId, text, expectedRevision) -> ParagraphView`
@@ -700,6 +701,13 @@ Summaries, remarks and glossary notes are in the language of the book, because t
 - The extractor's model translates. The cost counts toward the book's spending limit. In a test with 14 notes from a real novel, two of them long summaries, it took 14 seconds and cost $0.002.
 - **Names stay as the novel writes them**, also in a Chinese sentence about a book in English. The first version of the prompt gave the model the original names too, and it then put half-Japanese names such as 战场ヶ原ひたぎ into the summary. Now it only gets the names used in the book.
 
+### 3.19 Readings above words
+Some Japanese novels print a second reading above a word that says something else, such as 単独 read as "solo". Printed novels in Chinese keep these. Only books from Japanese into Chinese get them; English books never do, because ruby looks foreign there and the translator already sees the reading.
+- **Candidates are chosen without a model:** words whose reading has no hiragana. In one novel 3,553 of 3,615 readings were hiragana, which nearly always gives only the pronunciation. This misses rare cases such as 宇宙 read as そら.
+- After a chapter is checked, `ruby.rs` asks the extractor's model which of them matter and which words of the translation they belong to. Code checks that the words are there. The translation prompt, the markers and the saved text do not change.
+- Readings are in `annotations`, tied to the words themselves. If an edit removes the words, the reading is not exported and the editor says so. One that a person changed or removed is never made again.
+- Books translated earlier are offered them in the export window. Exporting itself never calls a model.
+
 ## 4. UI and UX
 
 ### 4.1 Screens
@@ -767,7 +775,7 @@ Summaries, remarks and glossary notes are in the language of the book, because t
 ### 6.1 Edge cases with proposed defaults
 - **Footnotes:** the marker is one void token. The note body is an ordinary paragraph.
 - **Tables:** each cell is a paragraph. **Images:** void tokens. **Alt text:** translated as its own paragraph.
-- **Ruby:** the LLM gets the base text, with the reading as a hint. The original is kept in `token_map`.
+- **Ruby:** the LLM gets the base text, with the reading as a hint. The original is kept in `token_map`. Chinese books keep readings with a meaning of their own (3.19).
 - **Code, MathML, SVG:** opaque, never translated. Text inside images is out of scope and reported at import.
 - **Line breaks as paragraphs:** a block with three or more `<br>` is split into one paragraph per line.
 - **Text files:** detect Shift_JIS, GB18030 and EUC-KR. Paragraph and chapter rules are adjustable in the import preview.
