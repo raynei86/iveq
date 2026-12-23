@@ -13,7 +13,7 @@ Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Window
 3. **Decided: bulk approval is available.** An "Approve all clean chunks" button works per chapter or for the whole book in Editor view. Reader view uses one confirmation at export instead (item 8). Nothing is approved without a human action.
 4. **Decided: export is EPUB only, and may change layout.** One override stylesheet switches vertical text to horizontal, page direction and language are set for English, and ruby readings are dropped. The original CSS stays untouched. HTML, TXT and bilingual HTML export are out of v1.
 5. **Decided: an app-managed library.** Books live in the app's local data folder, away from OneDrive, iCloud and Dropbox syncing, which can corrupt live SQLite files. "Save a copy" and "Open a copy" handle backups and sharing.
-6. **Decided: Japanese, Chinese and Korean into English only, for now.** The language columns stay in the database so more pairs can be added later.
+6. **Decided: Japanese, Chinese and Korean into English, and Japanese and Korean into Simplified Chinese (3.16).** English input and Chinese into Chinese are not planned.
 7. **Decided: the app is named `iveq`, under the MIT license.** Dependencies must be MIT-compatible, so GPL crates are ruled out and `cargo deny` enforces this in CI. Bundle identifier: `io.iveq.desktop` unless you prefer another; it is hard to change after the first release.
 8. **Decided: one workflow, two views, with Reader view as the default.** Reader view is for someone who knows the story but may not read the source language. They read the English like a book, answer simple questions and point out problems; the LLM does the rest. Editor view is the detailed chunk-by-chunk workspace. Both use the same data and can be switched at any time.
 9. **Decided: users bring their own API key, with OpenCode as the main provider.** Setup offers OpenCode first, then DeepSeek, any other OpenAI-compatible service, or a local model. iveq uses OpenCode's pay-as-you-go credits. Its free models only work inside OpenCode, and its Go subscription is meant for coding-agent traffic, so neither is offered.
@@ -582,7 +582,7 @@ Output schema:
 - `no_source_script_leak`: flag any Han, kana or Hangul left in the English text, except in approved target terms. CJK punctuation such as 「」 is a separate, minor warning.
 - `length_ratio_ok`: a range per source language, checked over the chunk, and per paragraph only above 40 characters. Ranges are calibrated from sample books in M1.
 - A human can dismiss a script or length failure. ID and token failures can never be dismissed.
-- **Measured ranges**, in English characters per source character: Japanese 1.4–5.5 (median 2.65), Chinese 2.2–8.0 (4.2), Korean 1.2–5.0 (2.3).
+- **Measured ranges**, in English characters per source character: Japanese 1.4–5.5 (median 2.65), Chinese 2.2–8.0 (4.2), Korean 1.2–5.0 (2.3). For Chinese output: 0.4–1.5 (Japanese 0.68, Korean 0.83).
 - **Usable but suspicious text:** if only a script or length check still fails after three tries, Reader view keeps the text and lists it as an uncertain passage. Editor view marks the chunk `qa_failed_deterministic`. A paragraph that is mostly source script always counts as untranslated.
 
 ### 3.11 Critic contract
@@ -651,6 +651,17 @@ For web novels that grow. The file usually holds only the new chapters, but the 
 - **Going on:** a finished job becomes paused with `read_ahead`, so translation follows the reader into the new chapters. If the person chose the whole book, it waits for Continue, because more chapters cost more.
 - Not possible while a translation runs.
 - EPUB 3 pages in an EPUB 2 book, or the reverse, keep their own DOCTYPE. EPUBCheck reports that (HTM-004). Everything else about a merged book passes.
+
+### 3.16 Simplified Chinese output
+
+Measurements are in `docs/spikes/chinese-output.md`.
+
+- **Chosen when a book is added** (`projects.target_lang`, `en` or `zh-Hans`) and fixed after that, because the glossary, summaries and text all depend on it. The last choice is kept in the page's local storage.
+- **Each prompt has a version per language.** A test pins the English ones, because changing them needs new real runs. Explanations by the critic stay in English, like the app.
+- **Leftover source text:** only kana, 々 and Korean letters count. Japanese and traditional character forms are found with the GB2312 character set, which has nearly every simplified character and no others. One is reported if the source has it too, or if there are many. A long line identical to its source is reported as well. The last two are soft, so the text can still be read and saved.
+- **Rename everywhere** treats every place in Chinese text as a word, because Chinese has no spaces. The person sees all changes first.
+- **Export** marks the book `zh-CN`, which reading apps know best, and sets Chinese fonts, because fonts of a Japanese book may lack simplified characters.
+- **Not for Chinese books:** earlier volumes (3.14), which rely on English spelling.
 
 ## 4. UI and UX
 
