@@ -438,6 +438,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 **Review**
 - `chapter_tree() -> ChapterNode[]` (with titles; the window filters), `chapter_view(chapterId) -> ChunkView[]`
 - `text_find(query) -> TextHits` (both languages, in book order, ignoring case, width and punctuation; lists the first 100)
+- `passage_ask(paragraphId, marked?, question, earlier) -> PassageAnswer` (one at a time; changes nothing), `passage_ask_stop()`
 - `tokens_validate(paragraphId, text) -> TokenIssue[]`
 - `paragraph_save(paragraphId, text, expectedRevision) -> ParagraphView`
 - `paragraph_unlock(paragraphId)`, `paragraph_history(paragraphId)`, `paragraph_restore(versionId)`
@@ -663,6 +664,14 @@ Measurements are in `docs/spikes/chinese-output.md`.
 - **Rename everywhere** treats every place in Chinese text as a word, because Chinese has no spaces. The person sees all changes first.
 - **Export** marks the book `zh-CN`, which reading apps know best, and sets Chinese fonts, because fonts of a Japanese book may lack simplified characters.
 - **Not for Chinese books:** earlier volumes (3.14), which rely on English spelling.
+
+### 3.17 Questions about a passage
+- The person marks words in the original or the translation, or takes the whole passage, and asks anything. Follow-up questions carry the last six turns.
+- **Sent along:** style, glossary, story so far, nearby passages on both sides, and up to six other places with the marked words.
+- **Reply:** `{"answer", "suggested_revision"}`. The answer is in the language of the question. A new version is offered only if its tokens are valid, and is used only on request. It then counts as the person's own text.
+- The critic's model answers, or the translator's if the critic is off. The cost counts toward the book's spending limit and is recorded under `critic`.
+- One question at a time, also during a run. Conversations are not stored; they end when iveq closes.
+- **Tried once** on `deepseek-flash` with six questions ($0.004): it defended correct wording against a wrong objection and admitted what the text did not say, but misread a word it romanized. The prompt now asks for no romanization; that change has not been tried on a real model.
 
 ## 4. UI and UX
 

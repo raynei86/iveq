@@ -50,6 +50,8 @@ export type * from "./NoteOutcome";
 export type * from "./ParagraphKind";
 export type * from "./ParagraphVersion";
 export type * from "./ParagraphView";
+export type * from "./PassageAnswer";
+export type * from "./PassageTurn";
 export type * from "./PauseReason";
 export type * from "./ProjectCard";
 export type * from "./ProjectOverview";

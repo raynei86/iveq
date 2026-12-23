@@ -4,6 +4,7 @@ use iveq_ingest::book::import_html;
 use iveq_llm::client::{ChatReply, ChatRequest, LlmError};
 use iveq_pipeline::{
     Engine, Outcome, Settings, StageModel,
+    ask::Question,
     book::{BookError, ExportMode, export_book, save_new},
     mock::{Mock, answer, reply},
     rename,
@@ -471,4 +472,55 @@ async fn doubts_about_old_text_survive_a_retry_of_something_else() {
         })
         .await
         .unwrap();
+}
+
+fn about(paragraph: &str) -> Question {
+    let (marked, question) = (Some("門".to_string()), "Why gate?".to_string());
+    Question { paragraph: paragraph.into(), marked, question, earlier: vec![], elsewhere: vec![] }
+}
+
+#[tokio::test]
+async fn a_question_brings_its_surroundings_and_changes_nothing() {
+    let b = book(2, 30, false, None).await;
+    assert_eq!(b.run().await, DONE);
+    let before = b.paragraphs();
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+    let earlier = vec![PassageTurn { marked: None, question: "Who?".into(), answer: "Kurosaki.".into() }];
+    let elsewhere = before.iter().filter(|p| p.id == "ch01_p004").cloned().collect();
+    let a = engine.ask(Question { earlier, elsewhere, ..about("ch02_p028") }).await.unwrap().unwrap().unwrap();
+    assert_eq!((a.answer.as_str(), a.revision), ("Answer 2 about “門”.", 1));
+    let suggestion = a.suggestion.unwrap();
+    assert!(suggestion.starts_with("Reworded. ") && suggestion.contains("[[TAG_01]]"), "{suggestion}");
+
+    let sent = b.mock.requests("passage_answer").pop().unwrap();
+    let ids = |k: &str| sent[k].as_array().unwrap().iter().map(|p| p["id"].clone()).collect::<Vec<_>>();
+    assert_eq!((ids("before").last().unwrap(), &ids("after")[0]), (&"ch02_p027".into(), &"ch02_p029".into()));
+    assert!(ids("before").len() < 27, "only what is near");
+    assert_eq!(ids("elsewhere"), ["ch01_p004"]);
+    assert!(sent["story_so_far"].is_string() && sent["style"]["tone"].is_string());
+    assert!(sent["passage"]["source"].as_str().unwrap().contains("<t1>") && sent["passage"]["readings"].is_array());
+    let same =
+        |a: &repo::ParagraphRow, b: &repo::ParagraphRow| (&a.translated, a.revision) == (&b.translated, b.revision);
+    assert!(before.iter().zip(&b.paragraphs()).all(|(x, y)| same(x, y)));
+}
+
+#[tokio::test]
+async fn answers_that_cannot_be_used_do_no_harm() {
+    fn say(r: &ChatRequest, text: &str) -> Option<Result<ChatReply, LlmError>> {
+        (r.schema_name == "passage_answer").then(|| Ok(reply(text.into())))
+    }
+    let cases: [(Hook, Option<&str>); 4] = [
+        (|r, _| say(r, r#"{"answer":"The <t1>gate</t1>.","suggested_revision":"No markers."}"#), Some("The gate.")),
+        (|r, _| say(r, "It is a temple gate."), Some("It is a temple gate.")),
+        (|r, _| say(r, r#"{"answer":"cut o"#), None),
+        (|r, _| say(r, r#"{"answer":" "}"#), None),
+    ];
+    for (said, want) in cases {
+        let b = book(1, 3, false, Some(said)).await;
+        assert_eq!(b.run().await, DONE);
+        let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+        let a = engine.ask(about("ch01_p002")).await.unwrap().unwrap();
+        assert_eq!(a.as_ref().map(|a| a.answer.as_str()), want);
+        assert!(a.is_none_or(|a| a.suggestion.is_none()));
+    }
 }

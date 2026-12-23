@@ -96,6 +96,15 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
                 .collect();
             json!({"issues": issues})
         }
+        "passage_answer" => {
+            let now = input["passage"]["translation"].as_str();
+            let answer = format!(
+                "Answer {} about “{}”.",
+                list("earlier_questions").len() + 1,
+                input["marked"].as_str().unwrap_or("all of it")
+            );
+            json!({"answer": answer, "suggested_revision": now.map(|t| format!("Reworded. {t}"))})
+        }
         "series_read" => {
             // Every capitalized word that is not just the start of a sentence.
             let words = input["text"].as_str().unwrap_or("").split(|c: char| !c.is_alphanumeric());

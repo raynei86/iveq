@@ -2,7 +2,7 @@
 
 use crate::{App, Fail};
 use iveq_pipeline::lore::{is_cjk, normalize};
-use iveq_store::editor;
+use iveq_store::{editor, repo::ParagraphRow};
 use iveq_types::*;
 use std::ops::Range;
 
@@ -59,6 +59,17 @@ fn cut(text: &str, query: &[char]) -> Option<Vec<FoundPiece>> {
     }
     push(&text[done..], false);
     Some(out)
+}
+
+/// Up to `most` other passages with these words. A single letter is everywhere.
+pub(crate) fn elsewhere(rows: Vec<ParagraphRow>, words: &str, not: &str, most: usize) -> Vec<ParagraphRow> {
+    let query: Vec<char> = fold(words).into_iter().map(|(c, _)| c).collect();
+    if query.len() < 2 {
+        return vec![];
+    }
+    let has = |text: &str| cut(&plain_text(text), &query).is_some();
+    let found = |p: &ParagraphRow| p.id != not && (has(&p.source_text) || p.translated.as_deref().is_some_and(has));
+    rows.into_iter().filter(found).take(most).collect()
 }
 
 impl App {

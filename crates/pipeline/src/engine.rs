@@ -274,7 +274,7 @@ impl Engine {
         }
     }
 
-    fn facts(&self, job: Option<String>) -> Result<Run, Stop> {
+    pub(crate) fn facts(&self, job: Option<String>) -> Result<Run, Stop> {
         let (info, paragraphs) = self.store.read(|db| Ok((repo::book(db)?, repo::all_paragraphs(db)?)))?;
         let sources: Vec<&str> = paragraphs.iter().map(|p| p.source_text.as_str()).collect();
         // One spelling for the whole book keeps the cached prompt prefix identical.

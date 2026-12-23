@@ -2,6 +2,7 @@
 //! `App::call` is the only way in.
 
 mod adding;
+mod asking;
 mod books;
 mod editor;
 mod find;
@@ -133,6 +134,8 @@ struct State {
     terms: Mutex<Option<(String, LoreImportPreview)>>,
     /// Set while passages are translated again on request.
     retrying: Mutex<Option<CancellationToken>>,
+    /// Set while a question about a passage is being answered.
+    asking: Mutex<Option<CancellationToken>>,
     models: Mutex<HashMap<String, Vec<ModelInfo>>>,
     local: iveq_local::Local,
     setup: Mutex<local::Setup>,
@@ -186,6 +189,7 @@ impl App {
             renamed: Mutex::default(),
             terms: Mutex::default(),
             retrying: Mutex::default(),
+            asking: Mutex::default(),
             models: Mutex::default(),
             exported: Mutex::default(),
             events: Mutex::default(),
@@ -263,6 +267,14 @@ impl App {
                 "chapter_tree" => json!(self.chapter_tree()?),
                 "chapter_view" => json!(self.chapter_view(arg(a, "chapterId")?)?),
                 "text_find" => json!(self.text_find(arg(a, "query")?)?),
+                "passage_ask" => {
+                    let earlier = arg(a, "earlier")?;
+                    json!(
+                        self.passage_ask(arg(a, "paragraphId")?, arg(a, "marked")?, arg(a, "question")?, earlier)
+                            .await?
+                    )
+                }
+                "passage_ask_stop" => json!(self.passage_ask_stop()),
                 "tokens_validate" => json!(self.tokens_validate(arg(a, "paragraphId")?, arg(a, "text")?)?),
                 "paragraph_save" => {
                     json!(
@@ -370,6 +382,7 @@ impl App {
     /// Stops a run and waits until everything is saved. Call before exiting.
     pub async fn shutdown(&self) {
         self.local_cancel();
+        self.passage_ask_end().await;
         self.chunk_retry_end().await;
         self.job_pause().await;
         self.s.local.stop().await;

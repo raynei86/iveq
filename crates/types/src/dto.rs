@@ -36,6 +36,11 @@ dto! {
     DiffRow { same: u32, old: Option<Vec<DiffPiece>>, new: Option<Vec<DiffPiece>> }
     DiffPiece { text: String, changed: bool }
 
+    // One question about a passage and its answer. `marked` is the wording it was about.
+    PassageTurn { marked: Option<String>, question: String, answer: String }
+    // `suggestion` is a full new version, made from this `revision`.
+    PassageAnswer { answer: String, suggestion: Option<String>, revision: u32 }
+
     // Where a text appears in the book. `total` also counts hits that are not listed.
     TextHits { hits: Vec<TextHit>, total: u32 }
     TextHit { paragraph_id: String, source: Vec<FoundPiece>, translation: Option<Vec<FoundPiece>> }
@@ -253,6 +258,8 @@ pub const COMMANDS: &[&str] = &[
     "chapter_tree",
     "chapter_view",
     "text_find",
+    "passage_ask",
+    "passage_ask_stop",
     "tokens_validate",
     "paragraph_save",
     "paragraph_unlock",

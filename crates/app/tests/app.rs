@@ -506,6 +506,17 @@ async fn an_editor_checks_corrects_and_approves_a_book() {
     );
     assert_eq!(t.call("text_find", json!({"query": "！"})).await["total"], 0);
 
+    // A question about one passage. The answer is only a proposal.
+    let ask = |marked: Value, question: &str| json!({"paragraphId": rows[0]["paragraphs"][3]["id"], "marked": marked, "question": question, "earlier": []});
+    let answer = t.call("passage_ask", ask(json!(" 門の下で "), "Why?")).await;
+    assert_eq!(answer["answer"], "Answer 1 about “門の下で”.");
+    assert!(answer["suggestion"].as_str().unwrap().starts_with("Reworded."));
+    assert_eq!(t.fails("passage_ask", ask(Value::Null, " ")).await, ErrorCode::InvalidInput);
+    assert_eq!(
+        t.call("chapter_view", json!({"chapterId": "ch02"})).await[0]["paragraphs"][3],
+        rows[0]["paragraphs"][3]
+    );
+
     // A comment and another try for one passage.
     let other = rows[0]["paragraphs"][2]["id"].clone();
     t.call("comment_add", json!({"paragraphId": other, "category": "other", "body": "Softer."})).await;
@@ -817,4 +828,24 @@ async fn chinese_into_chinese_is_refused() {
     let options = json!({"title": "山", "sourceLang": "zh", "targetLang": "zh-Hans", "chapterRules": rules});
     let args = json!({"previewId": preview["previewId"], "options": options});
     assert_eq!(t.fails("ingest_commit", args).await, ErrorCode::InvalidInput);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_can_be_stopped_and_never_holds_a_book_open() {
+    let t = Test::new();
+    t.provider("good", 60_000).await;
+    let id = t.import(&[]).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    let ask = json!({"paragraphId": "ch01_p002", "marked": null, "question": "Why?", "earlier": []});
+    let asked = async |then: &str, args: Value| {
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert_eq!(t.fails("passage_ask", ask.clone()).await, ErrorCode::JobActive, "one at a time");
+            t.call(then, args).await;
+        };
+        tokio::join!(t.fails("passage_ask", ask.clone()), end).0
+    };
+    assert_eq!(asked("passage_ask_stop", json!({})).await, ErrorCode::InvalidInput);
+    assert_eq!(asked("project_delete", json!({"projectId": id})).await, ErrorCode::InvalidInput);
+    assert!(t.call("library_list", json!({})).await.as_array().unwrap().is_empty());
 }
