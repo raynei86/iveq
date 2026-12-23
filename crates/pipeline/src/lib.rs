@@ -17,6 +17,7 @@ mod review;
 pub mod ruby;
 pub mod series;
 mod series_prompt;
+mod short_names;
 mod tidy;
 mod titles;
 mod translate;

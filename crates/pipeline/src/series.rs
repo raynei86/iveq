@@ -311,7 +311,7 @@ const BRACKETS: [char; 13] = ['«', '»', '"', '“', '”', '「', '」', '『'
 
 /// How often a name stands by itself in a text. Chinese has no spaces, so there
 /// every place counts.
-fn uses(text: &str, name: &str) -> u32 {
+pub(crate) fn uses(text: &str, name: &str) -> u32 {
     let joins = |edge: Option<char>, next: Option<char>| {
         next.is_some_and(|n| n.is_alphanumeric() && !is_han(n)) && !edge.is_some_and(is_han)
     };
@@ -404,11 +404,11 @@ async fn voice(
 // ---------------------------------------------------------------- the new volume
 
 #[derive(Debug, Clone, Default)]
-struct Name {
-    term: String,
-    reading: Option<String>,
-    kind: String,
-    about: Vec<String>,
+pub(crate) struct Name {
+    pub term: String,
+    pub reading: Option<String>,
+    pub kind: String,
+    pub about: Vec<String>,
 }
 
 async fn scan(
@@ -536,11 +536,11 @@ fn stands_alone(term: &str, text: &str) -> bool {
 
 // ---------------------------------------------------------------- comparing
 
-struct Matched {
-    name: Name,
-    written: String,
-    also: Vec<String>,
-    sure: bool,
+pub(crate) struct Matched {
+    pub name: Name,
+    pub written: String,
+    pub also: Vec<String>,
+    pub sure: bool,
 }
 
 async fn compare(
@@ -604,6 +604,8 @@ async fn compare(
         let also = f.also.iter().filter_map(|a| listed(a)).filter(|a| *a != written).collect();
         out.push(Matched { name, written, also, sure: f.certainty == "sure" });
     }
+    let people: BTreeSet<&str> = earlier.iter().filter(|k| k.kind == "character").map(|k| k.name.as_str()).collect();
+    crate::short_names::check(&mut out, &people, volumes, into);
     Ok(out)
 }
 
