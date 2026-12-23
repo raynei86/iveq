@@ -32,15 +32,15 @@ fn chosen(ask: impl FnOnce(Box<dyn FnOnce(Option<FilePath>) + Send>)) -> Asked {
 impl Host for Desk {
     fn pick_open(&self, what: Pick) -> Asked {
         let dialog = match what {
-            Pick::Novel => self.dialog().add_filter("Novels", NOVELS),
-            Pick::Project => self.dialog().add_filter("iveq books", &["iveq"]),
-            Pick::Glossary => self.dialog().add_filter("Glossaries", &["json"]),
-            Pick::Model => self.dialog().add_filter("Models", &["gguf"]),
+            Pick::Novel => self.dialog().add_filter("EPUB, TXT, HTML", NOVELS),
+            Pick::Project => self.dialog().add_filter("iveq", &["iveq"]),
+            Pick::Glossary => self.dialog().add_filter("JSON", &["json"]),
+            Pick::Model => self.dialog().add_filter("GGUF", &["gguf"]),
         };
         chosen(|done| dialog.pick_file(done))
     }
     fn pick_volumes(&self) -> Asked<Vec<PathBuf>> {
-        let dialog = self.dialog().add_filter("Novels", NOVELS);
+        let dialog = self.dialog().add_filter("EPUB, TXT, HTML", NOVELS);
         let (send, receive) = tokio::sync::oneshot::channel();
         dialog.pick_files(move |p| drop(send.send(p)));
         Box::pin(async {
