@@ -5,6 +5,7 @@ use crate::{
     engine::{Engine, Run, Stop, new_id},
     lore::normalize,
     prompt::{ExtractEntry, ExtractInput, ExtractReply, ReadOnly, extractor, extractor_schema, parse_reply},
+    titles,
 };
 use iveq_store::repo::{self, ChapterRow, NewQuestion, ParagraphRow};
 use iveq_types::*;
@@ -58,9 +59,16 @@ pub(crate) async fn chapter(e: &Engine, run: &Run, ch: &ChapterRow) -> Result<()
         found.extend(reply.entries);
     }
 
-    let entries = accept(&rows, &known, found);
+    let mut entries = accept(&rows, &known, found);
     let limit = if first { FIRST_QUESTIONS } else { LATER_QUESTIONS };
-    let questions = questions(&rows, &entries, limit);
+    // The first time, titles that the book repeats are asked about as well.
+    let titles =
+        if first { titles::to_confirm(&e.store.read(repo::all_paragraphs)?, &known, run.target) } else { vec![] };
+    let new = |l: &LoreEntry| !titles.iter().any(|t| normalize(&t.source_term) == normalize(&l.source_term));
+    entries.retain(new);
+    let mut questions = questions(&rows, &entries, limit - titles.len());
+    questions.extend(titles.iter().map(question));
+    entries.extend(titles);
     let pause = (first && e.settings.pause_after_first_chapter && !entries.is_empty()).then_some({
         match e.settings.policy {
             ViewMode::Reader => PauseReason::QuestionsAfterChapterOne,
@@ -197,17 +205,18 @@ fn questions(rows: &[ParagraphRow], entries: &[LoreEntry], limit: usize) -> Vec<
         let n = text.matches(&normalize(&l.source_term)).count();
         (l.entry_type != LoreType::Character, std::cmp::Reverse(n))
     });
-    let ask = |l: &LoreEntry| {
-        let term = l.target_term.clone().unwrap_or_default();
-        let (kind, options, best_guess) = match (l.entry_type, &l.pronouns) {
-            (LoreType::Character, None) => {
-                let all = ["he/him", "she/her", "they/them"].map(String::from);
-                (QuestionKind::Pronouns, all.to_vec(), all[2].clone())
-            }
-            (LoreType::Character, Some(_)) => (QuestionKind::Spelling, vec![term.clone()], term),
-            _ => (QuestionKind::TermChoice, vec![term.clone()], term),
-        };
-        NewQuestion { entry_id: l.id.clone(), kind, options, best_guess }
+    ranked.into_iter().take(limit).map(question).collect()
+}
+
+fn question(l: &LoreEntry) -> NewQuestion {
+    let term = l.target_term.clone().unwrap_or_default();
+    let (kind, options, best_guess) = match (l.entry_type, &l.pronouns) {
+        (LoreType::Character, None) => {
+            let all = ["he/him", "she/her", "they/them"].map(String::from);
+            (QuestionKind::Pronouns, all.to_vec(), all[2].clone())
+        }
+        (LoreType::Character, Some(_)) => (QuestionKind::Spelling, vec![term.clone()], term),
+        _ => (QuestionKind::TermChoice, vec![term.clone()], term),
     };
-    ranked.into_iter().take(limit).map(ask).collect()
+    NewQuestion { entry_id: l.id.clone(), kind, options, best_guess }
 }

@@ -386,6 +386,21 @@ async fn pronoun_answers_reach_text_that_already_exists() {
     );
 }
 
+/// Changes the text of every translated paragraph that `f` picks.
+fn change(
+    r: &ChatRequest,
+    f: impl Fn(&serde_json::Value, &str) -> Option<String>,
+) -> Option<Result<ChatReply, LlmError>> {
+    let input: serde_json::Value = serde_json::from_str(&r.user).unwrap();
+    let mut out = answer(r, false);
+    for (p, sent) in out["paragraphs"].as_array_mut()?.iter_mut().zip(input["translate"].as_array()?) {
+        if let Some(text) = f(sent, p["text"].as_str()?) {
+            p["text"] = text.into();
+        }
+    }
+    Some(Ok(reply(out.to_string())))
+}
+
 #[tokio::test]
 async fn failed_reviews_are_done_again_by_the_next_run() {
     let b = book(2, 20, false, Some(|r, _| (r.schema_name == "review").then(|| Ok(reply("no idea".into()))))).await;
@@ -403,6 +418,38 @@ async fn failed_reviews_are_done_again_by_the_next_run() {
     assert_eq!(again.run().await.unwrap(), DONE);
     assert_eq!((b.count(failed), mock.requests("translation").len()), (0, 0));
     assert!(translated > 0 && !mock.requests("review").is_empty());
+}
+
+#[tokio::test]
+async fn a_repeated_title_is_translated_once_and_asked_about() {
+    let page = "<p>第一話　蟹</p>".to_string() + &"<p>彼は雨の中で静かに待っていた。</p>".repeat(20);
+    let html = format!(
+        "<html><head><title>本</title></head><body><h1>表紙</h1>{page}<h1>目次</h1>{page}<h1>第一話　蟹</h1>{page}</body></html>"
+    );
+    let mut b = book(
+        1,
+        1,
+        false,
+        Some(|r, n| {
+            // The model never writes a title the same way twice.
+            (r.schema_name == "translation").then_some(n).and_then(|n| {
+                change(r, |sent, _| sent["text"].as_str()?.contains("蟹").then(|| format!("Chapter {n}: The Crab {n}")))
+            })
+        }),
+    )
+    .await;
+    b.store = Store::open(&b._dir.path().join("titles.iveq")).unwrap();
+    let book = import_html(html.into_bytes(), "b", &|_| None).unwrap();
+    save_new(&b.store, "b", (SourceLang::Ja, TargetLang::En), book, &[]).await.unwrap();
+    assert_eq!(b.run().await, DONE);
+    let titles: Vec<String> =
+        b.paragraphs().into_iter().filter(|p| p.source_text.contains("蟹")).filter_map(|p| p.translated).collect();
+    assert!(titles.len() >= 4 && titles.iter().all(|t| *t == titles[0]), "{titles:?}");
+    let lore = b.store.read(repo::lore).unwrap();
+    let crab = lore.iter().find(|l| l.source_term == "蟹").unwrap();
+    assert!(titles[0].ends_with(crab.target_term.as_ref().unwrap()) && crab.status == LoreStatus::PendingReview);
+    let asked = b.store.read(repo::open_questions).unwrap();
+    assert!(asked.iter().any(|(_, q)| q.entry_id == crab.id && q.kind == QuestionKind::TermChoice));
 }
 
 fn flagged(b: &Book) -> Vec<ChunkView> {

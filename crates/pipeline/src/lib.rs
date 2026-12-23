@@ -15,6 +15,7 @@ mod review;
 pub mod series;
 mod series_prompt;
 mod tidy;
+mod titles;
 mod translate;
 
 pub use engine::{Engine, Outcome, Settings, StageModel};

@@ -7,6 +7,7 @@ use crate::{
     prompt::{Item, ReadOnly, TranslateInput, lore_line, readings},
     qa::{Problem, check_text, needs_no_translation},
     tidy::{tidy, without_words},
+    titles::Titles,
 };
 use iveq_llm::{
     client::LlmError,
@@ -44,17 +45,17 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &ChapterRow, id: &str)
     // Finished paragraphs from an interrupted try are kept.
     let mut todo: Vec<ParagraphRow> =
         mine.iter().filter(|p| p.translated.is_none() && !p.human_edited).map(|p| (*p).clone()).collect();
-    let (memory, matched) = e.store.read(|db| {
-        let sources: Vec<&str> = mine.iter().map(|p| p.source_text.as_str()).collect();
-        Ok((repo::memory(db, chapter.ordinal, 3)?, Matcher::new(repo::lore(db)?).find(&sources, MAX_LORE)))
-    })?;
+    let (memory, lore, book) =
+        e.store.read(|db| Ok((repo::memory(db, chapter.ordinal, 3)?, repo::lore(db)?, repo::all_paragraphs(db)?)))?;
+    let sources: Vec<&str> = mine.iter().map(|p| p.source_text.as_str()).collect();
+    let matched = Matcher::new(lore).find(&sources, MAX_LORE);
     let first = mine.first().map_or(0, |p| p.ordinal);
     let (overlap, overlap_ids) = overlap(run, &all, first);
     let mut ctx = Context { story: story(&memory), recent: memory.digests, lore: matched, read_only: overlap };
     ctx.read_only.extend(mine.iter().filter_map(|p| read_only(run, p)));
 
     let attempt = new_id("try");
-    let ready = without_model(e, run.target, chapter, &todo)?;
+    let ready = without_model(run, &Titles::new(&book), &todo);
     todo.retain(|p| !ready.iter().any(|r| r.id == p.id));
     let lore_ids: Vec<String> = ctx.lore.approved.iter().chain(&ctx.lore.pending).map(|l| l.id.clone()).collect();
     let (c, a, summary) = (id.to_string(), attempt.clone(), memory.story.map(|s| s.0));
@@ -157,33 +158,20 @@ async fn save(
     Ok(())
 }
 
-/// Symbols and numbers are copied. Contents labels reuse the translated heading,
-/// so both always read the same.
-fn without_model(
-    e: &Engine,
-    target: TargetLang,
-    chapter: &ChapterRow,
-    todo: &[ParagraphRow],
-) -> Result<Vec<MachineText>, Stop> {
-    let mut headings = BTreeMap::new();
-    if chapter.ordinal == 0 {
-        for p in e.store.read(repo::all_paragraphs)? {
-            if let (ParagraphKind::Heading, Some(t)) = (p.kind, p.translated) {
-                headings.insert(plain_text(&p.source_text).trim().to_string(), plain_text(&t).trim().to_string());
-            }
-        }
-    }
+/// Symbols and numbers are copied. A title that was translated before is used again,
+/// so it always reads the same.
+fn without_model(run: &Run, titles: &Titles, todo: &[ParagraphRow]) -> Vec<MachineText> {
     let done = todo.iter().filter_map(|p| {
         let text = if needs_no_translation(&p.source_text) {
-            without_words(target, &p.source_text)
+            without_words(run.target, &p.source_text)
         } else if p.token_map.is_empty() {
-            headings.get(p.source_text.trim())?.clone()
+            titles.get(&p.source_text)?.clone()
         } else {
             return None;
         };
         Some(MachineText { id: p.id.clone(), revision: p.revision, text, origin: TextOrigin::Memory })
     });
-    Ok(done.collect())
+    done.collect()
 }
 
 pub(crate) fn overlap(run: &Run, all: &[ParagraphRow], first: u32) -> (Vec<ReadOnly>, Vec<String>) {
