@@ -474,6 +474,49 @@ async fn doubts_about_old_text_survive_a_retry_of_something_else() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn notes_are_translated_for_display_and_paid_for_once() {
+    let b = book(1, 3, false, None).await;
+    assert_eq!(b.run().await, DONE);
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+    let lore = b.store.read(repo::lore).unwrap();
+    let name = lore[0].target_term.clone().unwrap();
+    let story = b.store.read(|db| repo::memory(db, 9, 3)).unwrap().story;
+    let notes: Vec<String> = (0..25).map(|n| format!("{name} opens door {}.", n % 24)).collect();
+    let done = engine.translate_notes(&notes, TargetLang::ZhHans).await.unwrap().unwrap();
+    assert!(done.iter().all(|t| t.as_ref().unwrap().starts_with("译文")) && done[0] == done[24] && done[0] != done[1]);
+
+    let sent = b.mock.requests("translated_notes");
+    assert_eq!(sent.iter().map(|r| r["notes"].as_array().unwrap().len()).collect::<Vec<_>>(), [20, 4]);
+    assert_eq!(sent[0]["names"][0], name.as_str());
+    assert_eq!(engine.translate_notes(&notes, TargetLang::ZhHans).await.unwrap().unwrap(), done);
+    assert_eq!(b.mock.requests("translated_notes").len(), 2, "kept");
+    engine.translate_notes(&notes[..1], TargetLang::En).await.unwrap().unwrap();
+    assert_eq!(b.mock.requests("translated_notes").len(), 3, "another language");
+    // What the model reads is as before.
+    assert_eq!(b.store.read(|db| repo::memory(db, 9, 3)).unwrap().story, story);
+}
+
+#[tokio::test]
+async fn a_note_without_a_usable_translation_stays_as_it_is() {
+    let b = book(
+        1,
+        3,
+        false,
+        Some(|r, _| {
+            let text =
+                r#"{"notes":[{"id":0,"text":"zero"},{"id":2,"text":"二"},{"id":3,"text":" "},{"id":9,"text":"nine"}]}"#;
+            (r.schema_name == "translated_notes").then(|| Ok(reply(text.into())))
+        }),
+    )
+    .await;
+    assert_eq!(b.run().await, DONE);
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+    let notes = ["One.", "Two.", "Three."].map(String::from);
+    let done = engine.translate_notes(&notes, TargetLang::ZhHans).await.unwrap().unwrap();
+    assert_eq!(done, [None, Some("二".to_string()), None]);
+}
+
 fn about(paragraph: &str) -> Question {
     let (marked, question) = (Some("門".to_string()), "Why gate?".to_string());
     Question { paragraph: paragraph.into(), marked, question, elsewhere: vec![] }

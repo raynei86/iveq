@@ -831,6 +831,17 @@ pub fn save_summary(tx: &Transaction, chapter: &str, kind: SummaryKind, body: &s
     Ok(true)
 }
 
+pub fn note_translation(db: &Connection, hash: &str, lang: TargetLang) -> Result<Option<String>> {
+    let sql = "SELECT body FROM note_translations WHERE hash=?1 AND lang=?2";
+    Ok(db.query_row(sql, [hash, lang.as_str()], |r| r.get(0)).optional()?)
+}
+
+pub fn save_note_translation(tx: &Transaction, hash: &str, lang: TargetLang, body: &str) -> Result<()> {
+    let sql = "INSERT OR REPLACE INTO note_translations(hash,lang,body,created_at) VALUES(?1,?2,?3,?4)";
+    tx.execute(sql, params![hash, lang.as_str(), body, now()])?;
+    Ok(())
+}
+
 pub fn set_extract_state(tx: &Transaction, chapter: &str, state: &str) -> Result<()> {
     tx.execute("UPDATE chapters SET extract_state=?1 WHERE id=?2", [state, chapter])?;
     Ok(())

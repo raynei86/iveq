@@ -105,6 +105,16 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
             );
             json!({"answer": answer, "suggested_revision": now.map(|t| format!("Reworded. {t}"))})
         }
+        "translated_notes" => {
+            let chinese = r.system.contains("into Simplified Chinese");
+            let notes: Vec<Value> = (list("notes").iter())
+                .map(|n| {
+                    let number = dice(n["text"].as_str().unwrap_or("")) % 1000;
+                    json!({"id": n["id"], "text": if chinese { format!("译文第{number}号。") } else { format!("Note number {number}.") }})
+                })
+                .collect();
+            json!({"notes": notes})
+        }
         "series_read" => {
             // Every capitalized word that is not just the start of a sentence.
             let words = input["text"].as_str().unwrap_or("").split(|c: char| !c.is_alphanumeric());

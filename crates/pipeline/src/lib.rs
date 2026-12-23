@@ -7,6 +7,7 @@ pub mod engine;
 mod extract;
 pub mod lore;
 pub mod mock;
+mod notes;
 pub mod prompt;
 pub mod qa;
 pub mod rename;
