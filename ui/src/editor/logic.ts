@@ -1,6 +1,6 @@
 import { tr } from "../lib/i18n";
 import type { ChapterNode, ChunkNode, ChunkView, ParagraphView, TokenIssue } from "../bindings";
-import { findTokens } from "./tokens";
+import { findTokens, TOKEN } from "./tokens";
 
 export type Filter = "all" | "problems" | "unapproved";
 
@@ -60,6 +60,25 @@ export function repairs(issues: TokenIssue[], text: string): { token: string; fi
 /** Puts a missing badge at the cursor, around the selection if it has two halves. */
 export function insertion(id: string, paired: boolean, selected: string): string {
   return paired ? open(id) + selected + close(id) : selected + single(id);
+}
+
+/** The first spoken line in a passage: what someone else is most likely to repeat. */
+export const spoken = (source: string) =>
+  /[「『“«]([^」』”»]+)/.exec(source.replace(TOKEN, ""))?.[1]?.trim() || null;
+
+/** The text marked with the mouse or keyboard, without formatting badges. */
+export function marked(): string | null {
+  const s = window.getSelection();
+  if (!s || s.isCollapsed || !s.rangeCount) return null;
+  const range = s.getRangeAt(0).cloneRange();
+  const start = range.startContainer;
+  const passage = (start instanceof Element ? start : start.parentElement)?.closest(".source, .target > p, .cm-content");
+  if (!passage) return null;
+  // A triple click also marks the start of whatever comes next.
+  if (!passage.contains(range.endContainer)) range.setEnd(passage, passage.childNodes.length);
+  const text = range.cloneContents();
+  text.querySelectorAll(".tok").forEach((t) => t.remove());
+  return text.textContent?.trim() || null;
 }
 
 /** Half-finished edits outlive the window. */

@@ -32,10 +32,10 @@ export function Marked({ text, tokens }: { text: string; tokens: TokenBadge[] })
 
 interface Props {
   book: string; part: ChunkView; p: ParagraphView; active: boolean; mode: Mode;
-  select: () => void; setMode: (m: Mode) => void; approve: () => Promise<void>;
+  find: () => void; select: () => void; setMode: (m: Mode) => void; approve: () => Promise<void>;
 }
 
-export function Row({ book, part, p, active, mode, select, setMode, approve }: Props) {
+export function Row({ book, part, p, active, mode, find, select, setMode, approve }: Props) {
   const lang = useTarget();
   const draft = active || p.translatedText !== null ? drafts.get(book, p.id) : null;
   const classes = ["pair", p.kind, active && "active", p.issues.some((i) => i.severity === "major") && part.status !== "approved" && "flagged"].filter(Boolean).join(" ");
@@ -57,6 +57,7 @@ export function Row({ book, part, p, active, mode, select, setMode, approve }: P
           <div className="row small">
             <button onClick={() => setMode("edit")}>{draft ? tr("Continue editing") : tr("Edit")}</button>
             {part.id !== part.chapterId && <button onClick={() => setMode("comment")}>{tr("Comment")}</button>}
+            <button onMouseDown={(e) => e.preventDefault()} onClick={find}>{tr("Find in the book")}</button>
             {p.revision > 1 && <button onClick={() => setMode("history")}>{tr("Earlier versions")}</button>}
           </div>
         )}

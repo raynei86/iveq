@@ -5,7 +5,7 @@ import { call } from "../ipc/client";
 import { client, explain, useRows } from "../lib/state";
 import { remember } from "../lib/place";
 import { Problem, useAction } from "../parts/basics";
-import { nextChapter, nextRow } from "./logic";
+import { marked, nextChapter, nextRow, spoken } from "./logic";
 import { type Mode, Row } from "./Row";
 
 const STATUS: Record<ChunkStatus, Key> = {
@@ -14,11 +14,11 @@ const STATUS: Record<ChunkStatus, Key> = {
 };
 
 interface Props {
-  book: string; chapter: string; target: string | null; tree: ChapterNode[]; retrying: string[];
-  show: (chapter: string, paragraph?: string | null) => void; retry: (ids: string[]) => void; help: () => void;
+  book: string; chapter: string; target: string | null; visit: number; tree: ChapterNode[]; retrying: string[];
+  show: (chapter: string, paragraph?: string | null) => void; retry: (ids: string[]) => void; find: (text: string | null) => void; help: () => void;
 }
 
-export function Chapter({ book, chapter, target, tree, retrying, show, retry, help }: Props) {
+export function Chapter({ book, chapter, target, visit, tree, retrying, show, retry, find, help }: Props) {
   const q = useRows(book, chapter);
   const [active, setActive] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("read");
@@ -48,7 +48,7 @@ export function Chapter({ book, chapter, target, tree, retrying, show, retry, he
     const first = target === "next" ? nextRow(parts, null) : target;
     focus(first ?? parts[0]?.paragraphs[0]?.id);
     if (!first) box.current?.closest(".content")?.scrollTo(0, 0);
-  }, [loaded, chapter, target]);
+  }, [loaded, chapter, target, visit]);
 
   const approve = async (k: ChunkView) => {
     if (k.status === "approved") await call("chunk_unapprove", { chunkId: k.id });
@@ -77,6 +77,7 @@ export function Chapter({ book, chapter, target, tree, retrying, show, retry, he
       ArrowDown: () => focus(rows[at + 1]?.id), ArrowUp: () => focus(rows[at - 1]?.id),
       Home: () => focus(rows[0]?.id), End: () => focus(rows.at(-1)?.id),
       Enter: () => setMode("edit"), n: next, "[": () => turn(-1), "]": () => turn(1), "?": help,
+      f: () => find(marked() ?? spoken(rows[at]?.sourceText ?? "")),
       c: part && part.id !== chapter ? () => setMode("comment") : undefined,
       a: part && canApprove(part) ? () => void act.run(() => approveAndGoOn(part)) : undefined,
       r: part && canApprove(part) || part?.status === "qa_failed_deterministic" ? () => retry([part!.id]) : undefined,
@@ -103,6 +104,7 @@ export function Chapter({ book, chapter, target, tree, retrying, show, retry, he
           </header>
           {k.paragraphs.map((p) => (
             <Row key={p.id} book={book} part={k} p={p} active={p.id === current} mode={p.id === current ? mode : "read"}
+              find={() => find(marked() ?? spoken(p.sourceText))}
               select={() => { setActive(p.id); setMode("read"); }}
               setMode={(m) => { setMode(m); if (m === "read") requestAnimationFrame(() => document.getElementById(p.id)?.focus({ preventScroll: true })); }}
               approve={async () => { if (k.status !== "approved") await approve({ ...k, status: "translated" }); }} />

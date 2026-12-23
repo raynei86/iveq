@@ -195,6 +195,11 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .terms li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; align-items: center; padding: .7rem 0; border-top: 1px solid var(--line); }
 .terms li > div:first-child { flex: 1 1 14rem; overflow-wrap: anywhere; }
 .terms small { display: block; }
+.found { list-style: none; width: 100%; display: grid; }
+.found li { display: grid; gap: .4rem; padding: .8rem 0; border-top: 1px solid var(--line); }
+.found p { overflow-wrap: anywhere; }
+.found [lang=und] { line-height: 1.85; }
+.found p:not([lang=und], .hint) { font: 1.08rem/1.65 var(--book); }
 .keys { margin: 0; display: grid; gap: .4rem; width: 100%; }
 .keys div { display: grid; grid-template-columns: 7rem 1fr; }
 .keys dd { margin: 0; }

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ChapterNode, ChunkNode } from "../bindings";
-import { drafts, insertion, matches, nextChapter, repairs, summary, withoutToken } from "./logic";
+import { drafts, insertion, marked, matches, nextChapter, repairs, spoken, summary, withoutToken } from "./logic";
 
 const part = (status: ChunkNode["status"], more: Partial<ChunkNode> = {}): ChunkNode =>
   ({ id: "x", ordinal: 0, status, criticState: "passed", openIssues: 0, stale: false, clean: false, ...more });
@@ -32,4 +32,21 @@ test("drafts belong to one passage of one book", () => {
   expect(drafts.get("b2", "p")).toBeNull();
   drafts.drop("b1", "p");
   expect(drafts.get("b1", "p")).toBeNull();
+});
+
+test("what to look for comes from the marked text or the spoken line", () => {
+  expect(spoken("彼は「必ず[[TAG_01]]戻る[[/TAG_01]]」と言った。「ああ」")).toBe("必ず戻る");
+  expect(spoken("雨が降っていた。")).toBeNull();
+
+  document.body.innerHTML = '<p class="source">「必ず<span class="tok">italic‹</span>戻る」と言った。</p><p id="next">Next</p>';
+  const [source, next] = [document.querySelector(".source")!, document.querySelector("#next")!];
+  const mark = (from: Node, a: number, to: Node, b: number) => window.getSelection()!.setBaseAndExtent(from, a, to, b);
+  mark(source.firstChild!, 1, source.lastChild!, 2);
+  expect(marked()).toBe("必ず戻る");
+  mark(source.lastChild!, 3, next, 0);
+  expect(marked()).toBe("と言った。");
+  mark(next, 0, next, 1);
+  expect(marked()).toBeNull();
+  window.getSelection()!.removeAllRanges();
+  expect(marked()).toBeNull();
 });

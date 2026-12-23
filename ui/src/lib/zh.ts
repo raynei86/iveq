@@ -178,6 +178,9 @@ export const ZH = {
   "Save and approve part": "保存并通过", "Discard": "放弃", "Use this text": "使用这段文字", "It is fine as it is": "这样就好", "Save comment": "保存批注", "Your comment": "你的批注",
   "You wrote this text yourself, so translating again leaves it alone.": "这段文字是你自己写的，重新翻译时不会改动。", "Let iveq replace it": "允许 iveq 替换", "Edit comment": "编辑批注", "Delete comment": "删除批注",
   "Translated": "翻译", "You": "你", "Suggestion you accepted": "你采纳的建议", "Copied": "复制", "Name changed": "改名", "Use this version": "使用此版本",
+  "Find": "查找", "Find in the book": "全书查找", "Text to find": "要查找的文字", "Find this line elsewhere": "查找这句话出现的其他位置", "Find the marked text": "查找选中的文字",
+  "Shows every passage with this text, in the original or the translation. Punctuation and capital letters do not matter.": "列出原文或译文中包含这段文字的所有段落，忽略标点和大小写。",
+  "This text is not in the book.": "书中没有这段文字。", "In {n} passage|In {n} passages": "出现在 {n} 个段落中", "Only the first {n} are listed. A longer text finds fewer.": "只列出前 {n} 个段落。输入更长的文字可以缩小范围。",
   // Glossary
   "Character": "人物", "Place": "地点", "Group": "组织", "Object": "物品", "Term": "术语", "Style rule": "文风规则", "Automatically": "自动", "Anywhere, even inside words": "任何位置，包括词语内部", "Only as a whole word": "仅限完整词语", "In every part of the book": "全书每个部分",
   "To review": "待审阅", "Rejected": "已拒绝", "Edit term": "编辑术语", "Add a term": "添加术语", "Import a glossary": "导入术语表",

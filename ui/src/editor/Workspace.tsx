@@ -1,6 +1,6 @@
 import { type Key, tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain, useLive, useProviders, useStages, useTree } from "../lib/state";
@@ -14,11 +14,12 @@ import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
 import { ViewSwitch } from "../parts/ViewSwitch";
 import { Chapter } from "./Chapter";
+import { Find } from "./Find";
 import { Glossary } from "./Glossary";
-import { type Filter, matches, summary, untouched } from "./logic";
+import { type Filter, marked, matches, summary, untouched } from "./logic";
 
 const FILTERS: Record<Filter, Key> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
-type Panel = "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
+type Panel = "find" | "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
 const name = (c: ChapterNode) => (c.ordinal === 0 ? tr("Titles and contents") : c.translatedTitle ?? c.title ?? tr("Section {n}", { n: c.ordinal }));
 
 export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
@@ -27,6 +28,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   const [start] = useState(() => placeIn(b));
   const [filter, setFilter] = useState<Filter>("all");
   const [panel, setPanel] = useState<Panel>(null);
+  const [query, setQuery] = useState("");
   const [retrying, setRetrying] = useState<string[]>([]);
   const again = useAction();
   const { job } = useLive();
@@ -34,6 +36,22 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
     setPlace((p) => ({ chapter, target, n: (p?.n ?? 0) + 1 }));
     setPanel(null);
   }, []);
+  // Without a new text the last search comes back, to go through its passages one by one.
+  const find = useCallback((text: string | null) => {
+    if (text) setQuery(text);
+    setPanel("find");
+  }, []);
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      // On a Mac, Ctrl+F moves the cursor.
+      const mod = /Mac/.test(navigator.platform) ? e.metaKey : e.ctrlKey;
+      if (!mod || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f" || document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      find(marked());
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [find]);
   const retry = (ids: string[]) => void again.run(async () => {
     setRetrying(ids);
     try {
@@ -81,6 +99,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
           <div className="tools">
             <ViewSwitch view="editor" />
             <span className="grow" />
+            <button onMouseDown={(e) => e.preventDefault()} onClick={() => find(marked())}>{tr("Find")}</button>
             <button onClick={() => setPanel("glossary")}>{b.pendingLore > 0 ? tr("Glossary ({n} to review)", { n: b.pendingLore }) : tr("Glossary")}</button>
             <button onClick={() => setPanel("summary")}>{tr("Summary")}</button>
             {started && <button onClick={() => setPanel("approve")}>{tr("Approve clean parts")}</button>}
@@ -93,9 +112,10 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         <div className="content">
           {!started && !job && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
             : far && started && isFar(b, far) ? <FarAhead key={far.id} book={b} chapter={far} />
-            : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place ? place.target : last ? start : null} tree={all} retrying={retrying} show={show} retry={retry} help={() => setPanel("keys")} />}
+            : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place ? place.target : last ? start : null} visit={place?.n ?? 0} tree={all} retrying={retrying} show={show} retry={retry} find={find} help={() => setPanel("keys")} />}
         </div>
       </div>
+      {panel === "find" && <Find book={b.id} query={query} setQuery={setQuery} title={(id) => { const c = all.find((x) => x.id === id); return c ? name(c) : ""; }} close={() => setPanel(null)} show={show} />}
       {panel === "glossary" && <Glossary book={b.id} pending={b.pendingLore} close={() => setPanel(null)} show={show} retry={retry} />}
       {panel === "series" && <SeriesNames book={b.id} close={() => setPanel(null)} />}
       {panel === "summary" && chapter && <Summary chapter={chapter} title={name(all.find((c) => c.id === chapter)!)} close={() => setPanel(null)} />}
@@ -162,7 +182,7 @@ function SummaryText({ chapter, kind, label, start }: { chapter: string; kind: S
 
 const KEYS: [string, Key][] = [
   ["↑ ↓", "Move between passages"], ["Enter", "Edit the passage"], ["N", "Next problem"], ["C", "Comment"], ["A", "Approve this part and go on"],
-  ["R", "Translate this part again"], ["[ ]", "Previous or next chapter"], ["?", "Show this list"],
+  ["R", "Translate this part again"], ["F", "Find this line elsewhere"], ["Ctrl+F", "Find the marked text"], ["[ ]", "Previous or next chapter"], ["?", "Show this list"],
 ];
 const EDITING: [string, Key][] = [["Enter", "Save"], ["Ctrl+Enter", "Save and approve this part"], ["Esc", "Stop editing and keep a draft"], ["Ctrl+Z", "Undo"]];
 

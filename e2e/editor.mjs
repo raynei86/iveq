@@ -5,7 +5,7 @@ import { session } from "./session.mjs";
 
 const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 10;
 const chapter = (c) => `<h1>第${c}章　雨の夜</h1>` + Array.from({ length: 14 }, (_, p) =>
-  `<p>黒崎は<em>第${c}の門</em>の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。</p>`).join("");
+  `<p>黒崎は<em>第${c}の門</em>の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。</p>`).join("") + `<p>${["「必ず、戻る……」と朽木は言った。", "黒崎は『必ず戻る』という言葉を思い出した。", "雨は朝まで続いた。"][c - 1]}</p>`;
 const { page, shot, see, run, call, url } = await session({
   port: PORT, name: "novel.html", content: `<html><head><title>雨の本</title></head><body>${[1, 2, 3].map(chapter).join("")}</body></html>`,
 });
@@ -136,6 +136,33 @@ await run(async () => {
   await other.getByText("Your comment.").waitFor({ state: "detached" });
   await other.locator(".target > p", { hasText: "Revised." }).waitFor();
   if (!/waited at the gate/.test(await row.locator(".target").textContent())) throw new Error("the edited text was replaced");
+
+  // A line someone repeats in another chapter: compare both places, then go there.
+  await press("Skip to the text");
+  await key("End");
+  const said = (await focused()).id;
+  await key("f");
+  await see("In 2 passages");
+  if (await page.getByLabel("Text to find").inputValue() !== "必ず、戻る……") throw new Error("the spoken line was not used");
+  const marks = await page.locator(".found mark").allTextContents();
+  if (!marks.includes("必ず、戻る") || !marks.includes("必ず戻る")) throw new Error(`marked: ${marks}`);
+  await shot("find");
+  await page.locator(".found li").nth(1).getByRole("button", { name: "See in the text" }).click();
+  await until("the other passage", async () => { const { id } = await focused(); return id.startsWith("ch02_p") && id !== said; });
+  // The last search comes back, and leads to the same passage a second time.
+  const other2 = (await focused()).id;
+  await key("Home");
+  await key("Control+f");
+  await see("In 2 passages");
+  await page.locator(".found li").nth(1).getByRole("button", { name: "See in the text" }).click();
+  await until("the same passage again", async () => (await focused()).id === other2);
+  // Text marked with the mouse is searched as it is.
+  await page.locator(`#${other2} .source`).selectText();
+  await page.locator(`#${other2}`).getByRole("button", { name: "Find in the book" }).click();
+  await see("In 1 passage");
+  await key("Escape");
+  await until("the focus to return to the passage", async () => (await focused()).id === other2);
+  await page.locator(".editor > nav ol button").nth(1).click();
 
   // Everything clean at once, the rest one problem after another.
   await approveClean();

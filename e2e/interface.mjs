@@ -94,6 +94,11 @@ await run(async () => {
   await button("批注").click();
   await chinese("comment");
   await button("取消").click();
+  await button("全书查找").click();
+  await page.getByLabel("要查找的文字").fill("雨やみを静かに");
+  await see(/^出现在 \d+ 个段落中/);
+  await chinese("find");
+  await close();
   await button(/^术语表/).click();
   await chinese("glossary");
   await button("添加术语").click();
