@@ -76,6 +76,13 @@ await run(async () => {
   await press("Continue");
   await until("the end of the run", async () => (await call("job_list")).length === 0 && (await parts()).every((k) => !["pending", "translating"].includes(k.status)));
 
+  // The glossary stays within reach at the end of a chapter.
+  await page.locator(".content").evaluate((e) => e.scrollTo({ top: e.scrollHeight, behavior: "instant" }));
+  if (await page.locator(".content").evaluate((e) => e.scrollTop) === 0) throw new Error("the chapter did not scroll");
+  const glossary = await page.getByRole("button", { name: /^Glossary/ }).boundingBox();
+  if (glossary.y < 0 || glossary.y + glossary.height > 760) throw new Error("the glossary button scrolled out of sight");
+  await shot("scrolled");
+
   // Edit a passage: a badge that was deleted has to come back before saving.
   await press("Skip to the text");
   await key("ArrowDown");

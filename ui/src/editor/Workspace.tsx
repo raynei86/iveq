@@ -66,20 +66,24 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
           ))}
         </ol>
       </nav>
-      <div className="content">
-        <div className="tools">
-          <ViewSwitch view="editor" />
-          <span className="grow" />
-          <button onClick={() => setPanel("glossary")}>Glossary{b.pendingLore > 0 && ` (${b.pendingLore} to review)`}</button>
-          <button onClick={() => setPanel("summary")}>Summary</button>
-          {started && <button onClick={() => setPanel("approve")}>Approve clean parts</button>}
-          {started && <button onClick={() => setPanel("export")}>Save as EPUB</button>}
-          <button onClick={() => setPanel("keys")}>Shortcuts</button>
+      <div className="desk">
+        <div className="bars">
+          <div className="tools">
+            <ViewSwitch view="editor" />
+            <span className="grow" />
+            <button onClick={() => setPanel("glossary")}>Glossary{b.pendingLore > 0 && ` (${b.pendingLore} to review)`}</button>
+            <button onClick={() => setPanel("summary")}>Summary</button>
+            {started && <button onClick={() => setPanel("approve")}>Approve clean parts</button>}
+            {started && <button onClick={() => setPanel("export")}>Save as EPUB</button>}
+            <button onClick={() => setPanel("keys")}>Shortcuts</button>
+          </div>
+          {(started || job || b.resumableJob) && <StatusBar book={b} started={started} setup={setup} openQuestions={() => setPanel("glossary")} openSeries={() => setPanel("series")} editor={{ chunks, retry, retrying: retrying.length }} />}
+          <Problem>{again.error}</Problem>
         </div>
-        {(started || job || b.resumableJob) && <StatusBar book={b} started={started} setup={setup} openQuestions={() => setPanel("glossary")} openSeries={() => setPanel("series")} editor={{ chunks, retry, retrying: retrying.length }} />}
-        <Problem>{again.error}</Problem>
-        {!started && !job && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
-          : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place?.target ?? null} tree={all} retrying={retrying} show={show} retry={retry} help={() => setPanel("keys")} />}
+        <div className="content">
+          {!started && !job && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
+            : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place?.target ?? null} tree={all} retrying={retrying} show={show} retry={retry} help={() => setPanel("keys")} />}
+        </div>
       </div>
       {panel === "glossary" && <Glossary book={b.id} pending={b.pendingLore} close={() => setPanel(null)} show={show} retry={retry} />}
       {panel === "series" && <SeriesNames book={b.id} close={() => setPanel(null)} />}

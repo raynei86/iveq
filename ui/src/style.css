@@ -137,14 +137,19 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .skip:focus { translate: 0; z-index: 3; }
 .editor nav select { margin-bottom: .75rem; }
 .editor nav li { content-visibility: auto; contain-intrinsic-size: auto 2.6rem; }
-.editor .tools { justify-content: flex-start; }
+.desk { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.desk > .content { flex: 1; min-height: 0; }
+.bars { background: var(--sheet); border-bottom: 1px solid var(--line); }
+.bars .tools { justify-content: flex-start; gap: .4rem; padding-block: .5rem; }
+.bars .tools button { padding: .3rem .6rem; font-size: .875rem; }
+.bars .status.done { padding-bottom: .5rem; }
 .workspace { max-width: 84rem; margin: 0 auto; padding: 0 1.25rem 5rem; }
 .part > header { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; padding: 1.5rem 0 .6rem; border-bottom: 1px solid var(--line); }
 .part > header h2 { font-size: 1.05rem; }
 .state { font-size: .875rem; color: var(--soft); }
 .approved .state { color: var(--green); }
 .qa_flagged_llm .state, .qa_failed_deterministic .state { color: var(--amber); }
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.75rem; padding: .7rem .75rem; border-bottom: 1px solid var(--line); scroll-margin: 4.5rem 0; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.75rem; padding: .7rem .75rem; border-bottom: 1px solid var(--line); scroll-margin: .5rem 0; }
 .pair.active { background: var(--paper); }
 .pair.flagged { box-shadow: inset 3px 0 var(--amber); }
 .pair:focus-visible { outline-offset: -2px; }
@@ -154,7 +159,7 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .target > p { font: 1.08rem/1.65 var(--book); cursor: text; min-height: 1.6em; }
 .pair.heading .source, .pair.heading .target > p { font-weight: 600; }
 .tok { padding: 0 .3em; border-radius: 4px; background: var(--wash); color: var(--indigo); font: .75em/1.5 "Segoe UI", system-ui, sans-serif; white-space: nowrap; }
-.edit { display: grid; gap: .5rem; scroll-margin: 5rem 0 1rem; }
+.edit { display: grid; gap: .5rem; scroll-margin: 1rem 0; }
 .field .cm-editor { border: 1px solid var(--indigo); border-radius: 6px; background: var(--sheet); }
 .field .cm-editor.cm-focused { outline: 1px solid var(--indigo); }
 .field .cm-scroller { font: 1.08rem/1.65 var(--book); overflow: visible; }
