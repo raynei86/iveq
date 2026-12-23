@@ -16,6 +16,13 @@
   color: var(--ink);
   background: var(--paper);
 }
+/* The person's own choices, from Appearance. */
+:root[data-theme=light], :root[data-theme=sepia] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+:root[data-theme=sepia] { --paper: #efe4cd; --sheet: #f8f0de; --ink: #382c1e; --soft: #6b5a45; --line: #d9caad; --indigo: #35497a; --wash: #e6d9bb; --amber: #7d4f00; }
+:root[data-font=plain] { --read: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+:root[data-width=narrow] { --measure: 29rem; }
+:root[data-width=wide] { --measure: 50rem; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 h1, h2, h3, p, ol, ul, blockquote, fieldset { margin: 0; padding: 0; }
@@ -96,11 +103,11 @@ progress { width: 100%; height: 6px; accent-color: var(--indigo); }
 .start button { width: auto; }
 .cost strong { font-size: 1.15rem; }
 
-article { max-width: 42rem; margin: 0 auto; padding: 2rem 2.5rem 5rem; }
+article { max-width: calc(var(--measure, 37rem) + 5rem); margin: 0 auto; padding: 2rem 2.5rem 5rem; }
 .passage { position: relative; padding: .35rem 2.5rem .35rem .75rem; margin-left: -.75rem; border-radius: 6px; }
-.passage > p { font: 1.15rem/1.7 var(--book); overflow-wrap: anywhere; }
-.passage > h2 { font-family: var(--book); font-size: 1.6rem; margin: 1.5rem 0 1rem; }
-.passage.caption > p, .passage.footnote > p { font-size: 1rem; color: var(--soft); }
+.passage > p { font: calc(1.15rem * var(--size, 1))/1.7 var(--read, var(--book)); overflow-wrap: anywhere; }
+.passage > h2 { font-family: var(--read, var(--book)); font-size: calc(1.6rem * var(--size, 1)); margin: 1.5rem 0 1rem; }
+.passage.caption > p, .passage.footnote > p { font-size: calc(1rem * var(--size, 1)); color: var(--soft); }
 .passage.selected { background: var(--paper); }
 .handle { position: absolute; right: .25rem; top: .4rem; padding: .05rem .5rem; opacity: 0; }
 .passage:hover .handle, .handle:focus-visible, .selected .handle { opacity: 1; }
@@ -176,6 +183,8 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .notice { display: grid; gap: .5rem; padding: .7rem .9rem; border-radius: 6px; background: var(--wash); }
 .versions { display: grid; gap: .9rem; justify-items: start; }
 .marks { color: var(--indigo); }
+.drawer.slim { width: min(19rem, 100vw); }
+.drawer.slim::backdrop { background: none; }
 .drawer.wide { width: min(44rem, 100vw); }
 .drawer input[type=search] { flex: 1; min-width: 12rem; width: auto; margin: 0; }
 .drawer .row > select { width: auto; margin: 0; }

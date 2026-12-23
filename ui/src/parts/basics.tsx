@@ -17,14 +17,14 @@ export function useAction() {
 export const Problem = ({ children }: { children: ReactNode }) =>
   children ? <p className="problem" role="alert">{children}</p> : null;
 
-export function Drawer({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
+export function Drawer({ title, onClose, wide, slim, children }: { title: string; onClose: () => void; wide?: boolean; slim?: boolean; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = box.current!;
     if (!d.open) d.showModal();
   }, []);
   return (
-    <dialog ref={box} className={wide ? "drawer wide" : "drawer"} aria-label={title} onClose={onClose}
+    <dialog ref={box} className={`drawer${wide ? " wide" : ""}${slim ? " slim" : ""}`} aria-label={title} onClose={onClose}
       onClick={(e) => { if (e.target === box.current) box.current.close(); }}>
       <div className="drawer-body">
         <header><h2>{title}</h2><button className="quiet" onClick={() => box.current?.close()}>Close</button></header>

@@ -654,6 +654,7 @@ For a volume whose earlier ones exist only in English. The test behind these cho
 - The passage at the top of the page is saved with the book (`settings.at`), so a copied book keeps it. Both views open there. It is separate from the furthest chapter, which decides how much is translated.
 - Pictures are found in the stored book file when a chapter is opened, so nothing is stored twice and older imports have them too. A page with only a picture ends the chapter before it. Small pictures are left out, because they are ornaments or rare characters drawn as images. SVG drawings are not shown.
 - The size of every picture is known before the text is shown, so the page does not move when one loads. For the same reason passages are always laid out in full.
+- Appearance (size, font, width, colours) belongs to the computer, not the book, and is kept in the page's local storage.
 
 ### 4.2 Main journeys
 1. **First run:** the wizard explains what an API key is, links to the provider's page and offers "Use a local model". Users can skip it and still import and look around.

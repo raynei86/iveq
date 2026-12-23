@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Place } from "../App";
 import type { ChapterNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { client, count, explain, forgetBook, useBook, useChapter, useLive } from "../lib/state";
-import { chapterOf, placeIn, remember } from "../lib/place";
+import { useLook } from "../lib/look";
+import { chapterOf, lastPlace, placeIn, remember } from "../lib/place";
 import { Workspace } from "../editor/Workspace";
 import { Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
+import { Appearance } from "../parts/Appearance";
 import { Export } from "../parts/Export";
 import { Picture } from "../parts/Picture";
 import { Passage } from "../parts/Passage";
@@ -18,7 +20,7 @@ import { StatusBar } from "../parts/StatusBar";
 import { Uncertain } from "../parts/Uncertain";
 import { ViewSwitch } from "../parts/ViewSwitch";
 
-export type Panel = "questions" | "uncertain" | "export" | "series" | null;
+export type Panel = "questions" | "uncertain" | "export" | "series" | "look" | null;
 const finished = (c: ChapterNode) => c.chunks.length > 0 && c.chunks.every((k) => k.status !== "pending" && k.status !== "translating");
 
 export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
@@ -81,6 +83,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
       {panel === "questions" && <Questions book={id} close={() => setPanel(null)} />}
       {panel === "series" && <SeriesNames book={id} close={() => setPanel(null)} />}
       {panel === "uncertain" && <Uncertain book={id} close={() => setPanel(null)} show={show} />}
+      {panel === "look" && <Appearance close={() => setPanel(null)} />}
       {panel === "export" && <Export close={() => setPanel(null)} />}
     </div>
   );
@@ -89,7 +92,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
 function Tools({ b, setPanel, started }: { b: ProjectOverview; setPanel: (p: Panel) => void; started: boolean }) {
   const uncertain = b.chapters.reduce((n, c) => n + c.chunks.reduce((m, k) => m + k.openIssues, 0), 0);
   const act = useAction();
-  const view = <><ViewSwitch view="reader" /><span className="grow" /></>;
+  const view = <><ViewSwitch view="reader" /><span className="grow" /><button onClick={() => setPanel("look")}>Appearance</button></>;
   if (!started) return <div className="tools">{view}</div>;
   return (
     <div className="tools">
@@ -124,6 +127,16 @@ function Chapter({ book, chapter, target, start, show }: { book: string; chapter
     }
     // `start` follows the reader, but counts only when a chapter opens.
   }, [loaded, chapter, target]);
+  // Another text size must not move the person to another passage.
+  const look = useLook();
+  const shape = `${look.size} ${look.font} ${look.width}`;
+  const shaped = useRef(shape);
+  useLayoutEffect(() => {
+    if (shaped.current === shape) return;
+    shaped.current = shape;
+    const at = lastPlace(book) ?? start;
+    if (at && chapterOf(at) === chapter) document.getElementById(at)?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [shape, start, chapter]);
   useEffect(() => {
     const box = top.current?.closest(".content");
     if (!loaded || !box) return;

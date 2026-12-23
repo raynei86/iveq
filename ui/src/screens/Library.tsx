@@ -1,6 +1,8 @@
 import type { Place } from "../App";
 import { call } from "../ipc/client";
 import { client, useBooks, useLive, useStages } from "../lib/state";
+import { useState } from "react";
+import { Appearance } from "../parts/Appearance";
 import { Problem, useAction } from "../parts/basics";
 
 const LANGUAGE = { ja: "Japanese", zh: "Chinese", ko: "Korean" } as const;
@@ -10,6 +12,7 @@ export function Library({ go }: { go: (p: Place) => void }) {
   const stages = useStages();
   const { job } = useLive();
   const act = useAction();
+  const [looking, setLooking] = useState(false);
   const add = () => act.run(async () => {
     const preview = await call("ingest_pick_file", {});
     if (preview) go({ at: "import", preview });
@@ -30,6 +33,7 @@ export function Library({ go }: { go: (p: Place) => void }) {
         <h1>Your books</h1>
         <div className="row">
           {list.length > 0 && <button className="main" onClick={add} disabled={act.busy}>Add a book</button>}
+          <button onClick={() => setLooking(true)}>Appearance</button>
           <button onClick={() => go({ at: "setup", back: { at: "library" } })}>Translation service</button>
         </div>
       </header>
@@ -67,6 +71,7 @@ export function Library({ go }: { go: (p: Place) => void }) {
         })}
       </ul>
       <footer><button className="link" onClick={openCopy}>Open a book copied from another computer</button></footer>
+      {looking && <Appearance close={() => setLooking(false)} />}
     </main>
   );
 }

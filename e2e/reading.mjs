@@ -1,4 +1,5 @@
-// Reading in the app: illustrations, and coming back to the same passage. Usage: node e2e/reading.mjs [SCREENSHOT_DIR]
+// Reading in the app: illustrations, coming back to the same passage, and how the
+// text looks. Usage: node e2e/reading.mjs [SCREENSHOT_DIR]
 import { crc32, deflateSync } from "node:zlib";
 import { session } from "./session.mjs";
 
@@ -78,5 +79,25 @@ await run(async () => {
   await button("Reader").click();
   await at(id, "back from the Editor view");
 
+  const size = () => page.locator(".passage.body > p").first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+  const before = await size();
+  await button("Appearance").click();
+  await button("Larger text").click();
+  await button("Larger text").click();
+  await page.getByText("Sepia").click();
+  await page.getByText("Plain").click();
+  await page.getByText("Wide").click();
+  await shot("appearance");
+  await page.keyboard.press("Escape");
+  await at(id, "with larger text");
+  if (await size() <= before) throw new Error("the text did not grow");
+  await page.reload();
+  await shot("sepia-shelf");
+  await page.locator(".book").click();
+  await page.locator(`#${id}`).waitFor();
+  if (await size() <= before) throw new Error("the choice was not kept");
+  if (await page.evaluate(() => document.documentElement.dataset.theme) !== "sepia") throw new Error("the colours were not kept");
+  await page.waitForTimeout(400);
+  await shot("sepia");
   console.log("reading journey passed");
 });
