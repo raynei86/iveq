@@ -3,7 +3,9 @@
 //! The approach (ADR-02): find the byte range of every translatable block in the
 //! original XHTML, and on export replace only those bytes.
 
+pub mod append;
 pub mod book;
+pub mod compare;
 pub mod epub;
 pub mod export;
 pub mod pictures;

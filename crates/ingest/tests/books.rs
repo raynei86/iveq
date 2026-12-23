@@ -1,4 +1,11 @@
-use iveq_ingest::{IngestError, book::*, epub::Epub, export::*};
+use iveq_ingest::{
+    IngestError,
+    append::append,
+    book::*,
+    compare::{Known, Row, compare, diff},
+    epub::Epub,
+    export::*,
+};
 use iveq_types::*;
 use std::io::{Cursor, Write};
 
@@ -185,4 +192,119 @@ fn pictures_are_found_where_they_are() {
     assert_eq!(pages[1].1[0].file, "OPS/img/c.png");
     let spans: Vec<_> = b.chapters[1].paragraphs.iter().map(|p| p.block.span.clone()).collect();
     assert!(spans[0].end <= pages[1].1[0].at && pages[1].1[0].at < spans[1].start);
+}
+
+#[test]
+fn chapters_are_added_without_touching_the_old_ones() {
+    let page =
+        |t: &str| format!("<html><head><title>x</title></head><body><h1>{t}</h1><p>{t}の本文。</p></body></html>");
+    let nav = r#"<html xmlns:epub="e"><body><nav epub:type="toc"><ol><li><a href="a.xhtml">一</a><ol><li><a href="a.xhtml">節</a></li></ol></li></ol></nav><nav epub:type="landmarks"><ol><li><a href="a.xhtml">始</a></li></ol></nav></body></html>"#;
+    let epub2 = epub(&[("a.xhtml", page("一").as_bytes())]);
+    let epub3 = {
+        let b = epub(&[("a.xhtml", page("一").as_bytes()), ("nav.xhtml", nav.as_bytes())]);
+        let e = Epub::open(b).unwrap();
+        let opf = e.opf.replace(r#"id="p1" href"#, r#"id="p1" properties="nav" href"#);
+        e.write(&[(e.opf_path.clone(), opf)].into(), &Default::default()).unwrap()
+    };
+    let txt = "第二章　続き\n　新しい話だ。\n第三章　終わり\n　もう終わりだ。\n".as_bytes();
+    let built = || import_text(txt, "本", &TextRules::default()).unwrap();
+    let html = import_html(
+        "<h1>第二章</h1><p>絵の前。</p><img src='p.png'><h1>第三章</h1><p>最後。</p>".as_bytes().to_vec(),
+        "話",
+        &|_| Some(b"PNG".to_vec()),
+    );
+    let messy = "<html><body><h1>第二章</h1><p>一<br>二<p>三</body>";
+    let spaced =
+        import_epub(epub(&[("text/b &c.xhtml", messy.as_bytes()), ("d.xhtml", page("四").as_bytes())])).unwrap();
+    let first = import_text("第一章　始まり\n　昔の話だ。\n".as_bytes(), "本", &TextRules::default()).unwrap();
+    for (name, old) in [("epub2", epub2), ("epub3", epub3), ("txt", first.container)] {
+        let before = import_epub(old.clone()).unwrap();
+        for new in [built(), import_html_again(&html), import_epub(spaced.container.clone()).unwrap()] {
+            let titles: Vec<_> = new.chapters[1..].iter().map(|c| c.title.clone()).collect();
+            let take = (1..new.chapters.len()).collect();
+            let a = append(old.clone(), before.repaired.clone(), new, &take).unwrap();
+            // Reading the result as a book finds what was promised.
+            let after = import_epub(a.container.clone()).unwrap();
+            let n = before.chapters.len();
+            assert_eq!(after.chapters[n..].iter().map(|c| c.title.clone()).collect::<Vec<_>>(), titles, "{name}");
+            let was = texts(&before);
+            assert_eq!(texts(&after)[1..n], was[1..], "{name}");
+            for c in &before.chapters[1..] {
+                let path = &c.paragraphs[0].doc_path;
+                assert_eq!(read(&old, path), read(&a.container, path));
+            }
+            // Old labels are where the shifts say, and the new ones are all there.
+            let mut front: Vec<(String, usize, String)> = (before.chapters[0].paragraphs.iter())
+                .map(|p| {
+                    let s = p.block.span.start;
+                    let by: usize = a.shifts.iter().filter(|x| x.path == p.doc_path && x.at <= s).map(|x| x.by).sum();
+                    (p.doc_path.clone(), s + by, p.block.source_text.clone())
+                })
+                .collect();
+            front
+                .extend(a.labels.iter().map(|p| (p.doc_path.clone(), p.block.span.start, p.block.source_text.clone())));
+            let mut found: Vec<_> = (after.chapters[0].paragraphs.iter())
+                .map(|p| (p.doc_path.clone(), p.block.span.start, p.block.source_text.clone()))
+                .collect();
+            front.sort();
+            found.sort();
+            assert_eq!(front, found, "{name}");
+            assert!(!a.labels.is_empty());
+            // The whole thing exports, also a second time over.
+            let paragraphs: Vec<_> = (a.chapters.iter().flat_map(|c| &c.paragraphs).chain(&a.labels))
+                .map(|p| ExportParagraph {
+                    doc_path: p.doc_path.clone(),
+                    span: p.block.span.clone(),
+                    source_text: p.block.source_text.clone(),
+                    token_map: p.block.token_map.clone(),
+                    translated: Some(p.block.source_text.clone()),
+                })
+                .collect();
+            let options = ExportSettings { english_layout: true, draft: false };
+            let out = export(a.container.clone(), &a.repaired, &paragraphs, &options).unwrap();
+            assert_eq!(import_epub(out).unwrap().chapters.len(), after.chapters.len());
+            let twice = append(a.container, a.repaired, built(), &[2].into()).unwrap();
+            assert_eq!(import_epub(twice.container).unwrap().chapters.len(), after.chapters.len() + 1);
+        }
+    }
+}
+
+fn import_html_again(b: &Result<Book, IngestError>) -> Book {
+    let mut again = import_epub(b.as_ref().unwrap().container.clone()).unwrap();
+    // As for every built book, the title page is not a chapter.
+    let title = again.chapters.remove(1);
+    again.chapters[0].paragraphs.extend(title.paragraphs);
+    again
+}
+
+#[test]
+fn known_chapters_are_recognised() {
+    let chapter = |n: usize| (0..10).map(|p| format!("第{n}章の{p}番目の段落です。")).collect::<Vec<_>>();
+    let book: Vec<_> = (1..=5).map(chapter).chain([vec!["発行者：山田出版社".to_string()]]).collect();
+    // Only new chapters, ending in the same copyright page as before.
+    let volume: Vec<_> = (6..=8).map(chapter).chain([book[5].clone()]).collect();
+    assert_eq!(compare(&book, &volume), [Known::New, Known::New, Known::New, Known::Same(5)]);
+    // Everything again, with a correction, other spacing and a chapter in between.
+    let mut again: Vec<_> = (1..=7).map(chapter).collect();
+    again[1][4] = "第2章の4番目の段落でした。".into();
+    again[2][0].push('\u{3000}');
+    again.insert(3, chapter(99));
+    let want = [
+        Known::Same(0),
+        Known::Changed(1),
+        Known::Same(2),
+        Known::Unplaced,
+        Known::Same(3),
+        Known::Same(4),
+        Known::New,
+        Known::New,
+    ];
+    assert_eq!(compare(&book, &again), want);
+
+    let rows = diff(&book[1], &again[1]);
+    assert_eq!((&rows[0], &rows[2]), (&Row::Same(4), &Row::Same(5)));
+    let Row::Differs(Some(old), Some(new)) = &rows[1] else { panic!("{rows:?}") };
+    assert_eq!(old.iter().map(|x| x.0.as_str()).collect::<String>(), book[1][4]);
+    assert!(new.contains(&("した".into(), true)) || new.iter().any(|x| x.1), "{new:?}");
+    assert!(!new[0].1, "the start is the same");
 }

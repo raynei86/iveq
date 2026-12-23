@@ -84,6 +84,28 @@ impl Epub {
         read_bytes(&mut ZipArchive::new(Cursor::new(self.bytes.as_slice()))?, path)
     }
 
+    pub fn has(&self, path: &str) -> Result<bool, IngestError> {
+        Ok(ZipArchive::new(Cursor::new(self.bytes.as_slice()))?.index_for_name(path).is_some())
+    }
+
+    /// Writes a copy with some files replaced and some taken from another book
+    /// under a new name. Everything else is copied raw.
+    pub fn join(
+        &self,
+        changed: &BTreeMap<String, String>,
+        other: &Epub,
+        files: &[(String, String)],
+    ) -> Result<Vec<u8>, IngestError> {
+        let first = self.write(changed, &BTreeMap::new())?;
+        let mut out = ZipWriter::new_append(Cursor::new(first))?;
+        let mut zip = ZipArchive::new(Cursor::new(other.bytes.as_slice()))?;
+        for (from, to) in files {
+            let Some(i) = zip.index_for_name(from) else { continue };
+            out.raw_copy_file_rename(zip.by_index_raw(i)?, to)?;
+        }
+        Ok(out.finish()?.into_inner())
+    }
+
     /// Writes a copy with some files replaced or added. Other entries are copied
     /// raw, so their compressed bytes are identical.
     pub fn write(
@@ -163,7 +185,7 @@ fn read_text(zip: &mut Zip, path: &str) -> Result<Option<String>, IngestError> {
 }
 
 /// Attribute values of every element with this local name; missing ones are empty.
-fn attributes(xml: &str, element: &str, names: &[&str]) -> Result<Vec<Vec<String>>, IngestError> {
+pub(crate) fn attributes(xml: &str, element: &str, names: &[&str]) -> Result<Vec<Vec<String>>, IngestError> {
     let mut reader = Reader::from_str(xml);
     let mut out = Vec::new();
     loop {

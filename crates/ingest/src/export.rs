@@ -83,7 +83,7 @@ fn sibling(path: &str, name: &str) -> String {
 }
 
 /// A relative link from one file in the book to another.
-fn relative(from: &str, to: &str) -> String {
+pub(crate) fn relative(from: &str, to: &str) -> String {
     let (a, b): (Vec<_>, Vec<_>) = (from.split('/').collect(), to.split('/').collect());
     let same = a.iter().zip(&b).take(a.len().min(b.len()) - 1).take_while(|(x, y)| x == y).count();
     "../".repeat(a.len() - 1 - same) + &b[same..].join("/")
