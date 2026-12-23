@@ -265,6 +265,7 @@ pub const COMMANDS: &[&str] = &[
     "passage_question_delete",
     "bookmark_set",
     "bookmark_list",
+    "notes_translate",
     "tokens_validate",
     "paragraph_save",
     "paragraph_unlock",

@@ -136,6 +136,7 @@ impl App {
 
     pub(crate) async fn project_delete(&self, id: String) -> Result<(), Fail> {
         self.passage_ask_end().await;
+        self.notes_end().await;
         self.chunk_retry_end().await;
         if self.current().is_ok_and(|o| o.id == id) {
             self.job_pause().await;

@@ -68,6 +68,9 @@ export interface Commands {
   text_find: { args: { query: string }; result: T.TextHits };
   /** Waits for the model and keeps the answer. Only one question at a time; the text does not change. */
   passage_ask: { args: { paragraphId: string; marked: string | null; question: string }; result: T.PassageQuestion };
+  /** For display only. In the order of `texts`, `null` where the model gave no usable
+   *  answer. Waits for the model, except for texts translated before. */
+  notes_translate: { args: { texts: string[]; into: T.TargetLang }; result: (string | null)[] };
   passage_ask_stop: { args: {}; result: null };
   passage_question_delete: { args: { id: number }; result: null };
   bookmark_set: { args: { paragraphId: string; on: boolean }; result: null };

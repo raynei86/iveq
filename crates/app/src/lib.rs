@@ -8,6 +8,7 @@ mod editor;
 mod find;
 mod keys;
 mod local;
+mod notes;
 mod providers;
 mod reader;
 mod reading;
@@ -138,6 +139,8 @@ struct State {
     retrying: Mutex<Option<CancellationToken>>,
     /// Set while a question about a passage is being answered.
     asking: Mutex<Option<CancellationToken>>,
+    /// Set while notes are being translated for display.
+    noting: Mutex<Option<CancellationToken>>,
     models: Mutex<HashMap<String, Vec<ModelInfo>>>,
     local: iveq_local::Local,
     setup: Mutex<local::Setup>,
@@ -192,6 +195,7 @@ impl App {
             terms: Mutex::default(),
             retrying: Mutex::default(),
             asking: Mutex::default(),
+            noting: Mutex::default(),
             models: Mutex::default(),
             exported: Mutex::default(),
             events: Mutex::default(),
@@ -309,6 +313,8 @@ impl App {
                 "summary_get" => json!(self.summary_get(arg(a, "chapterId")?)?),
                 "summary_set" => json!(self.summary_set(arg(a, "chapterId")?, arg(a, "kind")?, arg(a, "body")?).await?),
 
+                "notes_translate" => json!(self.notes_translate(arg(a, "texts")?, arg(a, "into")?).await?),
+
                 "view_set" => json!(self.view_set(arg(a, "view")?).await?),
 
                 "export_check" => json!(self.export_check()?),
@@ -384,6 +390,7 @@ impl App {
     pub async fn shutdown(&self) {
         self.local_cancel();
         self.passage_ask_end().await;
+        self.notes_end().await;
         self.chunk_retry_end().await;
         self.job_pause().await;
         self.s.local.stop().await;

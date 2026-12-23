@@ -519,6 +519,13 @@ async fn an_editor_checks_corrects_and_approves_a_book() {
     t.call("passage_question_delete", json!({"id": answer["id"]})).await;
     assert_eq!(t.fails("passage_question_delete", json!({"id": answer["id"]})).await, ErrorCode::NotFound);
 
+    // Notes in the language of the interface, without changing the originals.
+    let summary = t.call("summary_get", json!({"chapterId": "ch01"})).await;
+    let told = t.call("notes_translate", json!({"texts": [summary["storySoFar"]], "into": "zh-Hans"})).await;
+    assert!(told[0].as_str().unwrap().starts_with("译文"), "{told}");
+    assert_eq!(t.call("summary_get", json!({"chapterId": "ch01"})).await, summary);
+    assert_eq!(t.fails("notes_translate", json!({"texts": [" "], "into": "en"})).await, ErrorCode::InvalidInput);
+
     // A comment and another try for one passage.
     let other = rows[0]["paragraphs"][2]["id"].clone();
     t.call("comment_add", json!({"paragraphId": other, "category": "other", "body": "Softer."})).await;
@@ -848,6 +855,13 @@ async fn a_question_can_be_stopped_and_never_holds_a_book_open() {
         tokio::join!(t.fails("passage_ask", ask.clone()), end).0
     };
     assert_eq!(asked("passage_ask_stop", json!({})).await, ErrorCode::InvalidInput);
+    let notes = json!({"texts": ["He left."], "into": "zh-Hans"});
+    let (stopped, ()) = tokio::join!(t.fails("notes_translate", notes), async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        t.app.shutdown().await;
+    });
+    assert_eq!(stopped, ErrorCode::InvalidInput);
+    t.call("project_open", json!({"projectId": id})).await;
     assert_eq!(asked("project_delete", json!({"projectId": id})).await, ErrorCode::InvalidInput);
     assert!(t.call("library_list", json!({})).await.as_array().unwrap().is_empty());
 }

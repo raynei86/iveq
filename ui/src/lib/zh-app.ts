@@ -15,6 +15,7 @@ export const ZH_APP: Record<string, string> = {
   "Please enter a question.": "请输入问题。",
   "Another question is still being answered.": "上一个问题还在回答中。",
   "The model gave no usable answer. Please try again.": "模型没有给出可用的回答，请重试。",
+  "Other notes are still being translated.": "其他内容还在翻译。",
   "The provider could not do this right now.": "翻译服务暂时无法完成此操作。",
   "Free models only work inside the OpenCode app.": "免费模型只能在 OpenCode 应用内使用。",
   "This model cannot read enough text at once.": "这个模型一次能读取的文字太少。",
