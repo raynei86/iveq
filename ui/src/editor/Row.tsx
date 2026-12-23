@@ -1,7 +1,7 @@
 import { currentLang, type Key, fromApp, listed, rich, showDate, tr } from "../lib/i18n";
 import { useTarget } from "../lib/target";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AppError, ChunkView, ParagraphView, QaIssue, ReviewComment, TextOrigin, TokenBadge, TokenIssue } from "../bindings";
+import type { AppError, ChunkView, ParagraphView, QaIssue, Reading, ReviewComment, TextOrigin, TokenBadge, TokenIssue } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
 import { Problem, useAction } from "../parts/basics";
@@ -69,6 +69,7 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
           </p>
         )}
         {(p.humanEdited || draft || answered || p.bookmarked) && mode !== "edit" && <small className="marks">{listed([p.humanEdited && tr("Your text"), draft && tr("unsaved draft"), answered && tr("AI answer"), p.bookmarked && tr("Bookmarked")])}</small>}
+        {mode !== "edit" && p.readings.map((r) => <Above key={r.id} r={r} active={active && mode === "read"} />)}
         {p.repeats.map((r) => (
           <small key={r.line} className="repeat"><button className="link" tabIndex={active ? 0 : -1} title={r.line} onClick={() => find(r.line)}>{tr("Also in {n} other passage|Also in {n} other passages", { n: r.others })}</button>
             {r.differs && <span className="note">{tr("translated differently")}</span>}</small>
@@ -152,6 +153,32 @@ export function Edit({ book, p, close, approve }: { book: string; p: ParagraphVi
         {approve && <button disabled={act.busy || conflict || issues.length > 0} onClick={() => void save(approve)}>{tr("Save and approve part")}</button>}
         <button className="quiet" onClick={discard}>{tr("Discard")}</button>
       </div>
+    </div>
+  );
+}
+
+/** A second reading that the saved book prints above some words. */
+function Above({ r, active }: { r: Reading; active: boolean }) {
+  const lang = useTarget();
+  const [text, setText] = useState<string | null>(null);
+  const act = useAction();
+  const save = () => act.run(async () => { await call("reading_change", { id: r.id, reading: text! }); await refresh(); setText(null); });
+  const remove = () => act.run(async () => { await call("reading_remove", { id: r.id }); await refresh(); });
+  return (
+    <div className="reading">
+      <span lang={lang}><ruby>{r.words}<rp>（</rp><rt>{r.reading}</rt><rp>）</rp></ruby></span>
+      {!r.placed && <span className="note">{tr("These words are no longer in the text, so the book will not show this reading.")}</span>}
+      {active && text === null && <>
+        <button className="link" onClick={() => setText(r.reading)}>{tr("Change reading")}</button>
+        <button className="link" disabled={act.busy} onClick={() => void remove()}>{tr("Remove reading")}</button>
+      </>}
+      {active && text !== null && (
+        <form className="row small" onSubmit={(e) => { e.preventDefault(); void save(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setText(null); } }}>
+          <input autoFocus required maxLength={40} lang={lang} aria-label={tr("Reading above {words}", { words: r.words })} value={text} onChange={(e) => setText(e.target.value)} />
+          <button className="main" disabled={act.busy}>{tr("Save")}</button><button type="button" onClick={() => setText(null)}>{tr("Cancel")}</button>
+        </form>
+      )}
+      <Problem>{act.error}</Problem>
     </div>
   );
 }

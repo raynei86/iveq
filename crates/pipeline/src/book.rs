@@ -142,9 +142,15 @@ pub async fn export_book(
     if stopped > 0 {
         return Err(BookError::NotReady(stopped));
     }
-    let (container, repaired, paragraphs, book) = store.read(|db| {
+    let (container, repaired, paragraphs, book, mut readings) = store.read(|db| {
         let (container, repaired) = repo::source_files(db)?;
-        Ok((container, repaired, repo::all_paragraphs(db)?, repo::book(db)?))
+        Ok((
+            container,
+            repaired,
+            repo::all_paragraphs(db)?,
+            repo::book(db)?,
+            iveq_store::annotations::readings(db, None)?,
+        ))
     })?;
     let paragraphs: Vec<ExportParagraph> = (paragraphs.into_iter())
         .map(|p| ExportParagraph {
@@ -153,6 +159,7 @@ pub async fn export_book(
             source_text: p.source_text,
             token_map: p.token_map,
             translated: p.translated,
+            readings: (readings.remove(&p.id).unwrap_or_default().into_iter()).map(|r| (r.words, r.reading)).collect(),
         })
         .collect();
     let settings = ExportSettings {

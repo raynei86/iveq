@@ -121,6 +121,8 @@ export const ZH = {
   "{n} part of this book is not translated yet.|{n} parts of this book are not translated yet.": "本书还有 {n} 个部分没有翻译。",
   "You can save an unfinished draft. Those parts stay in the original language.": "你可以先保存未完成的草稿，这些部分会保留原文。", "Save a draft": "保存草稿",
   "Quotation marks": "引号",
+  "{n} passage has words that the original prints with a second reading, such as a game term.|{n} passages have words that the original prints with a second reading, such as a game term.": "有 {n} 段文字在原书中带有另一层意思的注音，例如游戏用语。", "iveq can add those that matter to the book.": "iveq 可以把其中有意义的加到书里。", "Add readings": "添加注音", "Adding readings…": "正在添加注音…",
+  "These words are no longer in the text, so the book will not show this reading.": "译文中已没有这些字，因此书里不会显示这个注音。", "Change reading": "修改注音", "Remove reading": "删除注音", "Reading above {words}": "“{words}”上方的注音",
   "Every part is approved.": "所有部分均已通过。", "The whole book is translated.": "整本书已翻译完成。", "The file works in e-readers and reading apps.": "保存的文件可用于电子书阅读器和阅读应用。",
   "The glossary changed after {n} part was translated.|The glossary changed after {n} parts were translated.": "有 {n} 个部分在翻译后，术语表又有过更改。", "You can save anyway.": "仍然可以保存。",
   "{n} passage is still uncertain.|{n} passages are still uncertain.": "还有 {n} 个段落不确定。", "This is a machine translation, so some mistakes may have gone unnoticed.": "这是机器翻译，可能有未发现的错误。",

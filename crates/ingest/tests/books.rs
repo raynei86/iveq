@@ -54,6 +54,7 @@ fn texts(b: &Book) -> Vec<Vec<&str>> {
 fn translate(b: &Book, pairs: &[(&str, &str)], options: &ExportSettings) -> Vec<u8> {
     let paragraphs: Vec<_> = (b.chapters.iter().flat_map(|c| &c.paragraphs))
         .map(|p| ExportParagraph {
+            readings: vec![],
             doc_path: p.doc_path.clone(),
             span: p.block.span.clone(),
             source_text: p.block.source_text.clone(),
@@ -270,6 +271,7 @@ fn chapters_are_added_without_touching_the_old_ones() {
             // The whole thing exports, also a second time over.
             let paragraphs: Vec<_> = (a.chapters.iter().flat_map(|c| &c.paragraphs).chain(&a.labels))
                 .map(|p| ExportParagraph {
+                    readings: vec![],
                     doc_path: p.doc_path.clone(),
                     span: p.block.span.clone(),
                     source_text: p.block.source_text.clone(),
@@ -392,4 +394,32 @@ fn a_byte_order_mark_does_not_move_the_text() {
     let run = |layout| read(&translate(&b, &[("猫である。", "I am a cat.")], &options(layout)), "OPS/a.xhtml");
     assert_eq!(run(false), page.replace("猫である。", "I am a cat."));
     assert!(run(true).starts_with("<?xml") && run(true).contains(">I am a cat.</p></body>"));
+}
+
+#[test]
+fn readings_stand_above_their_words_in_chinese_only() {
+    let b = import_html("<h1>単独の剣士</h1><p>「<b>単独</b>だ」</p>".as_bytes().to_vec(), "x", &|_| None).unwrap();
+    let run = |lang| {
+        let paragraphs: Vec<_> = (b.chapters.iter().flat_map(|c| &c.paragraphs))
+            .map(|p| ExportParagraph {
+                doc_path: p.doc_path.clone(),
+                span: p.block.span.clone(),
+                source_text: p.block.source_text.clone(),
+                token_map: p.block.token_map.clone(),
+                translated: Some(p.block.source_text.replace("単独", "单人").replace("の剣士", "剑士")),
+                // Gone, inside another one, and in need of escaping.
+                readings: [("没有", "x"), ("单人", "Solo & Co"), ("单", "x")].map(|(a, b)| (a.into(), b.into())).into(),
+            })
+            .collect();
+        let modified = "2026-01-02T03:04:05Z".into();
+        let options = ExportSettings { lang, layout: true, draft: false, modified, quotes: QUOTES };
+        let book = Epub::open(export(b.container.clone(), &b.repaired, &paragraphs, &options).unwrap()).unwrap();
+        let pages = book.documents.iter().filter_map(|d| Some(String::from_utf8(d.bytes.clone()?).unwrap()));
+        (pages.collect::<String>(), book.opf)
+    };
+    let (pages, _) = run(TargetLang::ZhHans);
+    let ruby = "<ruby>单人<rp>（</rp><rt>Solo &amp; Co</rt><rp>）</rp></ruby>";
+    assert!(pages.contains(&format!("<b>{ruby}</b>")) && pages.contains(&format!("{ruby}剑士</h1>")), "{pages}");
+    assert!(pages.contains("<title>单人剑士</title>") || !pages.contains("<title>单人（"), "{pages}");
+    assert!(!run(TargetLang::En).0.contains("<ruby>"));
 }

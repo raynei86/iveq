@@ -19,6 +19,8 @@ export function Export({ source, close, editor }: { source: SourceLang; close: (
     const p = await call("export_run", { options: { allowDraft: draft, acceptAsReader: !draft && !editor, layoutOverride: true, chineseQuotes: chinese ? quotes : null } });
     if (p) { setPath(p); await client.invalidateQueries({ queryKey: ["book"] }); }
   });
+  const add = useAction();
+  const addReadings = () => add.run(async () => { await call("readings_add", {}); await Promise.all(["export", "rows"].map((k) => client.invalidateQueries({ queryKey: [k] }))); });
   const c = check.data;
   return (
     <Drawer title={tr("Save as EPUB")} onClose={close}>
@@ -31,7 +33,11 @@ export function Export({ source, close, editor }: { source: SourceLang; close: (
         {(["corner", "curly"] as const).map((q) => (
           <label className="tick" key={q}><input type="radio" name="quotes" checked={quotes === q} onChange={() => setQuotes(q)} /><span lang="zh-Hans">{q === "corner" ? "「你好」" : "“你好”"}</span></label>
         ))}
-      </fieldset>}{editor && c.blockers.length > 0 ? <Waiting c={c} open={editor} busy={act.busy} error={act.error} save={() => void save(true)} /> : c.blockers.length > 0 ? <>
+      </fieldset>}{c.readings > 0 && <div className="note">
+        <p>{joined([tr("{n} passage has words that the original prints with a second reading, such as a game term.|{n} passages have words that the original prints with a second reading, such as a game term.", { n: c.readings }), tr("iveq can add those that matter to the book.")])}</p>
+        <Problem>{add.error}</Problem>
+        <button disabled={add.busy || act.busy} onClick={() => void addReadings()}>{add.busy ? tr("Adding readings…") : tr("Add readings")}</button>
+      </div>}{editor && c.blockers.length > 0 ? <Waiting c={c} open={editor} busy={act.busy} error={act.error} save={() => void save(true)} /> : c.blockers.length > 0 ? <>
         <p>{joined([tr("{n} part of this book is not translated yet.|{n} parts of this book are not translated yet.", { n: c.blockers.length }), tr("You can save an unfinished draft. Those parts stay in the original language.")])}</p>
         <Problem>{act.error}</Problem>
         <button className="main" disabled={act.busy} onClick={() => void save(true)}>{tr("Save a draft")}</button>

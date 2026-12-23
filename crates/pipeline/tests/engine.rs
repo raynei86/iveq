@@ -706,3 +706,51 @@ async fn answers_that_cannot_be_used_do_no_harm() {
         assert!(a.is_none_or(|a| a.suggestion.is_none()));
     }
 }
+
+#[tokio::test]
+async fn meaningful_readings_are_kept_for_chinese_books() {
+    let html = "<title>剣</title><h1>第1章　剣士</h1><p>彼は<ruby>単独<rt>ソロ</rt></ruby>で<ruby>歩<rt>ある</rt></ruby>いていた。長い道だった。</p><p>朝の道を静かに歩いていた。</p>";
+    for target in [TargetLang::ZhHans, TargetLang::En] {
+        let mut b = book(1, 1, false, None).await;
+        let dir = tempfile::tempdir().unwrap();
+        b.store = Store::open(&dir.path().join("r.iveq")).unwrap();
+        let made = import_html(html.as_bytes().to_vec(), "r", &|_| None).unwrap();
+        save_new(&b.store, "r", (SourceLang::Ja, target), made, &[]).await.unwrap();
+        assert_eq!(b.run().await, DONE);
+        let asked = b.mock.requests("readings");
+        let readings = b.store.read(|db| iveq_store::annotations::readings(db, None)).unwrap();
+        if target == TargetLang::En {
+            assert!(asked.is_empty() && readings.is_empty(), "never for English");
+            continue;
+        }
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(
+            asked[0]["paragraphs"][0]["readings"],
+            serde_json::json!([{"n": 1, "base": "単独", "reading": "ソロ"}])
+        );
+        let (id, found) = readings.first_key_value().map(|(k, v)| (k.clone(), v[0].clone())).unwrap();
+        assert_eq!((found.reading.as_str(), found.placed), ("Solo", true));
+
+        // Nothing is asked twice, and a person's edit is no reason to ask again.
+        let row = b.paragraphs().into_iter().find(|p| p.id == id).unwrap();
+        let (key, text) = (id.clone(), "完全不同。".to_string());
+        b.store.write(move |tx| repo::save_human_text(tx, &key, &text, row.revision)).await.unwrap();
+        assert_eq!(b.run().await, DONE);
+        assert_eq!(b.mock.requests("readings").len(), 1);
+        let now = b.store.read(|db| iveq_store::annotations::readings(db, None)).unwrap();
+        assert!(!now[&id][0].placed, "its words are gone");
+
+        // One that was removed does not come back when the text is new.
+        b.store.write(move |tx| iveq_store::annotations::remove(tx, found.id)).await.unwrap();
+        b.store
+            .write(|tx| Ok(tx.execute("UPDATE paragraphs SET human_edited=0, revision=revision+1", [])?))
+            .await
+            .unwrap();
+        let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+        assert_eq!(iveq_pipeline::ruby::waiting(&b.store).unwrap().len(), 1);
+        engine.add_readings().await.unwrap().unwrap();
+        assert!(iveq_pipeline::ruby::waiting(&b.store).unwrap().is_empty());
+        assert_eq!(b.mock.requests("readings").len(), 2);
+        assert!(b.store.read(|db| iveq_store::annotations::readings(db, None)).unwrap().is_empty());
+    }
+}

@@ -114,6 +114,16 @@ pub fn plain_text(text: &str) -> String {
     pieces(text).iter().filter_map(|p| if let Piece::Text(t) = p { Some(*t) } else { None }).collect()
 }
 
+/// Where `words` first stand in the text without a token in between.
+pub fn find_words(text: &str, words: &str) -> Option<std::ops::Range<usize>> {
+    let start = text.as_ptr() as usize;
+    pieces(text).into_iter().find_map(|p| {
+        let Piece::Text(t) = p else { return None };
+        let at = t.as_ptr() as usize - start + t.find(words).filter(|_| !words.is_empty())?;
+        Some(at..at + words.len())
+    })
+}
+
 type Seen<'a> = BTreeMap<(bool, &'a str), Option<&'a str>>;
 
 /// Returns each token's parent, plus any structural problems.
@@ -186,6 +196,13 @@ mod tests {
         has("[[TAG_09/]]", TokenIssue::Unknown { token: t("09") });
         // a pair collapsed into a void token is damage too
         has("[[TAG_01]]a[[TAG_02/]][[/TAG_01]][[TAG_03/]]", TokenIssue::Missing { token: t("03") });
+    }
+
+    #[test]
+    fn words_are_found_between_tokens() {
+        let text = "[[TAG_01]]他是[[/TAG_01]]单人玩家";
+        assert_eq!(&text[find_words(text, "单人").unwrap()], "单人");
+        assert_eq!((find_words(text, "是单人"), find_words(text, "TAG"), find_words(text, "")), (None, None, None));
     }
 
     #[test]

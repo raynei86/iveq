@@ -340,7 +340,9 @@ impl App {
                 allows_draft: true,
             })
             .collect();
-        Ok(ExportCheck { blockers, warnings, uncertain: uncertain.len() as u32 })
+        // Books translated before readings were kept.
+        let readings = iveq_pipeline::ruby::waiting(&book.store)?.len() as u32;
+        Ok(ExportCheck { blockers, warnings, uncertain: uncertain.len() as u32, readings })
     }
 
     pub(crate) async fn export_run(&self, o: ExportOptions) -> Result<Option<String>, Fail> {

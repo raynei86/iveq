@@ -2,7 +2,7 @@
 
 use crate::{App, Fail, Open, Pick, books, new_id};
 use iveq_pipeline::{Engine, Outcome, lore};
-use iveq_store::{Store, editor, repo};
+use iveq_store::{Store, annotations, editor, repo};
 use iveq_types::*;
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
@@ -207,6 +207,18 @@ impl App {
 
     pub(crate) async fn comment_delete(&self, id: u32) -> Result<(), Fail> {
         Ok(self.current()?.store.write(move |tx| editor::delete_comment(tx, id)).await?)
+    }
+
+    pub(crate) async fn reading_change(&self, id: u32, reading: String) -> Result<(), Fail> {
+        let reading = reading.split_whitespace().collect::<Vec<_>>().join(" ");
+        if reading.is_empty() || reading.chars().count() > 40 {
+            return Err(invalid("A reading has 1 to 40 characters."));
+        }
+        Ok(self.current()?.store.write(move |tx| annotations::change(tx, id, &reading)).await?)
+    }
+
+    pub(crate) async fn reading_remove(&self, id: u32) -> Result<(), Fail> {
+        Ok(self.current()?.store.write(move |tx| annotations::remove(tx, id)).await?)
     }
 
     // ------------------------------------------------------------ parts

@@ -13,6 +13,7 @@ pub mod prompt;
 pub mod qa;
 pub mod rename;
 mod review;
+pub mod ruby;
 pub mod series;
 mod series_prompt;
 mod tidy;

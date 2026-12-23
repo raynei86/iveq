@@ -294,6 +294,9 @@ impl App {
                 }
                 "comment_update" => json!(self.comment_update(arg(a, "id")?, arg(a, "body")?).await?),
                 "comment_delete" => json!(self.comment_delete(arg(a, "id")?).await?),
+                "reading_change" => json!(self.reading_change(arg(a, "id")?, arg(a, "reading")?).await?),
+                "reading_remove" => json!(self.reading_remove(arg(a, "id")?).await?),
+                "readings_add" => json!(self.readings_add().await?),
                 "chunk_retry" => json!(self.chunk_retry(arg(a, "chunkIds")?).await?),
                 "chunk_retry_stop" => json!(self.chunk_retry_stop()),
                 "chunk_approve" => json!(self.chunk_approve(arg(a, "chunkIds")?).await?),

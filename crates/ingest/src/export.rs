@@ -9,9 +9,9 @@ use crate::{
     structure::{self, Edit, Look, Page, Text, normal},
     style::{Classes, has_class, stylesheet},
     typography, upgrade,
-    xhtml::{TagSpan, restore, splice, tag_spans},
+    xhtml::{TagSpan, restore, splice, tag_spans, write},
 };
-use iveq_types::{ChineseQuotes, TargetLang, TokenDef, TokenMap, plain_text};
+use iveq_types::{ChineseQuotes, TargetLang, TokenDef, TokenMap, find_words, plain_text, validate};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -23,6 +23,8 @@ pub struct ExportParagraph {
     pub source_text: String,
     pub token_map: TokenMap,
     pub translated: Option<String>,
+    /// Words of a Chinese translation and what stands above them.
+    pub readings: Vec<(String, String)>,
 }
 
 #[derive(Clone)]
@@ -129,7 +131,7 @@ pub fn export(
 
     let front = by_path.get(epub.opf_path.as_str()).and_then(|l| l.first());
     let source_title = front.map(|p| plain_text(&p.source_text)).unwrap_or_default();
-    let mut title = match front.map(|p| finished(p, options, true, &classes)).transpose()?.flatten() {
+    let mut title = match front.map(|p| finished(p, options, true, false, &classes)).transpose()?.flatten() {
         Some(t) => text_of(&t),
         None => source_title.clone(),
     };
@@ -146,7 +148,7 @@ pub fn export(
         let mut needed: Vec<Edit> = Vec::new();
         let mut words: Vec<String> = plain.iter().map(|p| p.trim().to_string()).collect();
         for (n, p) in s.paragraphs.iter().enumerate() {
-            let Some(text) = finished(p, options, set.contains(&n), &classes)? else { continue };
+            let Some(text) = finished(p, options, set.contains(&n), true, &classes)? else { continue };
             words[n] = text_of(&text).trim().to_string();
             if set.contains(&n) || options.lang == TargetLang::En {
                 edits.extend(indent_before(&s.src, p.span.start).into_iter().map(|r| (r, String::new())));
@@ -190,7 +192,7 @@ pub fn export(
     for line in &mut lines {
         let inside = |p: &&&ExportParagraph| line.at.start <= p.span.start && p.span.end <= line.at.end;
         let label = source.and_then(|s| by_path.get(s)).and_then(|l| l.iter().find(inside));
-        if let Some(text) = label.map(|p| finished(p, options, true, &classes)).transpose()?.flatten() {
+        if let Some(text) = label.map(|p| finished(p, options, true, false, &classes)).transpose()?.flatten() {
             line.label = text_of(&text).trim().to_string();
         }
     }
@@ -220,7 +222,7 @@ pub fn export(
     let translated = |path: &str, src: &str, skip: Range<usize>| -> Result<Vec<Edit>, IngestError> {
         let mut edits = Vec::new();
         for p in by_path.get(path).into_iter().flatten().filter(|p| !skip.contains(&p.span.start)) {
-            let Some(text) = finished(p, options, true, &classes)? else { continue };
+            let Some(text) = finished(p, options, true, false, &classes)? else { continue };
             let draft = if options.draft && path == epub.opf_path { l.draft } else { "" };
             edits.push((p.span.clone(), format!("{draft}{text}")));
             debug_assert!(p.span.end <= src.len());
@@ -287,17 +289,23 @@ fn finished(
     p: &ExportParagraph,
     options: &ExportSettings,
     set: bool,
+    in_page: bool,
     classes: &Classes,
 ) -> Result<Option<String>, IngestError> {
     let Some(t) = &p.translated else { return Ok(None) };
     let t = if set { typography::without_indent(t) } else { t.clone() };
     let t = match options.lang {
         TargetLang::En => typography::english(&t, &p.token_map),
-        TargetLang::ZhHans => typography::chinese(&t, &p.token_map, options.quotes),
+        TargetLang::ZhHans => {
+            let issues = validate(&p.source_text, &t);
+            if !issues.is_empty() {
+                return Err(IngestError::Tokens(issues));
+            }
+            // Titles and contents files hold plain text only.
+            let (text, map) = with_readings(&t, if in_page { &p.readings } else { &[] }, &p.token_map);
+            return write(&map, &typography::chinese(&text, &map, options.quotes)).map(Some);
+        }
     };
-    if options.lang != TargetLang::En {
-        return restore(&p.source_text, &p.token_map, &t).map(Some);
-    }
     let mut map = p.token_map.clone();
     for def in map.values_mut() {
         if let TokenDef::Pair { open, close } = def
@@ -310,6 +318,29 @@ fn finished(
         }
     }
     restore(&p.source_text, &map, &t).map(Some)
+}
+
+/// Puts readings above their words. One whose words are gone or taken is left out.
+fn with_readings(text: &str, readings: &[(String, String)], map: &TokenMap) -> (String, TokenMap) {
+    let mut places: Vec<(Range<usize>, &str)> = Vec::new();
+    for (words, reading) in readings {
+        let free = |r: &Range<usize>| places.iter().all(|(o, _)| r.end <= o.start || o.end <= r.start);
+        if let Some(at) = find_words(text, words).filter(free) {
+            places.push((at, reading));
+        }
+    }
+    places.sort_by_key(|(at, _)| at.start);
+    let (mut text, mut map) = (text.to_string(), map.clone());
+    let used = map.clone();
+    let mut free = (100u32..).map(|n| n.to_string()).filter(|n| !used.contains_key(n));
+    for (at, reading) in places.into_iter().rev() {
+        let id = free.next().expect("numbers do not run out");
+        text.insert_str(at.end, &format!("[[/TAG_{id}]]"));
+        text.insert_str(at.start, &format!("[[TAG_{id}]]"));
+        let close = format!("<rp>（</rp><rt>{}</rt><rp>）</rp></ruby>", esc(reading));
+        map.insert(id, TokenDef::Pair { open: "<ruby>".into(), close });
+    }
+    (text, map)
 }
 
 /// The tag of a stressed word as English marks it, if it is one.

@@ -105,6 +105,17 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
             );
             json!({"answer": answer, "suggested_revision": now.map(|t| format!("Reworded. {t}"))})
         }
+        "readings" => {
+            // Every reading is kept, above the first two letters.
+            let mut readings = Vec::new();
+            for p in list("paragraphs") {
+                let words: String = p["translation"].as_str().unwrap_or("").chars().take(2).collect();
+                for r in p["readings"].as_array().into_iter().flatten() {
+                    readings.push(json!({"paragraph_id": p["id"], "n": r["n"], "words": words, "reading": "Solo"}));
+                }
+            }
+            json!({"readings": readings})
+        }
         "translated_notes" => {
             let chinese = r.system.contains("into Simplified Chinese");
             let notes: Vec<Value> = (list("notes").iter())

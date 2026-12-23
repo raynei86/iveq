@@ -85,6 +85,10 @@ export interface Commands {
   comment_add: { args: { paragraphId: string; category: T.NoteCategory; body: string }; result: T.ReviewComment };
   comment_update: { args: { id: number; body: string }; result: null };
   comment_delete: { args: { id: number }; result: null };
+  reading_change: { args: { id: number; reading: string }; result: null };
+  reading_remove: { args: { id: number }; result: null };
+  /** Waits for the model, which looks at passages translated before readings were kept. */
+  readings_add: { args: {}; result: null };
   chunk_retry: { args: { chunkIds: string[] }; result: number };
   chunk_retry_stop: { args: {}; result: null };
   chunk_approve: { args: { chunkIds: string[] }; result: null };

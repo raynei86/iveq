@@ -899,3 +899,44 @@ async fn repeated_lines_are_noted_and_compared() {
     save(&last("ch02").await, "\"I'll be back!\" said Kurosaki.").await;
     assert_eq!(last("ch01").await["repeats"], note(false));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_changes_and_removes_readings() {
+    let mut t = Test::new();
+    t.provider("good", 0).await;
+    let path = t.dir.path().join("novel.html");
+    let line = "<p>彼は<ruby>単独<rt>ソロ</rt></ruby>で門の下に立ち、静かに待っていた。</p>";
+    std::fs::write(&path, format!("<h1>第1章</h1>{}", line.repeat(2))).unwrap();
+    *t.desk.open.lock().unwrap() = Some(path);
+    let preview = t.call("ingest_pick_file", json!({})).await;
+    let rules = json!({"headingPattern": null, "blankLineParagraphs": null, "excludedChapters": []});
+    let options = json!({"title": "剣", "sourceLang": "ja", "targetLang": "zh-Hans", "chapterRules": rules});
+    let id = t.call("ingest_commit", json!({"previewId": preview["previewId"], "options": options})).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    t.start().await;
+    while t.until_stopped().await.0 != JobState::Succeeded {
+        t.call("job_resume", json!({})).await;
+    }
+    assert_eq!(t.call("export_check", json!({})).await["readings"], 0, "nothing is left to look at");
+    t.call("readings_add", json!({})).await;
+
+    let view = t.call("chapter_view", json!({"chapterId": "ch01"})).await;
+    let found: Vec<&Value> = (view.as_array().unwrap().iter())
+        .flat_map(|c| c["paragraphs"].as_array().unwrap())
+        .flat_map(|p| p["readings"].as_array().unwrap())
+        .collect();
+    assert_eq!(found.len(), 2, "{view}");
+    assert_eq!((&found[0]["reading"], &found[0]["placed"]), (&json!("Solo"), &json!(true)));
+    let (first, second) = (found[0]["id"].clone(), found[1]["id"].clone());
+    assert_eq!(t.fails("reading_change", json!({"id": first, "reading": "  "})).await, ErrorCode::InvalidInput);
+    t.call("reading_change", json!({"id": first, "reading": " 独行  侠 "})).await;
+    t.call("reading_remove", json!({"id": second})).await;
+    assert_eq!(t.fails("reading_change", json!({"id": second, "reading": "x"})).await, ErrorCode::NotFound);
+
+    t.export().await;
+    let book = iveq_ingest::epub::Epub::open(std::fs::read(t.dir.path().join("out.epub")).unwrap()).unwrap();
+    let pages: String =
+        book.documents.iter().filter_map(|d| Some(String::from_utf8(d.bytes.clone()?).unwrap())).collect();
+    assert_eq!(pages.matches("<ruby>").count(), 1, "{pages}");
+    assert!(pages.contains("<rt>独行 侠</rt>"));
+}

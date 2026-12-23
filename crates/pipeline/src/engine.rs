@@ -1,7 +1,7 @@
 //! Runs a whole book. Every step is saved before the next begins, so stopping at
 //! any moment, including a power cut, loses at most the requests in flight.
 
-use crate::{chunk, extract, prompt, review, series, translate};
+use crate::{chunk, extract, prompt, review, ruby, series, translate};
 use iveq_llm::{
     client::{Chat, ChatReply, ChatRequest, LlmError},
     cost::Price,
@@ -226,8 +226,10 @@ impl Engine {
             if chapter.ordinal > 0 && !chapter.extracted {
                 extract::chapter(self, &run, &chapter).await?;
             }
+            ruby::find(self, &run, Some(&chapter.id)).await?;
         }
         review::refresh_stale(self, &run).await?;
+        ruby::find(self, &run, None).await?;
         let failed = self.store.read(|db| {
             Ok(db.query_row("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'", [], |r| r.get(0))?)
         })?;

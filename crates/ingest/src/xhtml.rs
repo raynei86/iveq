@@ -523,6 +523,11 @@ pub fn restore(source_text: &str, map: &TokenMap, text: &str) -> Result<String, 
     if !issues.is_empty() {
         return Err(IngestError::Tokens(issues));
     }
+    write(map, text)
+}
+
+/// The same for text that was checked before something was added to it.
+pub(crate) fn write(map: &TokenMap, text: &str) -> Result<String, IngestError> {
     let mut out = String::with_capacity(text.len() * 2);
     for p in pieces(text) {
         match p {

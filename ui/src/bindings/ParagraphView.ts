@@ -2,8 +2,9 @@
 import type { ParagraphKind } from "./ParagraphKind";
 import type { PassageQuestion } from "./PassageQuestion";
 import type { QaIssue } from "./QaIssue";
+import type { Reading } from "./Reading";
 import type { Repeat } from "./Repeat";
 import type { ReviewComment } from "./ReviewComment";
 import type { TokenBadge } from "./TokenBadge";
 
-export type ParagraphView = { id: string, kind: ParagraphKind, sourceText: string, translatedText: string | null, tokens: Array<TokenBadge>, humanEdited: boolean, revision: number, issues: Array<QaIssue>, comments: Array<ReviewComment>, questions: Array<PassageQuestion>, bookmarked: boolean, repeats: Array<Repeat>, };
+export type ParagraphView = { id: string, kind: ParagraphKind, sourceText: string, translatedText: string | null, tokens: Array<TokenBadge>, humanEdited: boolean, revision: number, issues: Array<QaIssue>, comments: Array<ReviewComment>, questions: Array<PassageQuestion>, bookmarked: boolean, repeats: Array<Repeat>, readings: Array<Reading>, };

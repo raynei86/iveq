@@ -84,12 +84,13 @@ pub async fn provider(port: u16, delay: Duration) -> String {
     address + "/v1"
 }
 
-const SCHEMAS: [&str; 11] = [
+const SCHEMAS: [&str; 12] = [
     "translation",
     "review",
     "chapter_notes",
     "passage_answer",
     "translated_notes",
+    "readings",
     "series_read",
     "series_recap",
     "series_voice",

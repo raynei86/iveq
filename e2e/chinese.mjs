@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { session } from "./session.mjs";
 
 const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 50;
-const chapter = (c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 12 }, (_, p) =>
-  `　黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n`).join("");
-const { page, shot, see, run, call, url, dir } = await session({ port: PORT, name: "novel.txt", delay: 5, content: [1, 2].map(chapter).join("") });
+const chapter = (c) => `<h1>第${c}章　雨の夜</h1>` + (c === 1 ? "<p>彼は<ruby>単独<rt>ソロ</rt></ruby>で門の下に立ち、静かに待っていた。</p>" : "") + Array.from({ length: 12 }, (_, p) =>
+  `<p>黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。</p>`).join("");
+const { page, shot, see, run, call, url, dir } = await session({ port: PORT, name: "novel.html", delay: 5, content: [1, 2].map(chapter).join("") });
 const button = (name, exact = true) => page.getByRole("button", { name, exact });
 const into = () => page.getByLabel(/^Translate into/);
 
@@ -59,6 +59,13 @@ await run(async () => {
   const row = page.locator(".pair").nth(1);
   await row.click();
   if (await page.locator(".target").first().getAttribute("lang") !== "zh-Hans") throw new Error("the Editor text is not marked as Chinese");
+  // A reading with a meaning of its own can be changed.
+  const reading = page.locator(".reading").first();
+  await page.locator(".pair", { has: page.locator(".reading") }).first().click({ position: { x: 5, y: 5 } });
+  await reading.getByRole("button", { name: "Change reading" }).click();
+  await page.getByLabel(/^Reading above/).fill("独行侠");
+  await reading.getByRole("button", { name: "Save" }).click();
+  await reading.getByText("独行侠").waitFor();
   await shot("editor");
   await button("Your books").click();
   await see("Japanese to Simplified Chinese");
@@ -80,6 +87,7 @@ await run(async () => {
   const [opf] = unzip(readFileSync(join(dir, "saved", file)), /\.opf$/);
   if (!opf.includes(">zh-CN<")) throw new Error(`the book is not marked as Chinese: ${opf}`);
   const pages = unzip(readFileSync(join(dir, "saved", file)), /chapter\d+\.xhtml$/).join("");
+  if (!pages.includes("<rt>独行侠</rt>")) throw new Error("the book does not have the reading");
   if (/[“”]/.test(pages)) throw new Error("the book does not have the chosen quotation marks");
   console.log("chinese journey passed");
 });
