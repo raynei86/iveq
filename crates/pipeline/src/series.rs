@@ -10,8 +10,8 @@ use crate::{
     lore::{is_hangul, normalize},
     prompt::{default_style, parse_reply},
     series_prompt::{
-        self as prompts, EnglishName, GuessReply, MatchReply, READ, ReadReply, ScanReply, VOICE, VoiceReply,
-        guess_schema, match_schema, read_schema, scan_schema, voice_schema,
+        self as prompts, EnglishName, GuessReply, MatchReply, READ, RECAP, ReadReply, RecapReply, ScanReply, VOICE,
+        VoiceReply, guess_schema, match_schema, read_schema, recap_schema, scan_schema, voice_schema,
     },
 };
 use iveq_ingest::book::Book;
@@ -43,7 +43,7 @@ const PASSAGE_CHARS: usize = 600;
 /// Prepares an imported English book. `None` if it has hardly any text.
 pub fn volume(book: &Book) -> Option<Volume> {
     let texts: Vec<String> = (book.chapters.iter().flat_map(|c| &c.paragraphs))
-        .map(|p| plain_text(&p.block.source_text).trim().replace(['’', '‘'], "'"))
+        .map(|p| plain_text(&p.block.source_text).trim().replace(['’', '‘'], "'").replace(['“', '”'], "\""))
         .filter(|t| !t.is_empty())
         .collect();
     let chars: usize = texts.iter().map(|t| t.chars().count()).sum();
@@ -81,10 +81,11 @@ pub(crate) async fn prepare(e: &Engine, run: &Arc<Run>) -> Result<(), Stop> {
     let scans = split(&originals, SCAN_CHARS);
     let reads: usize = volumes.iter().map(|v| v.parts.len()).sum();
     // The number of comparisons is only known later, so they count as one step.
-    let progress = Progress { e, total: (reads + scans.len() + 3) as u32 };
+    let progress = Progress { e, total: (reads + volumes.len() + scans.len() + 3) as u32 };
 
     let (english, recap) = read(e, run, &volumes, &progress).await?;
     let voice = voice(e, run, &volumes).await?;
+    let reads = reads + volumes.len();
     progress.at(reads + 1);
     let names = scan(e, run, scans, reads + 1, &progress).await?;
     let names = search(e, run, &english, names, &originals).await?;
@@ -150,7 +151,7 @@ async fn ask<T: DeserializeOwned + Serialize>(e: &Engine, run: &Run, r: Request)
     }
     let attempt = new_id("ser");
     let mut answer = None;
-    for _ in 0..2 {
+    for _ in 0..3 {
         let sent = e.call_with(
             run,
             &with,
@@ -218,6 +219,7 @@ async fn read(
     let mut names: BTreeMap<String, EnglishName> = BTreeMap::new();
     let (mut story, mut done) = (None::<String>, 0);
     for (v, volume) in volumes.iter().enumerate() {
+        let mut events: Vec<String> = vec![];
         for (n, part) in volume.parts.iter().enumerate() {
             progress.at(done);
             // Only names in this part, so the list stays short in a long series.
@@ -228,7 +230,7 @@ async fn read(
             let request = Request {
                 key: format!("read:{v}:{n}"),
                 system: READ.into(),
-                input: json!({"known": known, "previous_story_so_far": story, "text": part}),
+                input: json!({"known": known, "just_before": events.last(), "text": part}),
                 output_tokens: 7000,
                 schema: ("series_read", read_schema()),
                 thinking: false,
@@ -242,8 +244,24 @@ async fn read(
                     names.insert(k.name.clone(), k);
                 }
             }
-            story = Some(reply.story_so_far).filter(|s| !s.trim().is_empty()).or(story);
+            events.extend(Some(reply.part_summary).filter(|s| !s.trim().is_empty()));
         }
+        progress.at(done);
+        done += 1;
+        if events.is_empty() {
+            continue;
+        }
+        // Merging is a step of its own: asked to do both, models forget the beginning.
+        let request = Request {
+            key: format!("recap:{v}"),
+            system: RECAP.into(),
+            input: json!({"earlier": story, "volume": events}),
+            output_tokens: 2500,
+            schema: ("series_recap", recap_schema()),
+            thinking: false,
+        };
+        let recap = ask::<RecapReply>(e, run, request).await?.map(|r| r.story_so_far.trim().to_string());
+        story = recap.filter(|s| !s.is_empty()).or(story);
     }
     Ok((tidy(names.into_values().collect(), volumes), story))
 }

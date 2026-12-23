@@ -103,8 +103,9 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
             let entries: Vec<Value> = (names.iter())
                 .map(|n| json!({"name": n, "type": "character", "same_as": null, "pronouns": null, "about": format!("{n} appears in the earlier volumes.")}))
                 .collect();
-            json!({"entries": entries, "story_so_far": format!("Earlier, {} names appeared.", names.len())})
+            json!({"entries": entries, "part_summary": format!("{} names appeared.", names.len())})
         }
+        "series_recap" => json!({"story_so_far": format!("Earlier, {} things happened.", list("volume").len())}),
         "series_voice" => json!({"voice": "First person, dry humor.", "passages": ["p1", "p2"]}),
         "series_scan" => {
             let text = input["text"].as_str().unwrap_or("");

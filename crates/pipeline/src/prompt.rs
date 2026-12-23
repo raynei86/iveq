@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Recorded with every call, so results can be traced to a prompt.
-pub const VERSION: &str = "2026-12-22.3";
+pub const VERSION: &str = "2026-12-23.1";
 
 pub fn default_style(lang: SourceLang) -> StyleBrief {
     let honorifics = match lang {

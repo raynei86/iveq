@@ -97,6 +97,14 @@ async fn names_from_earlier_volumes_wait_for_a_person_before_anything_is_transla
         assert_eq!(r.thinking, r.schema_name == "series_match", "{}", r.schema_name);
     }
 
+    // Each volume's events are merged into the story of the volumes before it.
+    let recaps = b.mock.requests("series_recap");
+    assert_eq!(recaps.len(), 2);
+    assert!(recaps[0]["earlier"].is_null() && recaps[1]["earlier"].as_str().unwrap().starts_with("Earlier, "));
+    let parts = b.mock.requests("series_read").len();
+    let merged: usize = recaps.iter().map(|r| r["volume"].as_array().unwrap().len()).sum();
+    assert_eq!(merged, parts);
+
     // A person approves one name. The others stay suggestions.
     let id = b.found("黒崎").0.id;
     b.store.write(move |tx| repo::review_lore(tx, &id, true)).await.unwrap();
@@ -161,6 +169,18 @@ async fn unusable_answers_do_not_block_the_book() {
     b.earlier_volumes().await;
     assert_eq!(b.run().await, Outcome::Finished { failed: 0 });
     assert!(b.store.read(saved::matches).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn one_odd_entry_does_not_cost_the_whole_answer() {
+    let hook: Hook = Box::new(|r, _| {
+        let odd = r#"{"entries":[{"name":null},"?",{"name":"Kurosaki","type":null,"about":null}],"part_summary":"x"}"#;
+        (r.schema_name == "series_read").then(|| Ok(iveq_pipeline::mock::reply(odd.into())))
+    });
+    let b = book(Some(hook)).await;
+    b.earlier_volumes().await;
+    assert_eq!(b.run().await, REVIEW);
+    assert_eq!(b.found("黒崎").0.target_term.as_deref(), Some("Kurosaki"));
 }
 
 #[tokio::test]
