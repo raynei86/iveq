@@ -96,6 +96,17 @@ fn is_other_form(c: char) -> bool {
     is_han(c) && !basic && !ALSO_SIMPLIFIED.contains(c)
 }
 
+/// Whether a Chinese text is written in traditional characters. A simplified one
+/// has only a few of them, in names and quotations.
+pub(crate) fn is_traditional(text: &str) -> bool {
+    let (mut han, mut other) = (0, 0);
+    for c in text.chars().filter(|c| is_han(*c)) {
+        han += 1;
+        other += usize::from(is_other_form(c));
+    }
+    other * 10 > han
+}
+
 /// True when there is nothing for a translator to do, such as `＊＊＊` or `2024`.
 pub fn needs_no_translation(source: &str) -> bool {
     !plain_text(source).chars().any(is_source_letter)

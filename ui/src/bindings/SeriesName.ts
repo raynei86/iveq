@@ -2,4 +2,4 @@
 import type { LoreType } from "./LoreType";
 import type { SeriesOption } from "./SeriesOption";
 
-export type SeriesName = { entryId: string, sourceTerm: string, english: string, kind: LoreType, about: string | null, sure: boolean, options: Array<SeriesOption>, example: string | null, };
+export type SeriesName = { entryId: string, sourceTerm: string, name: string, kind: LoreType, about: string | null, sure: boolean, options: Array<SeriesOption>, example: string | null, };

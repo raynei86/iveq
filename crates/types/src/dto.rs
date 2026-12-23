@@ -65,13 +65,14 @@ dto! {
     LoreEntry { id: String, #[serde(rename = "type")] entry_type: LoreType, source_term: String, target_term: Option<String>, aliases: Vec<String>, pronouns: Option<String>, speech_style: Option<String>, notes: Option<String>, match_mode: MatchMode, status: LoreStatus, supersedes_id: Option<String>, origin: LoreOrigin, evidence_paragraph_id: Option<String>, revision: u32 }
     // How a name was matched to earlier volumes. `options` starts with the suggestion.
     SeriesMatch { entry_id: String, sure: bool, options: Vec<SeriesOption> }
-    SeriesOption { english: String, volume: u32, uses: u32 }
+    SeriesOption { #[serde(alias = "english")] name: String, volume: u32, uses: u32 }
     SeriesView { volumes: Vec<SeriesVolume>, names: Vec<SeriesName>, recap: Option<String> }
-    SeriesVolume { title: String, words: u32 }
+    // `length` counts words, or characters in Chinese.
+    SeriesVolume { title: String, length: u32 }
     // A name still waiting for a decision.
-    SeriesName { entry_id: String, source_term: String, english: String, kind: LoreType, about: Option<String>, sure: bool, options: Vec<SeriesOption>, example: Option<String> }
-    // Without `english`, it is not the same name.
-    SeriesDecision { entry_id: String, english: Option<String> }
+    SeriesName { entry_id: String, source_term: String, name: String, kind: LoreType, about: Option<String>, sure: bool, options: Vec<SeriesOption>, example: Option<String> }
+    // Without a `name`, it is not the same name.
+    SeriesDecision { entry_id: String, name: Option<String> }
     LoreFilter { status: Option<LoreStatus>, entry_type: Option<LoreType>, query: Option<String>, page: u32 }
     LorePage { entries: Vec<LoreEntry>, total: u32 }
     LoreImportPreview { preview_id: String, entries: Vec<LoreEntry>, conflicts: u32, warnings: Vec<String> }

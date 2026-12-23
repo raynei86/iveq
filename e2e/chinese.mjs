@@ -8,7 +8,8 @@ import { session } from "./session.mjs";
 const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 50;
 const chapter = (c) => `<h1>第${c}章　雨の夜</h1>` + (c === 1 ? "<p>彼は<ruby>単独<rt>ソロ</rt></ruby>で門の下に立ち、静かに待っていた。</p>" : "") + Array.from({ length: 12 }, (_, p) =>
   `<p>黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。</p>`).join("");
-const { page, shot, see, run, call, url, dir } = await session({ port: PORT, name: "novel.html", delay: 5, content: [1, 2].map(chapter).join("") });
+const { page, shot, see, run, call, url, dir } = await session({ port: PORT, name: "novel.html", delay: 5, content: [1, 2].map(chapter).join(""),
+  files: { "novel-earlier-1.txt": "黑崎和久木在大门下等着，雨幕没有停。\n\n".repeat(60), "novel-earlier-2.txt": "黑崎对朽木说：“我们回大门去吧。”\n\n".repeat(60) } });
 const button = (name, exact = true) => page.getByRole("button", { name, exact });
 const into = () => page.getByLabel(/^Translate into/);
 
@@ -45,8 +46,19 @@ await run(async () => {
   await shot("import");
   await button("Add to my books").click();
   await button("Start translating").waitFor();
-  if (await page.getByText("Does this continue a series?").count()) throw new Error("earlier volumes are offered");
+  // Earlier volumes in Chinese give their names to this one.
+  await see("Add the earlier volumes in Simplified Chinese");
+  await button("Add earlier volumes").click();
+  await see("Put them in reading order");
+  await see(/^\d[\d,]+ characters$/);
+  await shot("volumes");
   await button("Start translating").click();
+  await button("Check the names").click();
+  const name = page.getByLabel("Chinese for 朽木", { exact: true });
+  if (await name.inputValue() !== "朽木" || await name.getAttribute("lang") !== "zh-Hans") throw new Error("the latest volume should win");
+  await page.getByRole("group", { name: "Earlier translations of 朽木" }).getByRole("button", { name: /^久木/ }).waitFor();
+  await shot("names");
+  await button(/^Use \d+ names and continue/).click();
   await button(/^Continue without/).click();
   await see("Finished.");
 

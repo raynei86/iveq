@@ -627,13 +627,13 @@ async fn a_new_volume_uses_the_names_of_earlier_ones_once_a_person_agrees() {
     assert_eq!(t.call("lore_list", approved.clone()).await["total"], 0, "nothing is approved by itself");
 
     let id = |term: &str| names.iter().find(|n| n["sourceTerm"] == term).unwrap()["entryId"].clone();
-    let empty = json!([{"entryId": id("黒崎"), "english": "Kurosaki"}, {"entryId": id("朽木"), "english": " "}]);
+    let empty = json!([{"entryId": id("黒崎"), "name": "Kurosaki"}, {"entryId": id("朽木"), "name": " "}]);
     assert_eq!(t.fails("series_decide", json!({"decisions": empty})).await, ErrorCode::InvalidInput);
     assert_eq!(t.call("lore_list", approved.clone()).await["total"], 0, "all or nothing");
     let choices = json!([
-        {"entryId": id("黒崎"), "english": "Kurosaki"},
-        {"entryId": id("朽木"), "english": "Kutsuki"},
-        {"entryId": id("門"), "english": null},
+        {"entryId": id("黒崎"), "name": "Kurosaki"},
+        {"entryId": id("朽木"), "name": "Kutsuki"},
+        {"entryId": id("門"), "name": null},
     ]);
     t.call("series_decide", json!({"decisions": choices})).await;
     assert_eq!(t.fails("series_decide", json!({"decisions": choices})).await, ErrorCode::RevisionConflict);
@@ -816,7 +816,19 @@ async fn a_novel_can_become_chinese() {
     let book = t.call("project_open", json!({"projectId": id})).await;
     assert_eq!((&book["targetLang"], &book["sourceLang"]), (&json!("zh-Hans"), &json!("ja")));
     assert_eq!(t.call("library_list", json!({})).await[0]["targetLang"], "zh-Hans");
-    assert_eq!(t.fails("series_add", json!({})).await, ErrorCode::InvalidInput);
+
+    // Earlier volumes have to be in Chinese too.
+    let english = t.dir.path().join("Volume 1.txt");
+    std::fs::write(&english, "Kurosaki waited at the Gate with Kutsuki.\n\n".repeat(30)).unwrap();
+    let chinese = t.dir.path().join("第1卷.txt");
+    std::fs::write(&chinese, "黑崎和朽木在大门下等着，雨幕没有停。\n\n".repeat(30)).unwrap();
+    *t.desk.volumes.lock().unwrap() = vec![english];
+    assert_eq!(t.fails("series_add", json!({})).await, ErrorCode::UnsupportedFile);
+    *t.desk.volumes.lock().unwrap() = vec![chinese];
+    let v = t.call("series_add", json!({})).await;
+    // Characters, because Chinese words are not divided by spaces.
+    assert!(v["volumes"][0]["length"].as_u64().unwrap() >= 18 * 30, "{v}");
+    t.call("series_arrange", json!({"keep": []})).await;
 
     t.start().await;
     assert_eq!(t.until_stopped().await.1, json!("questions_after_chapter_one"));

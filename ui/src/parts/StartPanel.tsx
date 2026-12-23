@@ -26,7 +26,7 @@ export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () =
     <section className="start">
       <h2>{tr("Translate this book")}</h2>
       <p>{joined([tr("{n} section.|{n} sections.", { n: book.chapters.length }), tr("iveq translates the first chapter, then stops to ask you about names. After that it stays two chapters ahead of you as you read.")])}</p>
-      {book.targetLang === "en" && <EarlierVolumes book={book.id} />}
+      <EarlierVolumes book={book.id} target={book.targetLang} />
       {needsSetup ? (
         <><p>{tr("First, choose the AI service that does the translating.")}</p><button className="main" onClick={setup}>{tr("Set up a service")}</button></>
       ) : (

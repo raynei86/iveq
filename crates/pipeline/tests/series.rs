@@ -25,6 +25,10 @@ const FIRST: &str = "Kurosaki waited at the Gate with Kutsuki while the Rainfall
 const SECOND: &str = "Kurosaki and Kuchiki, who was called KUCHIKI once, went back to the Gate.\n\nHe’d stay. ";
 
 async fn book(hook: Option<Hook>) -> Book {
+    book_into(hook, TargetLang::En).await
+}
+
+async fn book_into(hook: Option<Hook>, into: TargetLang) -> Book {
     let mut html = String::from("<html><head><title>雨の本</title></head><body>");
     for c in 1..=2 {
         html += &format!("<h1>第{c}章　雨の夜</h1>");
@@ -36,15 +40,9 @@ async fn book(hook: Option<Hook>) -> Book {
     }
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("b.iveq")).unwrap();
-    save_new(
-        &store,
-        "b",
-        (SourceLang::Ja, TargetLang::En),
-        import_html(html.into_bytes(), "b", &|_| None).unwrap(),
-        &[],
-    )
-    .await
-    .unwrap();
+    save_new(&store, "b", (SourceLang::Ja, into), import_html(html.into_bytes(), "b", &|_| None).unwrap(), &[])
+        .await
+        .unwrap();
     let mock = Arc::new(Mock { hook, ..Mock::default() });
     let model =
         StageModel { chat: mock.clone(), model: "m".into(), thinking: false, temperature: Some(0.2), price: None };
@@ -55,7 +53,7 @@ async fn book(hook: Option<Hook>) -> Book {
 
 fn volume(text: &str, times: usize) -> iveq_store::series::Volume {
     let text: String = (0..times).map(|_| format!("{text}\n\n")).collect::<String>() + "Kurosakl fell.";
-    series::volume(&import_text(text.as_bytes(), "Volume", &TextRules::default()).unwrap()).unwrap()
+    series::volume(&import_text(text.as_bytes(), "Volume", &TextRules::default()).unwrap(), TargetLang::En).unwrap()
 }
 
 impl Book {
@@ -90,7 +88,7 @@ async fn names_from_earlier_volumes_wait_for_a_person_before_anything_is_transla
 
     // Both spellings are offered, and the latest volume's comes first.
     let (l, m) = b.found("朽木");
-    let offered: Vec<(&str, u32)> = m.options.iter().map(|o| (o.english.as_str(), o.volume)).collect();
+    let offered: Vec<(&str, u32)> = m.options.iter().map(|o| (o.name.as_str(), o.volume)).collect();
     assert_eq!(offered, [("Kuchiki", 2), ("Kutsuki", 1)]);
     assert!(m.options.iter().all(|o| o.uses > 1));
     assert_eq!((l.target_term.as_deref(), m.sure), (Some("Kuchiki"), false));
@@ -211,4 +209,30 @@ async fn new_volumes_replace_suggestions_but_not_decisions() {
     series::set_volumes(&b.store, vec![]).await.unwrap();
     assert!(!b.store.read(saved::waiting).unwrap());
     assert_eq!(b.store.read(saved::recap).unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_chinese_book_takes_its_names_from_chinese_volumes() {
+    let b = book_into(None, TargetLang::ZhHans).await;
+    let earlier = |text: &str| {
+        let text = format!("{text}\n\n").repeat(700);
+        let book = import_text(text.as_bytes(), "卷", &TextRules::default()).unwrap();
+        series::volume(&book, TargetLang::ZhHans).unwrap()
+    };
+    let volumes = vec![earlier("黑崎和久木在大门下等着，雨幕没有停。"), earlier("黑崎对朽木说：「我们回大门去吧。」")];
+    assert!(volumes[0].parts.len() > 1 && volumes[0].parts.iter().all(|p| p.chars().count() < 10_000));
+    series::set_volumes(&b.store, volumes).await.unwrap();
+    assert_eq!(b.run().await, REVIEW);
+
+    let target = |term: &str| b.found(term).0.target_term.unwrap();
+    assert_eq!((target("黒崎").as_str(), target("門").as_str(), target("雨").as_str()), ("黑崎", "大门", "雨幕"));
+    let offered: Vec<(String, u32)> = b.found("朽木").1.options.into_iter().map(|o| (o.name, o.volume)).collect();
+    assert_eq!(offered, [("朽木".into(), 2), ("久木".into(), 1)]);
+
+    // Every request asks for Chinese, and the voice is kept with Chinese quotation marks.
+    for r in b.mock.seen.lock().unwrap().iter().filter(|r| r.schema_name.starts_with("series")) {
+        assert!(r.system.contains("Simplified Chinese") && !r.system.contains("English"), "{}", r.schema_name);
+    }
+    let style = b.store.read(repo::book).unwrap().style.unwrap();
+    assert!(style.passages[0].contains("“我们回大门去吧。”"), "{:?}", style.passages);
 }

@@ -35,6 +35,7 @@ test("texts from the app are recognised with their names and numbers", () => {
   expect(fromApp("Should this be called “怪异” in Chinese?")).toContain("中文");
   expect(fromApp("This file looks Korean, but the book is Japanese. Is it the right one?")).toMatch(/韩文.*日文/);
   expect(fromApp("Formatting markers are wrong: marker 01 is missing; marker 02 appears more than once.")).toBe("格式标记有误：缺少标记 01；标记 02 重复出现。");
+  expect(fromApp("\"第3卷\" is in Traditional Chinese. This book needs a volume in Simplified Chinese.")).toContain("“第3卷”是繁体");
   expect(fromApp("雨が降っていた。")).toBe("雨が降っていた。");
 });
 

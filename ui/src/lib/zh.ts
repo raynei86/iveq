@@ -68,6 +68,7 @@ export const ZH = {
   "This is a machine translation. iveq checks it and marks passages it is unsure of, but some mistakes may go unnoticed.": "这是机器翻译。iveq 会检查译文并标出不确定的段落，但仍可能有未发现的错误。",
   // Earlier volumes
   "Does this continue a series?": "这是系列作品的续作吗？",
+  "Add the earlier volumes in Simplified Chinese, official or fan-made. iveq then uses the same names and a similar voice, and knows the story so far. You don't need the originals.": "可以添加前几卷的简体中文版，官方或爱好者译本都行。iveq 会沿用相同的名字和相近的文风，并了解之前的剧情。不需要原文。",
   "Add the earlier volumes in English, official or fan-made. iveq then uses the same names and a similar voice, and knows the story so far. You don't need the originals.": "可以添加前几卷的英文版，官方或爱好者译本都行。iveq 会沿用相同的名字和相近的文风，并了解之前的剧情。不需要原文。",
   "{n} word|{n} words": "{n} 个单词", "Move {title} up": "上移《{title}》", "Move up": "上移", "Remove {title}": "移除《{title}》", "Remove": "移除",
   "Put them in reading order. If a name changed, the latest volume counts.": "请按阅读顺序排列。如果名字的译法变过，以最新一卷为准。",
@@ -81,7 +82,7 @@ export const ZH = {
   "Please check": "请核对", "iveq is not sure about these.": "iveq 对这些不太确定。", "Probably right": "应该没错", "A quick look is still worth it.": "仍建议快速看一眼。",
   "The story so far": "前情提要", "The model reads this before chapter 1. Correct anything that is wrong.": "模型在翻译第一章前会读这段内容。请改正有误之处。",
   "Use {n} name and continue|Use {n} names and continue": "使用这 {n} 个名字并继续", "Decide later": "稍后再决定", "Treated as a new name.": "按新名字处理。",
-  "English for {term}": "{term}的英文", "{term} is not the same name": "{term}不是同一个名字", "Not the same": "不是同一个", "Earlier translations of {term}": "{term}的以往译法",
+  "English for {term}": "{term}的英文", "Chinese for {term}": "{term}的中文", "{term} is not the same name": "{term}不是同一个名字", "Not the same": "不是同一个", "Earlier translations of {term}": "{term}的以往译法",
   "{n} time|{n} times": "{n} 次", "{n} time in volume {volume}|{n} times in volume {volume}": "第 {volume} 卷中 {n} 次",
   // Reading
   "Section {n}": "第 {n} 节", "in progress": "翻译中", "not yet": "未翻译", "Reader": "阅读", "Editor": "编辑", "View": "视图",

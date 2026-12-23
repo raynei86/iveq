@@ -13,7 +13,7 @@ iveq-types = { path = "crates/types" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-ts-rs = { version = "12", features = ["serde-json-impl"] }
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 quick-xml = { version = "0.43", features = ["escape-html"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }

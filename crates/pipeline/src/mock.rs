@@ -128,10 +128,12 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
             json!({"notes": notes})
         }
         "series_read" => {
-            // Every capitalized word that is not just the start of a sentence.
-            let words = input["text"].as_str().unwrap_or("").split(|c: char| !c.is_alphanumeric());
-            let names: std::collections::BTreeSet<&str> =
+            // Every capitalized word that is not just the start of a sentence, or the known Chinese names.
+            let text = input["text"].as_str().unwrap_or("");
+            let words = text.split(|c: char| !c.is_alphanumeric());
+            let mut names: std::collections::BTreeSet<&str> =
                 words.filter(|w| w.len() > 3 && w.starts_with(|c: char| c.is_ascii_uppercase())).collect();
+            names.extend(SERIES_NAMES.iter().map(|n| n.2).filter(|n| text.contains(n)));
             let entries: Vec<Value> = (names.iter())
                 .map(|n| json!({"name": n, "type": "character", "same_as": null, "pronouns": null, "about": format!("{n} appears in the earlier volumes.")}))
                 .collect();
@@ -141,7 +143,7 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
         "series_voice" => json!({"voice": "First person, dry humor.", "passages": ["p1", "p2"]}),
         "series_scan" => {
             let text = input["text"].as_str().unwrap_or("");
-            let names: Vec<Value> = (SERIES_NAMES.iter().filter(|n| n.2 && text.contains(n.0)))
+            let names: Vec<Value> = (SERIES_NAMES.iter().filter(|n| n.3 && text.contains(n.0)))
                 .map(|n| json!({"term": n.0, "reading": null, "type": "character", "about": "Appears often."}))
                 .collect();
             json!({"names": names})
@@ -149,7 +151,7 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
         "series_guess" => {
             let names: Vec<Value> = (list("names").iter())
                 .map(|k| {
-                    let known = SERIES_NAMES.iter().filter(|n| k["name"] == n.1).map(|n| n.0);
+                    let known = SERIES_NAMES.iter().filter(|n| k["name"] == n.1 || k["name"] == n.2).map(|n| n.0);
                     json!({"name": k["name"], "spellings": known.collect::<Vec<_>>()})
                 })
                 .collect();
@@ -157,14 +159,15 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
         }
         "series_match" => {
             let earlier = list("earlier_names");
+            let chinese = r.system.contains("into Simplified Chinese");
             let matches: Vec<Value> = (list("new_names").iter())
                 .map(|t| {
-                    let mut known = SERIES_NAMES.iter().filter(|n| t["term"] == n.0).map(|n| n.1);
+                    let mut known = SERIES_NAMES.iter().filter(|n| t["term"] == n.0).flat_map(|n| [n.1, n.2]);
                     let mut known: Vec<&str> =
                         known.by_ref().filter(|k| earlier.iter().any(|e| e["name"] == *k)).collect();
-                    let english = (!known.is_empty()).then(|| known.remove(0));
+                    let name = (!known.is_empty()).then(|| known.remove(0));
                     let certainty = if t["term"] == "朽木" { "unsure" } else { "sure" };
-                    json!({"term": t["term"], "english": english, "also": known, "certainty": certainty, "reason": null})
+                    json!({"term": t["term"], (if chinese { "chinese" } else { "english" }): name, "also": known, "certainty": certainty, "reason": null})
                 })
                 .collect();
             json!({"matches": matches})
@@ -182,14 +185,14 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
     }
 }
 
-/// Original, English, and whether the scan notices it. Words the tests use.
-const SERIES_NAMES: [(&str, &str, bool); 6] = [
-    ("黒崎", "Kurosaki", true),
-    ("朽木", "Kuchiki", true),
-    ("朽木", "Kutsuki", true),
-    ("門", "Gate", false),
-    ("雨", "Rainfall", false),
-    ("空", "Heaven", true),
+/// Original, English, Chinese, and whether the scan notices it. Words the tests use.
+const SERIES_NAMES: [(&str, &str, &str, bool); 6] = [
+    ("黒崎", "Kurosaki", "黑崎", true),
+    ("朽木", "Kuchiki", "朽木", true),
+    ("朽木", "Kutsuki", "久木", true),
+    ("門", "Gate", "大门", false),
+    ("雨", "Rainfall", "雨幕", false),
+    ("空", "Heaven", "苍天", true),
 ];
 
 fn dice(s: &str) -> u32 {

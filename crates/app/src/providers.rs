@@ -227,11 +227,11 @@ impl App {
             && let Some([i, _, o, _]) = extra.price
         {
             // Measured in docs/spikes/series-matching.md: reading, scanning, comparing.
-            let english: u32 = earlier.iter().flat_map(|v| &v.parts).map(|p| estimate_tokens(p)).sum();
-            let (english, original) = (f64::from(english), left as f64);
+            let before: u32 = earlier.iter().flat_map(|v| &v.parts).map(|p| estimate_tokens(p)).sum();
+            let (before, original) = (f64::from(before), left as f64);
             let comparisons = (original / 30_000.0).ceil() + 1.0;
-            total += (english * 1.3 + original * 1.2 + comparisons * 10_000.0) * i;
-            total += (english * 0.35 + original * 0.3 + comparisons * 4_000.0) * o;
+            total += (before * 1.3 + original * 1.2 + comparisons * 10_000.0) * i;
+            total += (before * 0.35 + original * 0.3 + comparisons * 4_000.0) * o;
         }
         for (stage, input, output) in
             [(Stage::Translator, 1.9, 0.75), (Stage::Extractor, 1.7, 0.25), (Stage::Critic, 2.8, 1.0)]

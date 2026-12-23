@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Recorded with every call, so results can be traced to a prompt.
-pub const VERSION: &str = "2026-12-23.11";
+pub const VERSION: &str = "2026-12-23.12";
 
 /// Models take the tone from the text, whatever they are told: docs/spikes/tone.md.
 const TONE: &str =
@@ -161,7 +161,7 @@ pub fn readings(map: &TokenMap) -> Vec<String> {
     out
 }
 
-fn key(target: TargetLang) -> &'static str {
+pub(crate) fn key(target: TargetLang) -> &'static str {
     match target {
         TargetLang::En => "english",
         TargetLang::ZhHans => "chinese",

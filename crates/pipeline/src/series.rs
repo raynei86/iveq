@@ -1,5 +1,5 @@
 //! Carries names, story and voice over from earlier volumes that exist only in
-//! English. Runs before the first chapter is translated.
+//! translation. Runs before the first chapter is translated.
 //!
 //! The model reads, lists and compares. Code decides what is believable: a name must
 //! really occur in the text it is said to come from, and nothing is approved here.
@@ -9,9 +9,10 @@ use crate::{
     engine::{Engine, Run, StageModel, Stop, new_id},
     lore::{is_hangul, normalize},
     prompt::{default_style, parse_reply},
+    qa::{is_han, is_traditional},
     series_prompt::{
-        self as prompts, EnglishName, GuessReply, MatchReply, READ, RECAP, ReadReply, RecapReply, ScanReply, VOICE,
-        VoiceReply, guess_schema, match_schema, read_schema, recap_schema, scan_schema, voice_schema,
+        self as prompts, EarlierName, GuessReply, MatchReply, ReadReply, RecapReply, ScanReply, VoiceReply,
+        guess_schema, match_schema, read_schema, recap_schema, scan_schema, voice_schema,
     },
 };
 use iveq_ingest::book::Book;
@@ -28,8 +29,14 @@ use std::{
 };
 use tokio::task::JoinSet;
 
-/// Characters of English read at once.
-const READ_CHARS: usize = 24_000;
+/// Characters of an earlier volume read at once, and of the sample of its voice.
+/// Chinese says about the same with a third of the characters.
+fn sizes(into: TargetLang) -> (usize, usize) {
+    match into {
+        TargetLang::En => (24_000, 9_000),
+        TargetLang::ZhHans => (9_000, 3_000),
+    }
+}
 /// Characters of the original scanned at once.
 const SCAN_CHARS: usize = 7_000;
 const GUESS_AT_ONCE: usize = 80;
@@ -40,14 +47,45 @@ const NAMES_TOKENS: u32 = 9_000;
 const MIN_CHARS: usize = 500;
 const PASSAGE_CHARS: usize = 600;
 
-/// Prepares an imported English book. `None` if it has hardly any text.
-pub fn volume(book: &Book) -> Option<Volume> {
+/// Why a file cannot serve as an earlier volume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unfit {
+    OtherLanguage,
+    Traditional,
+    Short,
+}
+
+/// Prepares an imported book in the language that the new volume is translated into.
+pub fn volume(book: &Book, into: TargetLang) -> Result<Volume, Unfit> {
+    let expected = match into {
+        TargetLang::En => None,
+        TargetLang::ZhHans => Some(SourceLang::Zh),
+    };
+    if book.guessed_lang != expected {
+        return Err(Unfit::OtherLanguage);
+    }
     let texts: Vec<String> = (book.chapters.iter().flat_map(|c| &c.paragraphs))
-        .map(|p| plain_text(&p.block.source_text).trim().replace(['’', '‘'], "'").replace(['“', '”'], "\""))
+        .map(|p| even_quotes(plain_text(&p.block.source_text).trim(), into))
         .filter(|t| !t.is_empty())
         .collect();
+    // Its names could not be used in a simplified text.
+    if into == TargetLang::ZhHans && is_traditional(&texts.concat()) {
+        return Err(Unfit::Traditional);
+    }
     let chars: usize = texts.iter().map(|t| t.chars().count()).sum();
-    (chars >= MIN_CHARS).then(|| Volume { title: book.title.clone(), parts: split(&texts, READ_CHARS) })
+    if chars < MIN_CHARS {
+        return Err(Unfit::Short);
+    }
+    Ok(Volume { title: book.title.clone(), parts: split(&texts, sizes(into).0) })
+}
+
+/// The quotation marks that translations are stored with, so a sample of the voice
+/// does not teach others.
+fn even_quotes(text: &str, into: TargetLang) -> String {
+    match into {
+        TargetLang::En => text.replace(['’', '‘'], "'").replace(['“', '”'], "\""),
+        TargetLang::ZhHans => text.replace('「', "“").replace('」', "”").replace('『', "‘").replace('』', "’"),
+    }
 }
 
 /// Sets which volumes came before this book. They are read when the next run starts.
@@ -83,16 +121,17 @@ pub(crate) async fn prepare(e: &Engine, run: &Arc<Run>) -> Result<(), Stop> {
     // The number of comparisons is only known later, so they count as one step.
     let progress = Progress { e, total: (reads + volumes.len() + scans.len() + 3) as u32 };
 
-    let (english, recap) = read(e, run, &volumes, &progress).await?;
-    let voice = voice(e, run, &volumes).await?;
+    let into = info.target_lang;
+    let (earlier, recap) = read(e, run, into, &volumes, &progress).await?;
+    let voice = voice(e, run, into, &volumes).await?;
     let reads = reads + volumes.len();
     progress.at(reads + 1);
-    let names = scan(e, run, scans, reads + 1, &progress).await?;
-    let names = search(e, run, &english, names, &originals).await?;
+    let names = scan(e, run, into, scans, reads + 1, &progress).await?;
+    let names = search(e, run, into, &earlier, names, &originals).await?;
     progress.at(progress.total as usize - 1);
-    let found = compare(e, run, &volumes, &english, names).await?;
+    let found = compare(e, run, into, &volumes, &earlier, names).await?;
 
-    let entries = proposals(&rows, &known, &volumes, &english, found);
+    let entries = proposals(&rows, &known, &volumes, &earlier, found);
     let policy_pause = e.settings.pause_after_first_chapter && !entries.is_empty();
     let job = run.job.clone().filter(|_| policy_pause);
     let lang = info.source_lang;
@@ -100,7 +139,7 @@ pub(crate) async fn prepare(e: &Engine, run: &Arc<Run>) -> Result<(), Stop> {
         .store
         .write(move |tx| {
             series::finish(tx, &entries, recap.as_deref())?;
-            let mut style = info.style.unwrap_or_else(|| default_style(lang, info.target_lang));
+            let mut style = info.style.unwrap_or_else(|| default_style(lang, into));
             if let Some((voice, passages)) = voice.filter(|_| style.voice.is_none()) {
                 (style.voice, style.passages) = (Some(voice), passages);
                 repo::set_style(tx, &style)?;
@@ -207,16 +246,17 @@ async fn ask_all<T: DeserializeOwned + Serialize + Send + 'static>(
     }
 }
 
-// ---------------------------------------------------------------- the English side
+// ---------------------------------------------------------------- the earlier volumes
 
 /// The names in the earlier volumes, and the story they tell.
 async fn read(
     e: &Engine,
     run: &Run,
+    into: TargetLang,
     volumes: &[Volume],
     progress: &Progress<'_>,
-) -> Result<(Vec<EnglishName>, Option<String>), Stop> {
-    let mut names: BTreeMap<String, EnglishName> = BTreeMap::new();
+) -> Result<(Vec<EarlierName>, Option<String>), Stop> {
+    let mut names: BTreeMap<String, EarlierName> = BTreeMap::new();
     let (mut story, mut done) = (None::<String>, 0);
     for (v, volume) in volumes.iter().enumerate() {
         let mut events: Vec<String> = vec![];
@@ -229,7 +269,7 @@ async fn read(
                 .collect();
             let request = Request {
                 key: format!("read:{v}:{n}"),
-                system: READ.into(),
+                system: prompts::read(into).into(),
                 input: json!({"known": known, "just_before": events.last(), "text": part}),
                 output_tokens: 7000,
                 schema: ("series_read", read_schema()),
@@ -238,7 +278,7 @@ async fn read(
             done += 1;
             let Some(reply) = ask::<ReadReply>(e, run, request).await? else { continue };
             for mut k in reply.entries {
-                k.name = k.name.trim().trim_matches(['«', '»', '"', '“', '”']).replace(['’', '‘'], "'");
+                k.name = even_quotes(k.name.trim().trim_matches(BRACKETS), into);
                 // A name the text does not contain was made up.
                 if !k.name.is_empty() && uses(&part.to_lowercase(), &k.name.to_lowercase()) > 0 {
                     names.insert(k.name.clone(), k);
@@ -254,7 +294,7 @@ async fn read(
         // Merging is a step of its own: asked to do both, models forget the beginning.
         let request = Request {
             key: format!("recap:{v}"),
-            system: RECAP.into(),
+            system: prompts::recap(into).into(),
             input: json!({"earlier": story, "volume": events}),
             output_tokens: 2500,
             schema: ("series_recap", recap_schema()),
@@ -263,34 +303,49 @@ async fn read(
         let recap = ask::<RecapReply>(e, run, request).await?.map(|r| r.story_so_far.trim().to_string());
         story = recap.filter(|s| !s.is_empty()).or(story);
     }
-    Ok((tidy(names.into_values().collect(), volumes), story))
+    Ok((tidy(names.into_values().collect(), volumes, into), story))
 }
 
-/// How often a name stands by itself in a text.
+/// Marks around a name that are not part of it.
+const BRACKETS: [char; 13] = ['«', '»', '"', '“', '”', '「', '」', '『', '』', '《', '》', '〈', '〉'];
+
+/// How often a name stands by itself in a text. Chinese has no spaces, so there
+/// every place counts.
 fn uses(text: &str, name: &str) -> u32 {
-    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-    let free =
-        |(at, m): &(usize, &str)| !word(text[..*at].chars().next_back()) && !word(text[at + m.len()..].chars().next());
+    let joins = |edge: Option<char>, next: Option<char>| {
+        next.is_some_and(|n| n.is_alphanumeric() && !is_han(n)) && !edge.is_some_and(is_han)
+    };
+    let free = |(at, m): &(usize, &str)| {
+        !joins(name.chars().next(), text[..*at].chars().next_back())
+            && !joins(name.chars().next_back(), text[at + m.len()..].chars().next())
+    };
     if name.is_empty() { 0 } else { text.match_indices(name).filter(free).count() as u32 }
 }
 
 /// Drops misspelled versions of common names, and ordinary words used in passing.
-fn tidy(names: Vec<EnglishName>, volumes: &[Volume]) -> Vec<EnglishName> {
+fn tidy(names: Vec<EarlierName>, volumes: &[Volume], into: TargetLang) -> Vec<EarlierName> {
     let all: String = volumes.iter().flat_map(|v| &v.parts).map(|p| p.clone() + "\n").collect();
     let lower = all.to_lowercase();
-    let counted: Vec<(EnglishName, u32)> = (names.into_iter())
+    let counted: Vec<(EarlierName, u32)> = (names.into_iter())
         .map(|k| {
             let n = uses(&all, &k.name).max(uses(&lower, &k.name.to_lowercase()).min(1));
             (k, n)
         })
         .collect();
-    let typo = |k: &EnglishName, n: u32| {
-        k.name.chars().count() > 5
+    // One character more or less makes another Chinese name, so none counts as a slip.
+    let typo = |k: &EarlierName, n: u32| {
+        into == TargetLang::En
+            && k.name.chars().count() > 5
             && !k.name.chars().any(|c| c.is_ascii_digit())
             && counted.iter().any(|(o, m)| o.name != k.name && n * 5 <= *m && distance(&k.name, &o.name) <= 2)
     };
-    let passing = |k: &EnglishName, n: u32| n < 3 && !k.name.chars().any(char::is_uppercase);
-    let mut kept: Vec<(EnglishName, u32)> =
+    // Chinese has no capital letters to tell a name by, only what the model says it is.
+    let ordinary = |k: &EarlierName| match into {
+        TargetLang::En => !k.name.chars().any(char::is_uppercase),
+        TargetLang::ZhHans => k.kind == "term",
+    };
+    let passing = |k: &EarlierName, n: u32| n < 3 && ordinary(k);
+    let mut kept: Vec<(EarlierName, u32)> =
         counted.iter().filter(|(k, n)| !typo(k, *n) && !passing(k, *n)).cloned().collect();
     kept.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.name.cmp(&b.0.name)));
     kept.into_iter().map(|(k, _)| k).collect()
@@ -310,14 +365,19 @@ fn distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-async fn voice(e: &Engine, run: &Run, volumes: &[Volume]) -> Result<Option<(String, Vec<String>)>, Stop> {
+async fn voice(
+    e: &Engine,
+    run: &Run,
+    into: TargetLang,
+    volumes: &[Volume],
+) -> Result<Option<(String, Vec<String>)>, Stop> {
     // The middle of the latest volume is neither a title page nor an afterword.
     let Some(part) = volumes.last().and_then(|v| v.parts.get(v.parts.len() / 2)) else { return Ok(None) };
     let mut size = 0;
     let sample: Vec<(String, &str)> = (part.lines())
         .take_while(|l| {
             size += l.chars().count();
-            size <= 9_000
+            size <= sizes(into).1
         })
         .enumerate()
         .map(|(i, l)| (format!("p{}", i + 1), l))
@@ -325,7 +385,7 @@ async fn voice(e: &Engine, run: &Run, volumes: &[Volume]) -> Result<Option<(Stri
     let paragraphs: Vec<Value> = sample.iter().map(|(id, text)| json!({"id": id, "text": text})).collect();
     let request = Request {
         key: "voice".into(),
-        system: VOICE.into(),
+        system: prompts::voice(into).into(),
         input: json!({"paragraphs": paragraphs}),
         output_tokens: 600,
         schema: ("series_voice", voice_schema()),
@@ -354,11 +414,12 @@ struct Name {
 async fn scan(
     e: &Engine,
     run: &Arc<Run>,
+    into: TargetLang,
     parts: Vec<String>,
     before: usize,
     progress: &Progress<'_>,
 ) -> Result<Vec<Name>, Stop> {
-    let system = prompts::scan(run.lang);
+    let system = prompts::scan(run.lang, into);
     let requests = (parts.iter().enumerate())
         .map(|(n, text)| Request {
             key: format!("scan:{n}"),
@@ -400,16 +461,17 @@ fn bare(term: &str, lang: SourceLang) -> String {
 }
 
 /// A scan overlooks short and common-looking names. So the model also guesses how
-/// each English name was written, and guesses that are in the text are added.
+/// each earlier name was written, and guesses that are in the text are added.
 async fn search(
     e: &Engine,
     run: &Arc<Run>,
-    english: &[EnglishName],
+    into: TargetLang,
+    earlier: &[EarlierName],
     mut names: Vec<Name>,
     originals: &[String],
 ) -> Result<Vec<Name>, Stop> {
-    let system = prompts::guess(run.lang);
-    let requests = (english.chunks(GUESS_AT_ONCE).enumerate())
+    let system = prompts::guess(run.lang, into);
+    let requests = (earlier.chunks(GUESS_AT_ONCE).enumerate())
         .map(|(n, some)| {
             let list: Vec<Value> = some.iter().map(|k| json!({"name": k.name, "about": k.about})).collect();
             Request {
@@ -471,7 +533,7 @@ fn stands_alone(term: &str, text: &str) -> bool {
 
 struct Matched {
     name: Name,
-    english: String,
+    written: String,
     also: Vec<String>,
     sure: bool,
 }
@@ -479,8 +541,9 @@ struct Matched {
 async fn compare(
     e: &Engine,
     run: &Arc<Run>,
+    into: TargetLang,
     volumes: &[Volume],
-    english: &[EnglishName],
+    earlier: &[EarlierName],
     names: Vec<Name>,
 ) -> Result<Vec<Matched>, Stop> {
     let mut out = Vec::new();
@@ -494,15 +557,15 @@ async fn compare(
         known.then_some(t)
     };
     let (fixed, open): (Vec<_>, Vec<_>) = names.into_iter().map(|n| (same_letters(&n), n)).partition(|n| n.0.is_some());
-    out.extend(fixed.into_iter().filter_map(|(t, name)| Some(Matched { name, english: t?, also: vec![], sure: true })));
-    if english.is_empty() || open.is_empty() {
+    out.extend(fixed.into_iter().filter_map(|(t, name)| Some(Matched { name, written: t?, also: vec![], sure: true })));
+    if earlier.is_empty() || open.is_empty() {
         return Ok(out);
     }
 
     let originals: Vec<String> =
         e.store.read(repo::all_paragraphs)?.iter().map(|p| plain_text(&p.source_text)).collect();
-    let earlier = earlier_names(english);
-    let system = prompts::matching(run.lang);
+    let list_before = earlier_names(earlier);
+    let system = prompts::matching(run.lang, into);
     let open: Vec<Name> = open.into_iter().map(|n| n.1).collect();
     let requests = (open.chunks(MATCH_AT_ONCE).enumerate())
         .map(|(n, some)| {
@@ -514,9 +577,9 @@ async fn compare(
             Request {
                 key: format!("match:{n}"),
                 system: system.clone(),
-                input: json!({"earlier_names": earlier, "new_names": list}),
+                input: json!({"earlier_names": list_before, "new_names": list}),
                 output_tokens: 6000,
-                schema: ("series_match", match_schema()),
+                schema: ("series_match", match_schema(into)),
                 // Without it, nicknames are often given for real names.
                 thinking: true,
             }
@@ -524,32 +587,32 @@ async fn compare(
         .collect();
     let replies = ask_all::<MatchReply>(e, run, requests, |_| {}).await?;
     let listed = |s: &str| {
-        let exact = english.iter().find(|k| k.name == s.trim());
-        exact.or_else(|| english.iter().find(|k| plain(&k.name) == plain(s))).map(|k| k.name.clone())
+        let exact = earlier.iter().find(|k| k.name == s.trim());
+        exact.or_else(|| earlier.iter().find(|k| plain(&k.name) == plain(s))).map(|k| k.name.clone())
     };
     let mut open: BTreeMap<String, Name> = open.into_iter().map(|n| (normalize(&n.term), n)).collect();
     for f in replies.into_iter().flatten().flat_map(|r| r.matches) {
         // The first answer for a term counts; anything not on the lists is ignored.
-        let Some(english) = f.english.as_deref().and_then(listed) else { continue };
+        let Some(written) = f.name.as_deref().and_then(listed) else { continue };
         let Some(name) = open.remove(&normalize(f.term.trim())) else { continue };
-        let also = f.also.iter().filter_map(|a| listed(a)).filter(|a| *a != english).collect();
-        out.push(Matched { name, english, also, sure: f.certainty == "sure" });
+        let also = f.also.iter().filter_map(|a| listed(a)).filter(|a| *a != written).collect();
+        out.push(Matched { name, written, also, sure: f.certainty == "sure" });
     }
     Ok(out)
 }
 
-/// For comparing English names: without case, a title or "the".
+/// For comparing names: without case, a title or "the".
 fn plain(s: &str) -> String {
-    let s = s.trim().trim_matches(['«', '»', '"']).replace(['’', '‘'], "'").to_lowercase();
+    let s = s.trim().trim_matches(BRACKETS).replace(['’', '‘'], "'").to_lowercase();
     ["the ", "mr. ", "mrs. ", "ms. "].iter().find_map(|t| s.strip_prefix(t)).unwrap_or(&s).into()
 }
 
 /// The list sent with every comparison. When it gets long, the rarest names lose
 /// their description first, and only then their place.
-fn earlier_names(english: &[EnglishName]) -> Vec<Value> {
+fn earlier_names(names: &[EarlierName]) -> Vec<Value> {
     let mut left = NAMES_TOKENS;
     let mut out = Vec::new();
-    for k in english {
+    for k in names {
         let full = json!({"name": k.name, "same_as": k.same_as, "about": k.about});
         let short = json!({"name": k.name});
         let Some((v, cost)) =
@@ -584,7 +647,7 @@ fn proposals(
     rows: &[repo::ParagraphRow],
     known: &[LoreEntry],
     volumes: &[Volume],
-    english: &[EnglishName],
+    earlier: &[EarlierName],
     found: Vec<Matched>,
 ) -> Vec<(LoreEntry, SeriesMatch)> {
     // Never a second entry for something a person or an earlier run already has.
@@ -598,14 +661,14 @@ fn proposals(
         if taken.contains(&term) {
             continue;
         }
-        let options = options(volumes, &m.english, &m.also);
-        let about = english.iter().find(|k| k.name == options[0].english);
+        let options = options(volumes, &m.written, &m.also);
+        let about = earlier.iter().find(|k| k.name == options[0].name);
         let kind = [Some(&m.name.kind), about.map(|k| &k.kind)].into_iter().flatten().find_map(|k| k.parse().ok());
         let entry = LoreEntry {
             id: new_id("lore"),
             entry_type: kind.filter(|k| *k != LoreType::StyleRule).unwrap_or(LoreType::Term),
             source_term: m.name.term,
-            target_term: Some(options[0].english.clone()),
+            target_term: Some(options[0].name.clone()),
             aliases: vec![],
             pronouns: about.and_then(|k| k.pronouns.clone()).filter(|p| !p.trim().is_empty()),
             speech_style: None,
@@ -626,22 +689,22 @@ fn proposals(
 
 /// Every translation of a name with its latest volume and how often that volume uses
 /// it. The most used one of the latest volume comes first.
-fn options(volumes: &[Volume], english: &str, also: &[String]) -> Vec<SeriesOption> {
+fn options(volumes: &[Volume], written: &str, also: &[String]) -> Vec<SeriesOption> {
     let count = |name: &str| {
         let in_volume = |v: &Volume| v.parts.iter().map(|p| uses(p, name)).sum::<u32>();
         let latest = volumes.iter().enumerate().rev().map(|(n, v)| (n as u32 + 1, in_volume(v))).find(|v| v.1 > 0);
         let (volume, uses) = latest.unwrap_or((volumes.len() as u32, 0));
-        SeriesOption { english: name.into(), volume, uses }
+        SeriesOption { name: name.into(), volume, uses }
     };
-    let mut out = vec![count(english)];
+    let mut out = vec![count(written)];
     for a in also {
-        if !out.iter().any(|o| o.english == *a) {
+        if !out.iter().any(|o| o.name == *a) {
             out.push(count(a));
         }
     }
     // A full name and its short form are not two translations; keep the model's choice.
     let part_of = |a: &str, b: &str| plain(a).contains(&plain(b)) || plain(b).contains(&plain(a));
-    if out[1..].iter().all(|o| !part_of(&o.english, english)) {
+    if out[1..].iter().all(|o| !part_of(&o.name, written)) {
         out.sort_by_key(|o| std::cmp::Reverse((o.volume, o.uses)));
     }
     out
@@ -651,8 +714,8 @@ fn options(volumes: &[Volume], english: &str, also: &[String]) -> Vec<SeriesOpti
 mod tests {
     use super::*;
 
-    fn english(names: &[&str]) -> Vec<EnglishName> {
-        names.iter().map(|n| EnglishName { name: (*n).into(), ..EnglishName::default() }).collect()
+    fn english(names: &[&str]) -> Vec<EarlierName> {
+        names.iter().map(|n| EarlierName { name: (*n).into(), ..EarlierName::default() }).collect()
     }
     fn volumes(texts: &[&str]) -> Vec<Volume> {
         texts.iter().map(|t| Volume { title: "v".into(), parts: vec![(*t).into()] }).collect()
@@ -671,33 +734,62 @@ mod tests {
     fn misspellings_and_ordinary_words_are_dropped() {
         let text = "Aincrad Aincrad Aincrad Aincrad Aincrad Aincard tea money 74th floor 75th floor";
         let v = volumes(&[&format!("{text} {}", "75th floor ".repeat(9))]);
-        let kept = tidy(english(&["Aincrad", "Aincard", "tea money", "74th Floor", "75th Floor"]), &v);
+        let kept = tidy(english(&["Aincrad", "Aincard", "tea money", "74th Floor", "75th Floor"]), &v, TargetLang::En);
         let mut names: Vec<&str> = kept.iter().map(|k| k.name.as_str()).collect();
         names.sort_unstable();
         assert_eq!(names, ["74th Floor", "75th Floor", "Aincrad"]);
     }
 
     #[test]
+    fn chinese_names_need_neither_spaces_nor_capital_letters() {
+        assert_eq!(uses("桐乃看着黑猫，黑猫也看着桐乃。", "黑猫"), 2);
+        assert_eq!((uses("他登录SAO时，SAOX也在", "SAO"), uses("Anna and Ann", "Ann")), (1, 1));
+        let v = volumes(&["桐乃和桐子说人生咨询。桐乃！桐乃！桐乃！桐乃！桐乃！桐乃！桐乃！桐乃！桐乃！便当。"]);
+        let mut names = english(&["桐乃", "桐子", "人生咨询", "便当"]);
+        (names[2].kind, names[3].kind) = ("item".into(), "term".into());
+        let kept: BTreeSet<String> = tidy(names, &v, TargetLang::ZhHans).into_iter().map(|k| k.name).collect();
+        assert_eq!(kept, ["桐乃", "桐子", "人生咨询"].map(String::from).into(), "桐子 is not a misspelling");
+    }
+
+    #[test]
+    fn only_volumes_in_the_language_of_the_translation_fit() {
+        use iveq_ingest::book::{TextRules, import_text};
+        let fits = |text: &str, into| {
+            let text = format!("{text}\n\n").repeat(60);
+            volume(&import_text(text.as_bytes(), "v", &TextRules::default()).unwrap(), into)
+        };
+        let (en, zh) = (TargetLang::En, TargetLang::ZhHans);
+        let (english, chinese) = ("Kirino looked at him and said nothing.", "桐乃看着他：「你在说什么呀，笨蛋。」");
+        assert_eq!(fits(english, en).unwrap().parts.len(), 1);
+        assert_eq!((fits(english, zh), fits(chinese, en)), (Err(Unfit::OtherLanguage), Err(Unfit::OtherLanguage)));
+        assert_eq!(fits("桐乃は彼を見て、何も言わなかった。", zh), Err(Unfit::OtherLanguage));
+        assert_eq!(fits("桐乃看著他說：「你們在說什麼啊，這個笨蛋。」", zh), Err(Unfit::Traditional));
+        assert!(fits(chinese, zh).unwrap().parts[0].contains("桐乃看着他：“你在说什么呀，笨蛋。”"));
+        let short = import_text("桐乃看着他，什么也没有说出口。".as_bytes(), "v", &TextRules::default()).unwrap();
+        assert_eq!(volume(&short, zh), Err(Unfit::Short));
+    }
+
+    #[test]
     fn the_latest_volume_decides_between_two_translations() {
         let v = volumes(&["Yedo kid, Yedo kid, Yedo kid.", "A Tokyo kid and a Yedo kid. That Tokyo kid!"]);
         let order = |english: &str, also: &str| -> Vec<(String, u32, u32)> {
-            options(&v, english, &[also.into()]).into_iter().map(|o| (o.english, o.volume, o.uses)).collect()
+            options(&v, english, &[also.into()]).into_iter().map(|o| (o.name, o.volume, o.uses)).collect()
         };
         let want = [("Tokyo kid".to_string(), 2, 2), ("Yedo kid".to_string(), 2, 1)];
         assert_eq!(order("Yedo kid", "Tokyo kid"), want);
         // A short form is not another translation, however common it is.
         let v = volumes(&["Kayaba Akihiko spoke. Kayaba left. Kayaba!"]);
-        assert_eq!(options(&v, "Kayaba Akihiko", &["Kayaba".into()])[0].english, "Kayaba Akihiko");
+        assert_eq!(options(&v, "Kayaba Akihiko", &["Kayaba".into()])[0].name, "Kayaba Akihiko");
     }
 
     #[test]
     fn a_long_list_of_names_stays_within_its_budget() {
         let mut names = english(&[]);
         for i in 0..2000 {
-            names.push(EnglishName {
+            names.push(EarlierName {
                 name: format!("Name{i}"),
                 about: "A long description. ".repeat(8),
-                ..EnglishName::default()
+                ..EarlierName::default()
             });
         }
         let list = earlier_names(&names);

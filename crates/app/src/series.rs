@@ -5,7 +5,7 @@ use crate::{
     books::{blocking, read_book},
 };
 use iveq_ingest::book::TextRules;
-use iveq_pipeline::series as reading;
+use iveq_pipeline::series::{self as reading, Unfit};
 use iveq_store::{
     editor, repo,
     series::{self, Volume},
@@ -13,7 +13,7 @@ use iveq_store::{
 use iveq_types::*;
 use std::{cmp::Ordering, path::Path};
 
-/// Longest English name a person can enter, as in the glossary.
+/// Longest name a person can enter, as in the glossary.
 const MAX_NAME: usize = 500;
 const EXAMPLE_CHARS: usize = 160;
 
@@ -28,6 +28,7 @@ impl App {
 
     pub(crate) fn series_get(&self) -> Result<SeriesView, Fail> {
         let store = &self.current()?.store;
+        let into = store.read(repo::book)?.target_lang;
         let (volumes, matches, lore, recap, rows) = store.read(|db| {
             Ok((
                 series::volumes(db)?,
@@ -38,10 +39,7 @@ impl App {
             ))
         })?;
         let volumes = (volumes.into_iter())
-            .map(|v| SeriesVolume {
-                words: v.parts.iter().map(|p| p.split_whitespace().count() as u32).sum(),
-                title: v.title,
-            })
+            .map(|v| SeriesVolume { length: v.parts.iter().map(|p| length(p, into)).sum(), title: v.title })
             .collect();
         let mut names: Vec<SeriesName> = (matches.into_iter())
             .filter_map(|m| {
@@ -50,7 +48,7 @@ impl App {
                 Some(SeriesName {
                     entry_id: m.entry_id,
                     source_term: l.source_term.clone(),
-                    english: l.target_term.clone().unwrap_or_default(),
+                    name: l.target_term.clone().unwrap_or_default(),
                     kind: l.entry_type,
                     about: l.notes.clone(),
                     sure: m.sure,
@@ -69,16 +67,13 @@ impl App {
 
     /// Lets the person choose files and puts them after the volumes already there.
     pub(crate) async fn series_add(&self) -> Result<Option<SeriesView>, Fail> {
-        if self.idle_book()?.store.read(repo::book)?.target_lang != TargetLang::En {
-            let why = "Earlier volumes can only be added to a book that is translated into English.";
-            return Err(Fail::new(ErrorCode::InvalidInput, why));
-        }
+        let into = self.idle_book()?.store.read(repo::book)?.target_lang;
         let mut paths = self.s.host.pick_volumes().await;
         if paths.is_empty() {
             return Ok(None);
         }
         paths.sort_by(|a, b| by_number(&stem(a), &stem(b)));
-        let new = blocking(move || paths.iter().map(|p| read_volume(p)).collect::<Result<Vec<_>, _>>()).await?;
+        let new = blocking(move || paths.iter().map(|p| read_volume(p, into)).collect::<Result<Vec<_>, _>>()).await?;
         // Looked up again: the dialog may have been open for a while.
         let book = self.idle_book()?;
         let mut all = book.store.read(series::volumes)?;
@@ -101,9 +96,9 @@ impl App {
     /// What a person decided about the names that were found. All or nothing.
     pub(crate) async fn series_decide(&self, decisions: Vec<SeriesDecision>) -> Result<(), Fail> {
         for d in &decisions {
-            let ok = d.english.as_ref().is_none_or(|e| !e.trim().is_empty() && e.chars().count() <= MAX_NAME);
+            let ok = d.name.as_ref().is_none_or(|e| !e.trim().is_empty() && e.chars().count() <= MAX_NAME);
             if !ok {
-                return Err(Fail::new(ErrorCode::InvalidInput, "Every name needs an English form."));
+                return Err(Fail::new(ErrorCode::InvalidInput, "Every name needs a translation."));
             }
         }
         let book = self.current()?;
@@ -114,9 +109,9 @@ impl App {
                 return Ok(false);
             }
             for d in &decisions {
-                match &d.english {
-                    Some(english) => {
-                        repo::set_target(tx, &d.entry_id, english.trim())?;
+                match &d.name {
+                    Some(name) => {
+                        repo::set_target(tx, &d.entry_id, name.trim())?;
                         repo::review_lore(tx, &d.entry_id, true)?;
                     }
                     // Not the same name. Without an entry, it is collected like any new one.
@@ -136,17 +131,32 @@ fn stem(p: &Path) -> String {
     p.file_stem().unwrap_or_default().to_string_lossy().into_owned()
 }
 
-fn read_volume(path: &Path) -> Result<Volume, Fail> {
+/// Words, or characters in a text without spaces.
+fn length(text: &str, into: TargetLang) -> u32 {
+    let n = match into {
+        TargetLang::En => text.split_whitespace().count(),
+        TargetLang::ZhHans => text.chars().filter(|c| !c.is_whitespace()).count(),
+    };
+    n as u32
+}
+
+fn read_volume(path: &Path, into: TargetLang) -> Result<Volume, Fail> {
     let bad = |why: &str| Fail::new(ErrorCode::UnsupportedFile, format!("\"{}\" {why}", stem(path)));
     let mut book = read_book(path, &TextRules::default())
         .map_err(|e| if e.0.code == ErrorCode::UnsupportedFile { bad("could not be read.") } else { e })?;
-    if book.guessed_lang.is_some() {
-        return Err(bad("is not in English. Choose the English translation of the earlier volume."));
-    }
     if book.title.trim().is_empty() {
         book.title = stem(path);
     }
-    reading::volume(&book).ok_or_else(|| bad("has hardly any text."))
+    reading::volume(&book, into).map_err(|e| match (e, into) {
+        (Unfit::OtherLanguage, TargetLang::En) => {
+            bad("is not in English. Choose the English translation of the earlier volume.")
+        }
+        (Unfit::OtherLanguage, TargetLang::ZhHans) => {
+            bad("is not in Chinese. Choose the Simplified Chinese translation of the earlier volume.")
+        }
+        (Unfit::Traditional, _) => bad("is in Traditional Chinese. This book needs a volume in Simplified Chinese."),
+        (Unfit::Short, _) => bad("has hardly any text."),
+    })
 }
 
 /// "Volume 10" comes after "Volume 9".

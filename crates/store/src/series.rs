@@ -1,4 +1,4 @@
-//! Earlier volumes of a series: their English text, the answers received so far,
+//! Earlier volumes of a series: their translated text, the answers received so far,
 //! and how each proposed name was matched.
 
 use crate::{

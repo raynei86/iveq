@@ -4,7 +4,7 @@
 //!               [--limit DOLLARS] [--no-critic] [--earlier VOLUME.txt,...] [--approve-names]
 //!               [--into zh-Hans]
 //!
-//! `--earlier` adds the English of earlier volumes. The run stops once their names
+//! `--earlier` adds earlier volumes, in the language of the translation. The run stops once their names
 //! are matched and prints them; `--approve-names` approves them all and goes on.
 //!
 //! Progress is kept in OUTPUT.iveq; run it again to continue. Without `--mock` it
@@ -58,7 +58,7 @@ async fn main() -> Result<(), AnyError> {
         for path in option("--earlier").iter().flat_map(|o| o.split(',')) {
             let title = Path::new(path).file_stem().unwrap_or_default().to_string_lossy();
             let book = import_text(&std::fs::read(path)?, &title, &TextRules::default())?;
-            earlier.push(series::volume(&book).ok_or("an earlier volume has hardly any text")?);
+            earlier.push(series::volume(&book, into).map_err(|e| format!("{title} cannot be used: {e:?}"))?);
         }
         if !earlier.is_empty() {
             series::set_volumes(&store, earlier).await?;
@@ -116,7 +116,7 @@ async fn main() -> Result<(), AnyError> {
         let (matches, lore) = store.read(|db| Ok((volumes::matches(db)?, repo::lore(db)?)))?;
         for m in &matches {
             let Some(l) = lore.iter().find(|l| l.id == m.entry_id) else { continue };
-            let options: Vec<&str> = m.options.iter().map(|o| o.english.as_str()).collect();
+            let options: Vec<&str> = m.options.iter().map(|o| o.name.as_str()).collect();
             println!("{} {} = {}", if m.sure { "sure  " } else { "unsure" }, l.source_term, options.join(" / "));
         }
         if flag("--approve-names") {
