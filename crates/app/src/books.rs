@@ -18,7 +18,7 @@ pub(crate) struct Import {
     book: Option<Book>,
 }
 
-fn read_book(path: &Path, rules: &TextRules) -> Result<Book, Fail> {
+pub(crate) fn read_book(path: &Path, rules: &TextRules) -> Result<Book, Fail> {
     if std::fs::metadata(path)?.len() > MAX_FILE {
         return Err(Fail::new(ErrorCode::UnsupportedFile, "This file is too large."));
     }
@@ -37,7 +37,7 @@ fn read_book(path: &Path, rules: &TextRules) -> Result<Book, Fail> {
     })
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     tokio::task::spawn_blocking(f).await.expect("file work does not panic")
 }
 

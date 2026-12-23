@@ -84,6 +84,17 @@ pub async fn provider(port: u16, delay: Duration) -> String {
     address + "/v1"
 }
 
+const SCHEMAS: [&str; 8] = [
+    "translation",
+    "review",
+    "chapter_notes",
+    "series_read",
+    "series_voice",
+    "series_scan",
+    "series_guess",
+    "series_match",
+];
+
 /// Answers a chat request the way an OpenAI-style provider would.
 pub fn chat_reply(body: &[u8]) -> Value {
     let v: Value = serde_json::from_slice(body).unwrap();
@@ -96,7 +107,7 @@ pub fn chat_reply(body: &[u8]) -> Value {
         thinking: false,
         max_tokens: 0,
         estimated_input: 0,
-        schema_name: ["translation", "review", "chapter_notes"].into_iter().find(|n| *n == name).unwrap(),
+        schema_name: SCHEMAS.into_iter().find(|n| *n == name).expect("a known kind of request"),
         schema: Value::Null,
     };
     let text = mock::answer(&request, true).to_string();

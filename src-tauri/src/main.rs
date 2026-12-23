@@ -21,6 +21,8 @@ impl Desk {
     }
 }
 
+const NOVELS: &[&str] = &["epub", "txt", "html", "htm", "xhtml"];
+
 fn chosen(ask: impl FnOnce(Box<dyn FnOnce(Option<FilePath>) + Send>)) -> Asked {
     let (send, receive) = tokio::sync::oneshot::channel();
     ask(Box::new(move |p| drop(send.send(p))));
@@ -30,12 +32,21 @@ fn chosen(ask: impl FnOnce(Box<dyn FnOnce(Option<FilePath>) + Send>)) -> Asked {
 impl Host for Desk {
     fn pick_open(&self, what: Pick) -> Asked {
         let dialog = match what {
-            Pick::Novel => self.dialog().add_filter("Novels", &["epub", "txt", "html", "htm", "xhtml"]),
+            Pick::Novel => self.dialog().add_filter("Novels", NOVELS),
             Pick::Project => self.dialog().add_filter("iveq books", &["iveq"]),
             Pick::Glossary => self.dialog().add_filter("Glossaries", &["json"]),
             Pick::Model => self.dialog().add_filter("Models", &["gguf"]),
         };
         chosen(|done| dialog.pick_file(done))
+    }
+    fn pick_volumes(&self) -> Asked<Vec<PathBuf>> {
+        let dialog = self.dialog().add_filter("Novels", NOVELS);
+        let (send, receive) = tokio::sync::oneshot::channel();
+        dialog.pick_files(move |p| drop(send.send(p)));
+        Box::pin(async {
+            let files = receive.await.ok().flatten().unwrap_or_default();
+            files.into_iter().filter_map(|f| f.into_path().ok()).collect()
+        })
     }
     fn pick_save(&self, suggested: String) -> Asked {
         let ending = suggested.rsplit('.').next().unwrap_or_default().to_string();

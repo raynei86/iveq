@@ -7,6 +7,7 @@ mod keys;
 mod local;
 mod providers;
 mod reader;
+mod series;
 
 pub use iveq_local::catalog;
 pub use keys::Keys;
@@ -30,7 +31,7 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
-pub type Asked = Pin<Box<dyn Future<Output = Option<PathBuf>> + Send>>;
+pub type Asked<T = Option<PathBuf>> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 pub enum Pick {
     Novel,
@@ -42,6 +43,8 @@ pub enum Pick {
 /// What only the real desktop can do.
 pub trait Host: Send + Sync {
     fn pick_open(&self, what: Pick) -> Asked;
+    /// Several novels at once; empty if the person changed their mind.
+    fn pick_volumes(&self) -> Asked<Vec<PathBuf>>;
     fn pick_save(&self, suggested: String) -> Asked;
     fn open_link(&self, url: &'static str);
     fn reveal(&self, file: &Path);
@@ -219,6 +222,11 @@ impl App {
 
                 "style_brief_get" => json!(self.style_get()?),
                 "style_brief_set" => json!(self.style_set(arg(a, "brief")?).await?),
+
+                "series_get" => json!(self.series_get()?),
+                "series_add" => json!(self.series_add().await?),
+                "series_arrange" => json!(self.series_arrange(arg(a, "keep")?).await?),
+                "series_decide" => json!(self.series_decide(arg(a, "decisions")?).await?),
 
                 "job_start" => json!(self.job_start(arg(a, "kind")?, arg(a, "scope")?).await?),
                 "job_pause" | "job_cancel" => json!(self.job_pause().await),

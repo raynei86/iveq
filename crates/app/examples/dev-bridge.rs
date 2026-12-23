@@ -32,6 +32,13 @@ impl Host for Desk {
         };
         Box::pin(async { Some(p) })
     }
+    /// Every file named after the novel and "earlier", such as `novel-earlier-1.txt`.
+    fn pick_volumes(&self) -> Asked<Vec<PathBuf>> {
+        let start = format!("{}-earlier", self.open.file_stem().unwrap().to_string_lossy());
+        let files = std::fs::read_dir(self.open.parent().unwrap()).unwrap().map(|f| f.unwrap());
+        let found = files.filter(|f| f.file_name().to_string_lossy().starts_with(&start)).map(|f| f.path()).collect();
+        Box::pin(async { found })
+    }
     fn pick_save(&self, name: String) -> Asked {
         let p = self.save.join(name);
         Box::pin(async { Some(p) })

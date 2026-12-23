@@ -44,6 +44,12 @@ dto! {
     // How a name was matched to earlier volumes. `options` starts with the suggestion.
     SeriesMatch { entry_id: String, sure: bool, options: Vec<SeriesOption> }
     SeriesOption { english: String, volume: u32, uses: u32 }
+    SeriesView { volumes: Vec<SeriesVolume>, names: Vec<SeriesName>, recap: Option<String> }
+    SeriesVolume { title: String, words: u32 }
+    // A name still waiting for a decision.
+    SeriesName { entry_id: String, source_term: String, english: String, kind: LoreType, about: Option<String>, sure: bool, options: Vec<SeriesOption>, example: Option<String> }
+    // Without `english`, it is not the same name.
+    SeriesDecision { entry_id: String, english: Option<String> }
     LoreFilter { status: Option<LoreStatus>, entry_type: Option<LoreType>, query: Option<String>, page: u32 }
     LorePage { entries: Vec<LoreEntry>, total: u32 }
     LoreImportPreview { preview_id: String, entries: Vec<LoreEntry>, conflicts: u32, warnings: Vec<String> }
@@ -199,6 +205,10 @@ pub const COMMANDS: &[&str] = &[
     "lore_export",
     "summary_get",
     "summary_set",
+    "series_get",
+    "series_add",
+    "series_arrange",
+    "series_decide",
     "job_start",
     "job_pause",
     "job_resume",

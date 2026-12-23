@@ -41,6 +41,11 @@ export interface Commands {
   summary_get: { args: { chapterId: string }; result: T.SummaryView };
   summary_set: { args: { chapterId: string; kind: T.SummaryKind; body: string }; result: null };
 
+  series_get: { args: {}; result: T.SeriesView };
+  series_add: { args: {}; result: T.SeriesView | null };
+  series_arrange: { args: { keep: number[] }; result: T.SeriesView };
+  series_decide: { args: { decisions: T.SeriesDecision[] }; result: null };
+
   job_start: { args: { kind: T.JobKind; scope: T.JobScope }; result: string };
   job_pause: { args: { id: string }; result: null };
   job_resume: { args: {}; result: null };

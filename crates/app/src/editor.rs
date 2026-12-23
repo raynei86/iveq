@@ -113,7 +113,7 @@ impl App {
         Ok(())
     }
 
-    fn lore_touched(&self, book: &Open) -> Result<(), Fail> {
+    pub(crate) fn lore_touched(&self, book: &Open) -> Result<(), Fail> {
         let (all, open) = book.store.read(|db| Ok((repo::lore(db)?, repo::open_questions(db)?.len())))?;
         let pending = all.iter().filter(|l| l.status == LoreStatus::PendingReview).count();
         self.emit(&book.id, AppEvent::LoreChanged { pending_count: pending as u32 });

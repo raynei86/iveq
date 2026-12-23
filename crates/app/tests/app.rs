@@ -15,11 +15,16 @@ use std::{
 struct Desk {
     open: Arc<Mutex<Option<PathBuf>>>,
     save: Arc<Mutex<Option<PathBuf>>>,
+    volumes: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 impl Host for Desk {
     fn pick_open(&self, _: Pick) -> Asked {
         let p = self.open.lock().unwrap().clone();
+        Box::pin(async { p })
+    }
+    fn pick_volumes(&self) -> Asked<Vec<PathBuf>> {
+        let p = self.volumes.lock().unwrap().clone();
         Box::pin(async { p })
     }
     fn pick_save(&self, _: String) -> Asked {
@@ -493,4 +498,69 @@ async fn an_editor_checks_corrects_and_approves_a_book() {
     *t.desk.save.lock().unwrap() = Some(t.dir.path().join("out.epub"));
     assert!(t.call("export_check", json!({})).await["blockers"].as_array().unwrap().is_empty());
     assert!(t.call("export_run", options(false)).await.is_string());
+}
+
+#[tokio::test]
+async fn a_new_volume_uses_the_names_of_earlier_ones_once_a_person_agrees() {
+    let mut t = Test::new();
+    t.provider("good", 0).await;
+    let id = t.import(&[]).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    let write = |name: &str, text: &str| {
+        let p = t.dir.path().join(name);
+        std::fs::write(&p, text).unwrap();
+        p
+    };
+    let first = write("Volume 9.txt", &"Kurosaki waited at the Gate with Kutsuki.\n\n".repeat(30));
+    let second = write("Volume 10.txt", &"Kurosaki and Kuchiki went back to the Gate.\n\n".repeat(30));
+    let plain = t.call("cost_estimate", json!({})).await;
+
+    // Files in the wrong language are refused, and nothing is kept.
+    let wrong = t.dir.path().join("novel.txt");
+    *t.desk.volumes.lock().unwrap() = vec![first.clone(), wrong];
+    assert_eq!(t.fails("series_add", json!({})).await, ErrorCode::UnsupportedFile);
+    assert_eq!(t.call("series_get", json!({})).await["volumes"], json!([]));
+
+    *t.desk.volumes.lock().unwrap() = vec![second, first];
+    let v = t.call("series_add", json!({})).await;
+    let titles: Vec<&str> = v["volumes"].as_array().unwrap().iter().map(|v| v["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["Volume 9", "Volume 10"], "in reading order, whatever the dialog returns");
+    assert_ne!(t.call("cost_estimate", json!({})).await["assumptions"], plain["assumptions"]);
+    assert_eq!(t.fails("series_arrange", json!({"keep": [1, 1]})).await, ErrorCode::InvalidInput);
+    t.call("series_arrange", json!({"keep": [2, 1]})).await;
+    t.call("series_arrange", json!({"keep": [2, 1]})).await;
+
+    t.start().await;
+    assert_eq!(t.until_stopped().await, (JobState::Paused, json!("series_review")));
+    let v = t.call("series_get", json!({})).await;
+    let names = v["names"].as_array().unwrap().clone();
+    assert_eq!((names[0]["sourceTerm"].as_str(), names[0]["sure"].as_bool()), (Some("朽木"), Some(false)));
+    assert_eq!(names[0]["options"].as_array().unwrap().len(), 2);
+    assert!(names[0]["example"].as_str().unwrap().contains("朽木"));
+    assert!(v["recap"].as_str().unwrap().starts_with("Earlier"));
+    let approved = json!({"filter": {"status": "approved", "entryType": null, "query": null, "page": 0}});
+    assert_eq!(t.call("lore_list", approved.clone()).await["total"], 0, "nothing is approved by itself");
+
+    let id = |term: &str| names.iter().find(|n| n["sourceTerm"] == term).unwrap()["entryId"].clone();
+    let empty = json!([{"entryId": id("黒崎"), "english": "Kurosaki"}, {"entryId": id("朽木"), "english": " "}]);
+    assert_eq!(t.fails("series_decide", json!({"decisions": empty})).await, ErrorCode::InvalidInput);
+    assert_eq!(t.call("lore_list", approved.clone()).await["total"], 0, "all or nothing");
+    let choices = json!([
+        {"entryId": id("黒崎"), "english": "Kurosaki"},
+        {"entryId": id("朽木"), "english": "Kutsuki"},
+        {"entryId": id("門"), "english": null},
+    ]);
+    t.call("series_decide", json!({"decisions": choices})).await;
+    assert_eq!(t.fails("series_decide", json!({"decisions": choices})).await, ErrorCode::RevisionConflict);
+    let list = t.call("lore_list", approved).await;
+    let mut english: Vec<&str> =
+        list["entries"].as_array().unwrap().iter().map(|e| e["targetTerm"].as_str().unwrap()).collect();
+    english.sort_unstable();
+    assert_eq!(english, ["Kurosaki", "Kutsuki"]);
+    let left = t.call("series_get", json!({})).await["names"].as_array().unwrap().len();
+    assert_eq!(left, names.len() - 3);
+
+    t.call("job_resume", json!({})).await;
+    assert_eq!(t.fails("series_arrange", json!({"keep": []})).await, ErrorCode::JobActive);
+    assert_eq!(t.until_stopped().await.1, json!("questions_after_chapter_one"));
 }

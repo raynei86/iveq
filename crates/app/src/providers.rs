@@ -8,7 +8,7 @@ use iveq_llm::{
     translate::{SourceParagraph, check_reply, reply_schema},
 };
 use iveq_pipeline::{Engine, Outcome, Settings, StageModel, chunk::estimate_tokens, prompt};
-use iveq_store::{Store, library::Provider, repo};
+use iveq_store::{Store, library::Provider, repo, series};
 use iveq_types::*;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -215,7 +215,23 @@ impl App {
         }
         let mut total = 0.0;
         let mut peak = 1.0f64;
-        let mut assumptions = vec!["Estimated from the length of the book.".to_string()];
+        let earlier = if book.store.read(series::waiting)? { book.store.read(series::volumes)? } else { vec![] };
+        let mut assumptions = vec![match earlier.len() {
+            0 => "Estimated from the length of the book.".to_string(),
+            1 => "Estimated from the length of the book and the earlier volume.".into(),
+            n => format!("Estimated from the length of the book and the {n} earlier volumes."),
+        }];
+        if !earlier.is_empty()
+            && let Some((_, extra)) = self.s.library.stage(Stage::Extractor)?
+            && let Some([i, _, o, _]) = extra.price
+        {
+            // Measured in docs/spikes/series-matching.md: reading, scanning, comparing.
+            let english: u32 = earlier.iter().flat_map(|v| &v.parts).map(|p| estimate_tokens(p)).sum();
+            let (english, original) = (f64::from(english), left as f64);
+            let comparisons = (original / 30_000.0).ceil() + 1.0;
+            total += (english * 1.3 + original * 1.2 + comparisons * 10_000.0) * i;
+            total += (english * 0.35 + original * 0.3 + comparisons * 4_000.0) * o;
+        }
         for (stage, input, output) in
             [(Stage::Translator, 1.9, 0.75), (Stage::Extractor, 1.7, 0.25), (Stage::Critic, 2.8, 1.0)]
         {
