@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Place } from "../App";
 import type { ChapterNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
-import { client, count, explain, useBook, useChapter, useLive } from "../lib/state";
+import { client, count, explain, forgetBook, useBook, useChapter, useLive } from "../lib/state";
 import { Workspace } from "../editor/Workspace";
 import { Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
@@ -24,7 +24,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
   const [panel, setPanel] = useState<Panel>(null);
   const { job, reading } = useLive();
   const [target, setTarget] = useState<string | null>(null);
-  const back = () => { void call("project_close", {}); void client.invalidateQueries({ queryKey: ["books"] }); go({ at: "library" }); };
+  const back = () => { void call("project_close", {}); void client.invalidateQueries({ queryKey: ["books"] }); go({ at: "library" }); forgetBook(); };
   const setup = () => go({ at: "setup", back: { at: "book", id } });
   const show = useCallback((c: string, paragraph: string | null = null) => {
     setChapter(c); setTarget(paragraph); setPanel(null);

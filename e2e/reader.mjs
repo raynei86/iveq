@@ -51,6 +51,11 @@ await run(async () => {
   await see("Translating the next chapters");
   await shot("translating");
 
+  // Leaving and opening the book again really opens it.
+  await page.getByRole("button", { name: /^Answer \d/ }).waitFor();
+  await button("Your books").click();
+  await page.locator(".book").click();
+
   await page.getByRole("button", { name: /^Answer \d/ }).click();
   await shot("questions");
   await button("He").first().click();

@@ -8,6 +8,9 @@ export const client = new QueryClient({
   defaultOptions: { queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false } },
 });
 
+/** After leaving a book its data must go: reading it again is what opens the book. */
+export const forgetBook = () => client.removeQueries({ predicate: (q) => !["books", "providers", "stages", "local"].includes(String(q.queryKey[0])) });
+
 /** What is running right now. Everything else is read from the backend on demand. */
 interface Live { job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null }
 let live: Live = { job: null, retryAt: null, reading: null };
