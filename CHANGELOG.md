@@ -1,9 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 - 2026-12-23
+
+Continue a series in Chinese.
 
 - **Continue a series in Chinese.** For a book translated into Simplified Chinese, you can now add the earlier volumes in Simplified Chinese. iveq uses their names, voice and story, as it already did in English.
 - Fixed: when continuing a series, a surname or given name alone was matched to the full name, which could then appear everywhere. Names you have already approved stay as they are: check them in the glossary.
+
+### Known limits
+
+- With Chinese volumes, iveq can still miss forms of address and invented words, or match one to the wrong word. This was tried on one novel. You see every name before it is used.
+- If only a surname appears in the new book and its reading is not known, the full name may still be suggested.
+- Earlier volumes must be in the language you translate into. Traditional Chinese is not accepted.
+- Chinese novels cannot be translated into Chinese.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
 
 ## 0.8.0 - 2026-12-23
 

@@ -28,7 +28,7 @@ It opens EPUB, TXT and HTML files. DRM-protected books are not supported.
 - Translates two chapters ahead of you as you read, or the whole book at once.
 - Asks a few questions about names after the first chapter, then carries on by itself.
 - Shows the original of any passage, and translates it again if something seems off.
-- Continues a series: add the earlier volumes in English, and `iveq` picks up their names, voice and story.
+- Continues a series: add the earlier volumes in the language you translate into, and `iveq` picks up their names, voice and story.
 - Adds new chapters to a book you have already started.
 
 **For editing**
