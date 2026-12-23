@@ -386,6 +386,25 @@ async fn pronoun_answers_reach_text_that_already_exists() {
     );
 }
 
+#[tokio::test]
+async fn failed_reviews_are_done_again_by_the_next_run() {
+    let b = book(2, 20, false, Some(|r, _| (r.schema_name == "review").then(|| Ok(reply("no idea".into()))))).await;
+    assert_eq!(b.run().await, DONE);
+    let failed = "SELECT count(*) FROM chunks WHERE critic_state='error'";
+    assert!(b.count(failed) > 0);
+    let translated = b.mock.requests("translation").len();
+    let mock = Arc::new(Mock::default());
+    let mut settings = b.settings.clone();
+    for stage in [&mut settings.translator, &mut settings.extractor] {
+        stage.chat = mock.clone();
+    }
+    settings.critic.as_mut().unwrap().chat = mock.clone();
+    let again = Engine::new(b.store.clone(), settings, CancellationToken::new(), |_| {});
+    assert_eq!(again.run().await.unwrap(), DONE);
+    assert_eq!((b.count(failed), mock.requests("translation").len()), (0, 0));
+    assert!(translated > 0 && !mock.requests("review").is_empty());
+}
+
 fn flagged(b: &Book) -> Vec<ChunkView> {
     let all = b.store.read(|db| iveq_store::editor::chapter_view(db, "ch01")).unwrap();
     all.into_iter().filter(|c| c.status == ChunkStatus::QaFlaggedLlm).collect()

@@ -208,7 +208,9 @@ impl Engine {
                         return Err(Stop::Pause(PauseReason::RepeatedFailures, None));
                     }
                 }
-                let wanted = status == ChunkStatus::Translated && c.critic_state == CriticState::NotRun;
+                // A review that failed in an earlier run gets another chance.
+                let unchecked = matches!(c.critic_state, CriticState::NotRun | CriticState::Error);
+                let wanted = status == ChunkStatus::Translated && unchecked;
                 if wanted && self.settings.critic.is_some() && chapter.ordinal > 0 {
                     if reviews.len() >= self.settings.reviews_at_once {
                         finish(reviews.join_next().await)?;
