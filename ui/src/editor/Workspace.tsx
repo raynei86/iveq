@@ -178,8 +178,10 @@ function Summary({ chapter, title, close }: { chapter: string; title: string; cl
 function SummaryText({ chapter, kind, label, start }: { chapter: string; kind: SummaryKind; label: string; start: string }) {
   const [body, setBody] = useState(start);
   const [saved, setSaved] = useState(start);
+  // Comparing with `start` is not enough: it changes too once the summary is loaded again.
+  const [done, setDone] = useState(false);
   const act = useAction();
-  const save = () => act.run(async () => { await call("summary_set", { chapterId: chapter, kind, body }); setSaved(body); });
+  const save = () => act.run(async () => { await call("summary_set", { chapterId: chapter, kind, body }); setSaved(body); setDone(true); });
   const { foreign } = useNote(saved);
   const [correcting, setCorrecting] = useState(false);
   if (foreign && !correcting) return <section className="stack"><h3>{label}</h3><Translated text={saved} edit={() => setCorrecting(true)} /></section>;
@@ -188,7 +190,7 @@ function SummaryText({ chapter, kind, label, start }: { chapter: string; kind: S
       <label>{label}<textarea rows={8} required maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} /></label>
       {foreign && <p className="hint">{tr("The model reads this text, so please write in the same language.")}</p>}
       <Problem>{act.error}</Problem>
-      <div className="row"><button className="main" disabled={act.busy || body === saved}>{tr("Save")}</button>{saved !== start && body === saved && <span className="good" role="status">{tr("Saved")}</span>}{foreign && <button type="button" onClick={() => setCorrecting(false)}>{tr("Show translation")}</button>}</div>
+      <div className="row"><button className="main" disabled={act.busy || body === saved}>{tr("Save")}</button>{done && body === saved && <span className="good" role="status">{tr("Saved")}</span>}{foreign && <button type="button" onClick={() => setCorrecting(false)}>{tr("Show translation")}</button>}</div>
     </form>
   );
 }

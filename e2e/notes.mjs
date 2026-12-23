@@ -54,6 +54,9 @@ await run(async () => {
   await shot("correct");
   await button("保存").click();
   await see("已保存");
+  // It stays after the summary has been loaded again.
+  await page.waitForTimeout(500);
+  if (!await page.getByText("已保存", { exact: true }).isVisible()) throw new Error("the confirmation disappeared");
   await button("显示译文").click();
   await page.waitForFunction((t) => { const now = document.querySelector(".drawer p[lang=zh-Hans]")?.textContent; return now?.startsWith("译文") && now !== t; }, old);
   const after = await summary();
