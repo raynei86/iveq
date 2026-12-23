@@ -660,7 +660,8 @@ For a volume whose earlier ones exist only in translation, in English or Simplif
 - **Checking names** is one list in both views: doubtful ones first, each with its original sentence and other translations. One button approves the whole list and continues. Enter in a field does not, and corrections survive closing the list. "Not the same" removes the entry, so the name is collected like any new one.
 - **Chinese volumes** follow the same steps with prompts of their own (`series_prompt.rs`); the measured English ones are unchanged. What differs in code: there are no spaces, so every place where a name occurs counts, and no capital letters, so rare words are dropped only if the model calls them terms. Names that differ by one character are never taken for misspellings, because they are often siblings. Parts are 9,000 characters instead of 24,000, which is about the same amount of story.
 - **Traditional Chinese volumes are refused,** with the reason, because their names could not be used in a simplified text.
-- Matching with Chinese volumes has not been measured with a real model yet.
+- **Surnames stay surnames** (`short_names.rs`). The model matches a surname alone to the full name, in both languages, which would put the full name in every place. Code then suggests the part that fits, with the full name as another choice. In English it is the part that sounds like the original's reading; in Chinese, the piece that the volumes use by itself. If a name is clearly short but the part is not, it goes to "Please check".
+- One real run with Chinese volumes (*Bakemonogatari*, 2026-12-23) found nearly all full names of people. It also showed the surname problem and missed several forms of address and invented words. The instructions were changed for the missed words, which has not been measured again.
 - Names left unchecked stay suggestions. They can be reviewed later in the Editor view's glossary.
 
 ### 3.15 Adding chapters to a book
