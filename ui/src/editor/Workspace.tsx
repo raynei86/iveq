@@ -1,10 +1,10 @@
 import { type Key, tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
 import { call } from "../ipc/client";
 import { useNote } from "../lib/notes";
-import { client, explain, useLive, useProviders, useStages, useTree } from "../lib/state";
+import { client, explain, useLive, useProviders, useRows, useStages, useTree } from "../lib/state";
 import { chapterOf, placeIn } from "../lib/place";
 import { Drawer, Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
@@ -19,7 +19,7 @@ import { Bookmarks, useBookmarks } from "./Bookmarks";
 import { Chapter } from "./Chapter";
 import { Find } from "./Find";
 import { Glossary, type NewTerm } from "./Glossary";
-import { type Filter, marked, matches, summary, untouched } from "./logic";
+import { type Filter, hasProblem, marked, matches, partState, summary } from "./logic";
 
 const FILTERS: Record<Filter, Key> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
 type Panel = "term" | "bookmarks" | "find" | "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
@@ -35,6 +35,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   const [term, setTerm] = useState<NewTerm | null>(null);
   const [query, setQuery] = useState("");
   const [retrying, setRetrying] = useState<string[]>([]);
+  const [part, setPart] = useState<string | null>(null);
   const again = useAction();
   const { job } = useLive();
   const show = useCallback((chapter: string, target: string | null = null) => {
@@ -79,6 +80,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   const all = tree.data;
   const chunks = all.flatMap((c) => c.chunks);
   const title = (id: string) => { const c = all.find((x) => x.id === id); return c ? name(c) : ""; };
+  const ahead = !!far && started && isFar(b, far);
   const shown = all.filter((c) => c.id === chapter || matches(c, filter));
   return (
     <div className="reader editor">
@@ -91,15 +93,12 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         <select aria-label={tr("Show chapters")} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
           {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{tr(FILTERS[f])} ({all.filter((c) => matches(c, f)).length.toLocaleString("en")})</option>)}
         </select>
-        <ol>
+        <select aria-label={tr("Chapter")} value={chapter ?? ""} onChange={(e) => show(e.target.value)}>
           {shown.map((c) => (
-            <li key={c.id}>
-              <button aria-current={c.id === chapter ? "page" : undefined} className={untouched(c) ? "waiting" : ""} onClick={() => show(c.id)}>
-                <span lang={c.ordinal === 0 ? undefined : c.translatedTitle ? b.targetLang : "und"}>{name(c)}</span><small>{summary(c)}</small>
-              </button>
-            </li>
+            <option key={c.id} value={c.id} lang={c.ordinal === 0 ? undefined : c.translatedTitle ? b.targetLang : "und"}>{[name(c), summary(c)].filter(Boolean).join(" · ")}</option>
           ))}
-        </ol>
+        </select>
+        {chapter && !ahead && <Parts key={chapter} book={b.id} chapter={chapter} tree={all} current={part} retrying={retrying} show={show} />}
       </nav>
       <div className="desk">
         <div className="bars">
@@ -118,8 +117,8 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         </div>
         <div className="content">
           {!started && !job && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
-            : far && started && isFar(b, far) ? <FarAhead key={far.id} book={b} chapter={far} />
-            : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place ? place.target : last ? start : null} visit={place?.n ?? 0} tree={all} retrying={retrying} show={show} retry={retry} find={find} addTerm={(t) => { setTerm(t); setPanel("term"); }} help={() => setPanel("keys")} />}
+            : far && ahead ? <FarAhead key={far.id} book={b} chapter={far} />
+            : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place ? place.target : last ? start : null} visit={place?.n ?? 0} tree={all} retrying={retrying} onPart={setPart} show={show} retry={retry} find={find} addTerm={(t) => { setTerm(t); setPanel("term"); }} help={() => setPanel("keys")} />}
         </div>
       </div>
       {panel === "find" && <Find book={b.id} query={query} setQuery={setQuery} title={title} close={() => setPanel(null)} show={show} />}
@@ -131,6 +130,32 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
       {panel === "export" && <Export editor={show} close={() => setPanel(null)} />}
       {panel === "keys" && <Keys close={() => setPanel(null)} />}
     </div>
+  );
+}
+
+/** The parts of the open chapter: how far each one is, and a way to get there. */
+function Parts({ book, chapter, tree, current, retrying, show }: { book: string; chapter: string; tree: ChapterNode[]; current: string | null; retrying: string[]; show: (chapter: string, paragraph: string | null) => void }) {
+  const rows = useRows(book, chapter);
+  const nodes = tree.find((c) => c.id === chapter)?.chunks;
+  const here = useRef<HTMLButtonElement>(null);
+  const loaded = !!rows.data;
+  useEffect(() => { here.current?.scrollIntoView({ block: "nearest" }); }, [current, loaded]);
+  return (
+    <ol aria-label={tr("Parts of this chapter")}>
+      {rows.data?.map((k, i) => {
+        // The tree also counts comments and outdated terms, as the chapter's own summary does.
+        const node = nodes?.find((n) => n.id === k.id) ?? null;
+        const again = retrying.includes(k.id);
+        const tone = again ? "" : node && hasProblem(node) ? "note" : k.status === "approved" ? "good" : "";
+        return (
+          <li key={k.id}>
+            <button ref={k.id === current ? here : undefined} aria-current={k.id === current ? "true" : undefined} className={k.status === "pending" ? "waiting" : ""} onClick={() => show(chapter, k.paragraphs[0]?.id ?? null)}>
+              <span>{tr("Part {n}", { n: i + 1 })}</span><small className={tone}>{again ? tr("Being translated again") : tr(partState(k.status, node))}</small>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

@@ -33,7 +33,7 @@ await run(async () => {
   await close();
 
   await button("编辑").click();
-  await page.locator(".reader > nav ol button").nth(1).click();
+  await page.locator(".editor > nav select").last().selectOption("ch01");
   await button(/^术语表/).click();
   await drawer.locator(".terms small", { hasText: /^译文第\d+号。$/ }).first().waitFor();
   await shot("glossary");

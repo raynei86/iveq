@@ -163,7 +163,7 @@ export const ZH = {
   "Translate again": "重新翻译", "Take back approval": "撤回通过", "Next problem": "下一个问题", "Translation": "译文",
   "All chapters": "全部章节", "To check": "待检查", "Not approved": "未通过", "{n} to check": "{n} 处待检查", "approved": "已通过",
   "Nothing changed. The model gave no better text, or you wrote these passages yourself.": "没有变化。模型没有给出更好的译文，或者这些段落是你自己写的。",
-  "Skip to the text": "跳到正文", "Show chapters": "显示章节", "Glossary": "术语表", "Glossary ({n} to review)": "术语表（{n} 个待审阅）", "Summary": "摘要", "Approve clean parts": "批量通过", "Shortcuts": "快捷键",
+  "Skip to the text": "跳到正文", "Show chapters": "显示章节", "Chapter": "章节", "Parts of this chapter": "本章的各部分", "Glossary": "术语表", "Glossary ({n} to review)": "术语表（{n} 个待审阅）", "Summary": "摘要", "Approve clean parts": "批量通过", "Shortcuts": "快捷键",
   "A part is clean when it passed every automatic check and has no open problem, comment or outdated term. That is no proof that the translation is right.": "这里会通过所有自动检查均合格，且没有未解决的问题、批注或过期术语的部分。但这并不能证明译文正确。",
   "A model on this computer did the checks. Small models miss many mistakes.": "检查由这台电脑上的模型完成。小模型会漏掉很多错误。", "Approved {n} part.|Approved {n} parts.": "已通过 {n} 个部分。",
   "There are no clean parts waiting for approval.": "没有可以批量通过的部分。", "Approve {n} in this chapter": "通过本章的 {n} 个部分", "Approve {n} in the whole book": "通过全书的 {n} 个部分",

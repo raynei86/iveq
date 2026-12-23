@@ -1,29 +1,26 @@
-import { type Key, tr } from "../lib/i18n";
+import { tr } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
-import type { ChapterNode, ChunkStatus, ChunkView } from "../bindings";
+import type { ChapterNode, ChunkView } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain, useRows } from "../lib/state";
 import { remember } from "../lib/place";
 import { Problem, useAction } from "../parts/basics";
 import { asking } from "./asking";
 import type { NewTerm } from "./Glossary";
-import { marked, markedIn, nextChapter, nextRow, spoken } from "./logic";
+import { marked, markedIn, nextChapter, nextRow, spoken, STATUS } from "./logic";
 import { type Mode, refresh, Row } from "./Row";
-
-const STATUS: Record<ChunkStatus, Key> = {
-  pending: "Not translated yet", translating: "Being translated", translated: "Ready to approve",
-  qa_failed_deterministic: "Needs your help", qa_flagged_llm: "Has problems", approved: "Approved",
-};
 
 /** Without marked words, the form for a new term is empty. */
 const NOTHING: NewTerm = { text: "", source: true };
 
 interface Props {
   book: string; chapter: string; target: string | null; visit: number; tree: ChapterNode[]; retrying: string[];
+  /** Says which part the person is in. */
+  onPart: (id: string | null) => void;
   show: (chapter: string, paragraph?: string | null) => void; retry: (ids: string[]) => void; find: (text: string | null) => void; addTerm: (t: NewTerm) => void; help: () => void;
 }
 
-export function Chapter({ book, chapter, target, visit, tree, retrying, show, retry, find, addTerm, help }: Props) {
+export function Chapter({ book, chapter, target, visit, tree, retrying, onPart, show, retry, find, addTerm, help }: Props) {
   const q = useRows(book, chapter);
   const [active, setActive] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("read");
@@ -34,6 +31,9 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, show, re
   const at = Math.max(0, rows.findIndex((r) => r.id === active));
   const current = rows[at]?.id ?? null;
   const part = parts?.find((k) => k.paragraphs.some((p) => p.id === current));
+
+  const partId = part?.id ?? null;
+  useEffect(() => { onPart(partId); }, [partId, onPart]);
 
   const read = rows.find((r) => r.id === active && r.translatedText !== null)?.id;
   useEffect(() => { if (read) remember(book, read); }, [book, read]);
@@ -52,6 +52,8 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, show, re
     if (!parts) return;
     const first = target === "next" ? nextRow(parts, null) : target;
     focus(first ?? parts[0]?.paragraphs[0]?.id);
+    // A part opens with its heading in sight.
+    if (parts.some((k) => k.paragraphs[0]?.id === first)) document.getElementById(first!)?.closest(".part")?.scrollIntoView({ block: "start" });
     if (!first) box.current?.closest(".content")?.scrollTo(0, 0);
   }, [loaded, chapter, target, visit]);
 

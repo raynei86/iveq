@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ChapterNode, ChunkNode } from "../bindings";
-import { drafts, insertion, marked, markedIn, matches, nextChapter, repairs, spoken, summary, withoutToken } from "./logic";
+import { drafts, insertion, marked, markedIn, matches, nextChapter, partState, repairs, spoken, summary, withoutToken } from "./logic";
 
 const part = (status: ChunkNode["status"], more: Partial<ChunkNode> = {}): ChunkNode =>
   ({ id: "x", ordinal: 0, status, criticState: "passed", openIssues: 0, stale: false, clean: false, ...more });
@@ -15,6 +15,17 @@ test("chapters are found by what is left to do", () => {
   expect([done, old, fine, chapter("d")].map(summary)).toEqual(["approved", "1 to check", "", "not yet"]);
   expect(nextChapter([old, done, fine], "c")).toBe("b");
   expect(nextChapter([done, fine], "c")).toBeNull();
+});
+
+test("a part in the list says when it needs a look", () => {
+  const state = (k: ChunkNode) => partState(k.status, k);
+  expect(state(part("translated"))).toBe("Ready to approve");
+  expect(state(part("translated", { openIssues: 1 }))).toBe("To check");
+  expect(state(part("approved", { openIssues: 1 }))).toBe("Approved");
+  expect(state(part("approved", { stale: true }))).toBe("To check");
+  expect(state(part("qa_failed_deterministic", { stale: true }))).toBe("Needs your help");
+  expect(state(part("pending", { stale: true }))).toBe("Not translated yet");
+  expect(partState("translated", null)).toBe("Ready to approve");
 });
 
 test("a missing badge is inserted and a damaged one taken out first", () => {

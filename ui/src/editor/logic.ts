@@ -1,6 +1,11 @@
-import { tr } from "../lib/i18n";
-import type { ChapterNode, ChunkNode, ChunkView, ParagraphView, TokenIssue } from "../bindings";
+import { type Key, tr } from "../lib/i18n";
+import type { ChapterNode, ChunkNode, ChunkStatus, ChunkView, ParagraphView, TokenIssue } from "../bindings";
 import { findTokens, TOKEN } from "./tokens";
+
+export const STATUS: Record<ChunkStatus, Key> = {
+  pending: "Not translated yet", translating: "Being translated", translated: "Ready to approve",
+  qa_failed_deterministic: "Needs your help", qa_flagged_llm: "Has problems", approved: "Approved",
+};
 
 export type Filter = "all" | "problems" | "unapproved";
 
@@ -24,6 +29,10 @@ export function summary(c: ChapterNode): string {
   if (c.chunks.every((k) => k.status === "approved")) return tr("approved");
   return c.chunks.every(isDone) ? "" : tr("in progress");
 }
+
+/** A part's status in a list, where nothing beside it tells of comments or outdated terms. */
+export const partState = (status: ChunkStatus, k: ChunkNode | null): Key =>
+  k && hasProblem(k) && (status === "translated" || status === "approved") ? "To check" : STATUS[status];
 
 export const needsPerson = (k: ChunkView, p: ParagraphView) =>
   k.status !== "approved" && (p.issues.length > 0 || p.comments.length > 0 || p.translatedText === null && k.status === "qa_failed_deterministic");

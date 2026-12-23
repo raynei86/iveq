@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { session } from "./session.mjs";
 
 const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 10;
-const chapter = (c) => `<h1>第${c}章　雨の夜</h1>` + Array.from({ length: 14 }, (_, p) =>
+// The third chapter is long enough for several parts.
+const chapter = (c) => `<h1>第${c}章　雨の夜</h1>` + Array.from({ length: c === 3 ? 60 : 14 }, (_, p) =>
   `<p>黒崎は<em>第${c}の門</em>の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。</p>`).join("") + `<p>${["「必ず、戻る……」と朽木は言った。", "黒崎は『必ず戻る』という言葉を思い出した。", "雨は朝まで続いた。"][c - 1]}</p>`;
 const { page, shot, see, run, call, url } = await session({
   port: PORT, name: "novel.html", content: `<html><head><title>雨の本</title></head><body>${[1, 2, 3].map(chapter).join("")}</body></html>`,
@@ -82,6 +83,27 @@ await run(async () => {
   const glossary = await page.getByRole("button", { name: /^Glossary/ }).boundingBox();
   if (glossary.y < 0 || glossary.y + glossary.height > 760) throw new Error("the glossary button scrolled out of sight");
   await shot("scrolled");
+
+  // The list beside the text leads to each part, with its heading in sight.
+  const pick = page.getByLabel("Chapter", { exact: true });
+  await pick.selectOption("ch03");
+  await until("the third chapter", async () => (await focused()).id.startsWith("ch03"));
+  const list = page.getByRole("list", { name: "Parts of this chapter" }).getByRole("button");
+  const count = (await call("chapter_tree")).find((c) => c.id === "ch03").chunks.length;
+  if (count < 2 || await list.count() !== count) throw new Error(`${await list.count()} of ${count} parts are listed`);
+  for (const n of [count - 1, 0]) {
+    await list.nth(n).click();
+    const section = page.locator(".part").nth(n);
+    await until("the first passage of the part to have the focus", async () => await section.locator(".pair").first().getAttribute("id") === (await focused()).id);
+    await until("the part to be marked in the list", async () => await list.nth(n).getAttribute("aria-current") === "true");
+    await until("the heading of the part to come into sight", async () => {
+      const [h, box] = [await section.locator("h2").boundingBox(), await page.locator(".content").boundingBox()];
+      return h.y >= box.y && h.y + h.height <= box.y + box.height;
+    });
+    await shot(`part-${n + 1}`);
+  }
+  await pick.selectOption("ch01");
+  await until("the first chapter", async () => (await focused()).id.startsWith("ch01"));
 
   // Edit a passage: a badge that was deleted has to come back before saving.
   await press("Skip to the text");
@@ -193,7 +215,7 @@ await run(async () => {
   await see("In 1 passage");
   await key("Escape");
   await until("the focus to return to the passage", async () => (await focused()).id === other2);
-  await page.locator(".editor > nav ol button").nth(1).click();
+  await pick.selectOption("ch01");
 
   // Asking about marked words: the answer is kept, and its wording is used only on request.
   await press("Skip to the text");
@@ -303,6 +325,11 @@ await run(async () => {
     await press("Skip to the text");
     await key("n");
     await page.waitForTimeout(150);
+    // "Next problem" does not go back up in the open chapter; the list of parts does.
+    if (await page.getByText("There are no other problems.").count()) {
+      await list.filter({ has: page.locator(".note") }).first().click();
+      await until("the part from the list", async () => (await focused()).id.startsWith("ch"));
+    }
     const row = page.locator(`#${(await focused()).id}`);
     if (await row.getByRole("button", { name: /Use this text|It is fine as it is/ }).count()) await press(/^(Use this text|It is fine as it is)$/);
     else await key("a");
