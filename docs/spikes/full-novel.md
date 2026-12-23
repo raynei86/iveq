@@ -37,3 +37,17 @@ The checks in `names.rs` were run over both texts and over one other novel, chun
 ## The same scenes again
 
 The parts with those mistakes and the title pages were translated again with the checks in place, without the critic (25 and 24 chunks, $0.011 together). No wrong or misspelled name was left in them, all speech had its marks, every indent was kept in Chinese (67 of 67), and each title read the same everywhere. The wording a title gets first is not always the best one ("黑仪俱乐部" for "Hitagi Crab"), which is why the reader is asked.
+
+## Remarks on the wrong paragraph
+
+In 529 remarks from four books, 2 were attached to the wrong paragraph, both from one reply, and 2 to 4 ended by saying that nothing was wrong. The critic is now told to keep to one paragraph per remark, to leave out ids, and to drop what turns out to be acceptable. Code moves or drops what still slips through.
+
+The old and new instructions were compared on 24 parts whose serious mistakes were known, and with `evals/dropped_objects.py`:
+
+| | Old | New |
+|---|---|---|
+| Known serious mistakes found, English and Chinese | 22 of 25 | 23 of 25 |
+| Wrong person found (64 lines) | 61 | 62 |
+| Good text flagged (64 lines) | 0 | 0 |
+
+The misplaced remarks did not come back with either wording in 3 tries, so only the code is known to help there.

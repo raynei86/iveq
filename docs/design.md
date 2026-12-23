@@ -600,6 +600,7 @@ Output schema:
 - Categories: `unnatural_dialogue`, `cadence`, `glossary_violation`, `tone_drift`, `mistranslation`, `omission`.
 - **Tested:** the critic checks meaning only (`mistranslation`, `omission`, `glossary_violation`) with thinking on by default. On `deepseek-flash` that found 26 of 28 planted errors, against 21 without thinking. Real runs put its cost at about $0.80 per novel. Style categories are an Editor view option. See `docs/spikes/m1-decisions.md`.
 - **Context:** the critic also gets the story so far and the overlap, for understanding only. For each spoken line it settles who is there to hear it, because Japanese leaves out objects and translators then write "you". An automatic fix gets the same context.
+- **Remarks in the wrong place:** a critic sometimes names a neighbor of the paragraph it means. If a remark quotes six or more characters of the original that only one other paragraph of the part has, it moves there, without its suggestion. A remark that speaks of the next or previous paragraph stays. One that ends by finding nothing wrong is dropped.
 - Suggestions pass token validation first. An invalid one shows as an explanation without an Accept button.
 - "Accept Suggestion" counts as a human decision, so it sets `human_edited`. It is refused if the paragraph has changed since the critique.
 - Critic failure never blocks work: the chunk stays `translated` with `critic_state = error`. The next run of the job reviews it again.

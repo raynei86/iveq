@@ -2,7 +2,7 @@
 
 use crate::{
     engine::{Engine, Run, Stop},
-    lore::Matcher,
+    lore::{Matcher, is_cjk, normalize},
     names::Names,
     prompt::{CriticInput, CriticReply, Item, critic, critic_schema, lore_line, parse_reply, readings},
     qa::needs_no_translation,
@@ -245,15 +245,23 @@ async fn critique(
     Ok(None)
 }
 
-/// Drops remarks about unknown paragraphs or categories, and unusable suggestions.
-fn known(run: &Run, rows: &[ParagraphRow], i: crate::prompt::CriticIssue) -> Option<NewIssue> {
-    let p = rows.iter().find(|p| p.id == i.paragraph_id)?;
+/// Drops remarks about unknown paragraphs or categories, those that find nothing
+/// wrong, and unusable suggestions.
+fn known(run: &Run, rows: &[ParagraphRow], mut i: crate::prompt::CriticIssue) -> Option<NewIssue> {
+    let mut p = rows.iter().find(|p| p.id == i.paragraph_id)?;
+    if i.suggested_revision.is_none() && finds_nothing(&i.explanation) {
+        return None;
+    }
+    if let Some(other) = really_about(rows, p, &i.explanation) {
+        // The suggestion was written for the wrong paragraph.
+        (p, i.suggested_revision) = (other, None);
+    }
     let category = i.category.parse::<IssueCategory>().ok()?;
     let suggested_revision = (i.suggested_revision)
         .map(|s| tidy(run.target, &p.source_text, &run.wire.decode(&s)))
         .filter(|s| !s.trim().is_empty() && validate(&p.source_text, s).is_empty());
     Some(NewIssue {
-        paragraph_id: Some(i.paragraph_id),
+        paragraph_id: Some(p.id.clone()),
         category: category.as_str().into(),
         severity: if i.severity == "minor" { Severity::Minor } else { Severity::Major },
         explanation: i.explanation,
@@ -261,6 +269,41 @@ fn known(run: &Run, rows: &[ParagraphRow], i: crate::prompt::CriticIssue) -> Opt
         based_on_revision: Some(p.revision),
     })
 }
+
+/// Critics sometimes argue with themselves and end with "No issue."
+fn finds_nothing(explanation: &str) -> bool {
+    let text = explanation.trim().trim_end_matches(['.', '。', '!', '！']);
+    let last = text.rsplit(['.', '。', '!', '！', ';', '；']).next().unwrap_or(text).to_lowercase();
+    let english = ["no issue", "no error", "no real error", "not an error", "no change needed"];
+    let chinese = ["没有问题", "没有错误", "并无错误", "不算错误", "无需修改", "不构成错误"];
+    english.iter().chain(&chinese).any(|s| last.contains(s))
+}
+
+/// Critics sometimes name a neighbor of the paragraph they mean. Words quoted from the
+/// original show which one it is, if only one paragraph has them.
+fn really_about<'a>(rows: &'a [ParagraphRow], named: &ParagraphRow, explanation: &str) -> Option<&'a ParagraphRow> {
+    // Some rightly compare a paragraph with the one before or after it.
+    let text = explanation.to_lowercase();
+    if ["next", "previous", "following", "preceding", "下一", "上一", "前一", "后一"].iter().any(|w| text.contains(w))
+    {
+        return None;
+    }
+    let letters = |s: &str| -> String { normalize(s).chars().filter(|c| c.is_alphanumeric()).collect() };
+    let quotes: Vec<String> = (explanation.split(['"', '“', '”', '「', '」', '『', '』', '‘', '’']))
+        .map(letters)
+        .filter(|q| q.chars().filter(|c| is_cjk(*c)).count() >= QUOTED_CHARS)
+        .collect();
+    let source = |p: &ParagraphRow| letters(&plain_text(&p.source_text));
+    let mine = source(named) + &letters(&plain_text(named.translated.as_deref().unwrap_or_default()));
+    if quotes.iter().any(|q| mine.contains(q)) {
+        return None;
+    }
+    let mut found = rows.iter().filter(|p| quotes.iter().any(|q| source(p).contains(q)));
+    found.next().filter(|_| found.next().is_none())
+}
+
+/// Shorter quotes occur in several paragraphs by chance.
+const QUOTED_CHARS: usize = 6;
 
 /// Translates paragraphs again with remarks, and has the result reviewed. Nothing
 /// is saved here. Returned rows carry the new text and the revision it would get;

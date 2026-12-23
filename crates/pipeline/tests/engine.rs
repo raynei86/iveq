@@ -480,6 +480,41 @@ async fn a_repeated_title_is_translated_once_and_asked_about() {
     assert!(asked.iter().any(|(_, q)| q.entry_id == crab.id && q.kind == QuestionKind::TermChoice));
 }
 
+#[tokio::test]
+async fn remarks_end_up_where_they_belong() {
+    let b = book(1, 12, false, Some(|r, _| {
+        let input: serde_json::Value = serde_json::from_str(&r.user).unwrap();
+        let rows = (r.schema_name == "review").then(|| input["paragraphs"].as_array().unwrap().clone())?;
+        let issue = |p: &str, explanation: &str, better: Option<&str>| {
+            serde_json::json!({"paragraph_id": p, "category": "mistranslation", "severity": "minor", "explanation": explanation, "suggested_revision": better})
+        };
+        let issues = if rows.iter().any(|p| p["id"] == "ch01_p004") && rows.iter().any(|p| p["id"] == "ch01_p005") {
+            vec![
+                // Paragraph 5 is the only one with the fourth wait.
+                issue("ch01_p004", "“不” is added, but the source says \"の下で4度目の雨やみを\".", Some("Wrong place.")),
+                issue("ch01_p004", "It says 「の下で3度目の雨やみを」, not 「の下で4度目の雨やみを」.", None),
+                issue("ch01_p004", "与下一段的“の下で5度目の雨やみを”重复。", None),
+                issue("ch01_p003", "The words 「雨やみを静かに待っていた」 are in every paragraph.", None),
+                issue("ch01_p002", "Close to the source, and the wording is fine. No issue.", None),
+                issue("ch01_p002", "“大意相同”，因此没有问题。", None),
+            ]
+        } else {
+            vec![]
+        };
+        Some(Ok(reply(serde_json::json!({"issues": issues}).to_string())))
+    }))
+    .await;
+    assert_eq!(b.run().await, DONE);
+    let sql = "SELECT paragraph_id,suggested_revision IS NOT NULL FROM qa_issues ORDER BY id";
+    let kept: Vec<(String, bool)> = b
+        .store
+        .read(|db| Ok(db.prepare(sql)?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?))
+        .unwrap();
+    let at: Vec<&str> = kept.iter().map(|k| k.0.as_str()).collect();
+    assert_eq!(at, ["ch01_p005", "ch01_p004", "ch01_p004", "ch01_p003"]);
+    assert!(kept.iter().all(|k| !k.1));
+}
+
 fn flagged(b: &Book) -> Vec<ChunkView> {
     let all = b.store.read(|db| iveq_store::editor::chapter_view(db, "ch01")).unwrap();
     all.into_iter().filter(|c| c.status == ChunkStatus::QaFlaggedLlm).collect()
