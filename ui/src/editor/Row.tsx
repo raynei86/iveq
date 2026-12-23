@@ -7,7 +7,7 @@ import { client, explain } from "../lib/state";
 import { Problem, useAction } from "../parts/basics";
 import { Field, type FieldHandle } from "./Field";
 import { Ask } from "./Ask";
-import { asking, useThread } from "./asking";
+import { asking, useAsking } from "./asking";
 import { drafts, insertion, marked, repairs, withoutToken } from "./logic";
 import { findTokens } from "./tokens";
 
@@ -40,10 +40,12 @@ interface Props {
 export function Row({ book, part, p, active, mode, find, select, setMode, approve }: Props) {
   const lang = useTarget();
   const draft = active || p.translatedText !== null ? drafts.get(book, p.id) : null;
-  const thread = useThread(book, p.id);
+  const now = useAsking(book, p.id);
+  // Only while it says something about the text as it is.
+  const answered = p.questions.some((q) => q.current);
   const ask = () => { asking.point(book, p.id, marked()); setMode("ask"); };
   // While asking, newly marked words become the subject of the next question.
-  const point = () => { const text = mode === "ask" && !thread.waiting && marked(); if (text) asking.point(book, p.id, text); };
+  const point = () => { const text = mode === "ask" && !now.waiting && marked(); if (text) asking.point(book, p.id, text); };
   const classes = ["pair", p.kind, active && "active", p.issues.some((i) => i.severity === "major") && part.status !== "approved" && "flagged"].filter(Boolean).join(" ");
   return (
     <div id={p.id} className={classes} role="group" aria-label={tr("Passage {n}", { n: p.id.split("_p")[1]! })} tabIndex={active ? 0 : -1} onFocus={() => { if (!active) select(); }} onMouseUp={point}>
@@ -54,7 +56,7 @@ export function Row({ book, part, p, active, mode, find, select, setMode, approv
             {p.translatedText === null ? <span className="hint">{part.status === "qa_failed_deterministic" ? tr("Could not be translated") : tr("Not translated yet")}</span> : <Marked text={p.translatedText} tokens={p.tokens} />}
           </p>
         )}
-        {(p.humanEdited || draft || thread.turns.length > 0) && mode !== "edit" && <small className="marks">{listed([p.humanEdited && tr("Your text"), draft && tr("unsaved draft"), thread.turns.length > 0 && tr("AI answer")])}</small>}
+        {(p.humanEdited || draft || answered) && mode !== "edit" && <small className="marks">{listed([p.humanEdited && tr("Your text"), draft && tr("unsaved draft"), answered && tr("AI answer")])}</small>}
         {part.status !== "approved" && p.issues.map((i) => <Issue key={i.id} i={i} p={p} />)}
         {p.comments.map((c) => <Comment key={c.id} c={c} p={p} />)}
         {mode === "comment" && <AddComment p={p} close={() => setMode("read")} />}

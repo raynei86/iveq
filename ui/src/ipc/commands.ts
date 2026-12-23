@@ -66,9 +66,10 @@ export interface Commands {
   chapter_view: { args: { chapterId: string }; result: T.ChunkView[] };
   /** Every passage with this text in the original or the translation. */
   text_find: { args: { query: string }; result: T.TextHits };
-  /** Waits for the model. Only one question at a time; nothing in the book changes. */
-  passage_ask: { args: { paragraphId: string; marked: string | null; question: string; earlier: T.PassageTurn[] }; result: T.PassageAnswer };
+  /** Waits for the model and keeps the answer. Only one question at a time; the text does not change. */
+  passage_ask: { args: { paragraphId: string; marked: string | null; question: string }; result: T.PassageQuestion };
   passage_ask_stop: { args: {}; result: null };
+  passage_question_delete: { args: { id: number }; result: null };
   tokens_validate: { args: { paragraphId: string; text: string }; result: T.TokenIssue[] };
   paragraph_save: { args: { paragraphId: string; text: string; expectedRevision: number }; result: T.ParagraphView };
   paragraph_unlock: { args: { paragraphId: string }; result: null };

@@ -268,12 +268,9 @@ impl App {
                 "chapter_view" => json!(self.chapter_view(arg(a, "chapterId")?)?),
                 "text_find" => json!(self.text_find(arg(a, "query")?)?),
                 "passage_ask" => {
-                    let earlier = arg(a, "earlier")?;
-                    json!(
-                        self.passage_ask(arg(a, "paragraphId")?, arg(a, "marked")?, arg(a, "question")?, earlier)
-                            .await?
-                    )
+                    json!(self.passage_ask(arg(a, "paragraphId")?, arg(a, "marked")?, arg(a, "question")?).await?)
                 }
+                "passage_question_delete" => json!(self.passage_question_delete(arg(a, "id")?).await?),
                 "passage_ask_stop" => json!(self.passage_ask_stop()),
                 "tokens_validate" => json!(self.tokens_validate(arg(a, "paragraphId")?, arg(a, "text")?)?),
                 "paragraph_save" => {

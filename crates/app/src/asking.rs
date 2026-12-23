@@ -7,8 +7,6 @@ use iveq_types::*;
 use tokio_util::sync::CancellationToken;
 
 const LONGEST: usize = 1000;
-/// Older turns rarely matter, and every one is paid for again.
-const TURNS: usize = 6;
 const PLACES: usize = 6;
 
 fn short(s: &str) -> String {
@@ -21,8 +19,7 @@ impl App {
         paragraph: String,
         marked: Option<String>,
         question: String,
-        mut earlier: Vec<PassageTurn>,
-    ) -> Result<PassageAnswer, Fail> {
+    ) -> Result<PassageQuestion, Fail> {
         let question = short(&question);
         if question.is_empty() {
             return Err(Fail::new(ErrorCode::InvalidInput, "Please enter a question."));
@@ -51,11 +48,13 @@ impl App {
             Some(m) => elsewhere(book.store.read(editor::in_order)?, m, &paragraph, PLACES),
             None => vec![],
         };
-        earlier.drain(..earlier.len().saturating_sub(TURNS));
         let (app, name) = (self.clone(), book.id.clone());
         let engine = Engine::new(book.store.clone(), settings, stop, move |e| app.emit(&name, e));
-        match engine.ask(Question { paragraph, marked, question, earlier, elsewhere: places }).await? {
-            Ok(Some(answer)) => Ok(answer),
+        match engine.ask(Question { paragraph, marked, question, elsewhere: places }).await? {
+            Ok(Some(answer)) => {
+                self.touched(&book, &answer.paragraph_id)?;
+                Ok(answer)
+            }
             Ok(None) => Err(Fail::new(ErrorCode::Internal, "The model gave no usable answer. Please try again.")),
             Err(Outcome::Paused(_, Some(ErrorCode::BudgetReached))) => {
                 Err(Fail::new(ErrorCode::BudgetReached, "Your spending limit for this book was reached."))
@@ -65,6 +64,12 @@ impl App {
             }
             Err(_) => Err(Fail::new(ErrorCode::InvalidInput, "Stopped.")),
         }
+    }
+
+    pub(crate) async fn passage_question_delete(&self, id: u32) -> Result<(), Fail> {
+        let book = self.current()?;
+        let paragraph = book.store.write(move |tx| editor::delete_answer(tx, id)).await?;
+        self.touched(&book, &paragraph).map(|_| ())
     }
 
     pub(crate) fn passage_ask_stop(&self) {

@@ -193,6 +193,29 @@ await run(async () => {
   await key("Escape");
   await until("the focus to return after asking", async () => (await focused()).id === asked);
   await subject.getByText("AI answer").waitFor();
+  // Answers stay with the book, and fold away once the text is a different one.
+  await page.reload();
+  await see("Your books");
+  await press(/^novel/);
+  await subject.getByText("AI answer").waitFor();
+  await press("Skip to the text");
+  if ((await focused()).id !== asked) throw new Error("the place was not kept");
+  await key("Enter");
+  await page.keyboard.type(" More.");
+  await key("Enter");
+  await subject.locator(".target > p", { hasText: "More." }).waitFor();
+  await subject.getByText("AI answer").waitFor({ state: "detached" });
+  await until("the row to have the focus again", async () => (await focused()).id === asked);
+  await key("q");
+  await subject.getByText("Earlier questions (2)").waitFor();
+  if (await subject.getByText("Is this a family name?").isVisible()) throw new Error("an outdated answer is in the way");
+  await shot("earlier-questions");
+  await subject.getByText("Earlier questions (2)").click();
+  await subject.getByRole("button", { name: "Delete" }).first().click();
+  await subject.getByText("Earlier questions (1)").waitFor();
+  await subject.getByLabel("Your question").focus();
+  await key("Escape");
+  await until("the row to have the focus", async () => (await focused()).id === asked);
 
   // Everything clean at once, the rest one problem after another.
   await approveClean();

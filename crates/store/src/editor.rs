@@ -79,6 +79,12 @@ pub fn chapter_view(db: &Connection, chapter: &str) -> Result<Vec<ChunkView>> {
         let c = c?;
         comments.entry(c.paragraph_id.clone()).or_default().push(c);
     }
+    let mut asked: BTreeMap<String, Vec<PassageQuestion>> = BTreeMap::new();
+    let mut q = db.prepare(&format!("{QUESTION} WHERE p.chapter_id=?1 ORDER BY q.id"))?;
+    for a in q.query_map([chapter], question_row)? {
+        let a = a?;
+        asked.entry(a.paragraph_id.clone()).or_default().push(a);
+    }
     let mut parts: BTreeMap<Option<String>, Vec<ParagraphView>> = BTreeMap::new();
     for p in repo::chapter_paragraphs(db, chapter)? {
         parts.entry(p.chunk_id.clone()).or_default().push(ParagraphView {
@@ -90,6 +96,7 @@ pub fn chapter_view(db: &Connection, chapter: &str) -> Result<Vec<ChunkView>> {
             revision: p.revision,
             issues: issues.remove(&p.id).unwrap_or_default(),
             comments: comments.remove(&p.id).unwrap_or_default(),
+            questions: asked.remove(&p.id).unwrap_or_default(),
             id: p.id,
         });
     }
@@ -263,6 +270,61 @@ pub fn update_comment(tx: &Transaction, id: u32, body: &str) -> Result<()> {
 pub fn delete_comment(tx: &Transaction, id: u32) -> Result<()> {
     tx.execute("DELETE FROM review_comments WHERE id=?1 AND state='open'", [id])?;
     Ok(())
+}
+
+// ---------------------------------------------------------------- questions
+
+/// An answer is current while the passage still has the text it was about, or the
+/// one it suggested: then it says why the text is what it is.
+const QUESTION: &str = "SELECT q.id,q.paragraph_id,q.marked,q.question,q.answer,q.suggestion,
+    q.translation IS p.translated_text OR coalesce(q.suggestion=p.translated_text,0)
+  FROM passage_questions q JOIN paragraphs p ON p.id=q.paragraph_id";
+
+fn question_row(r: &rusqlite::Row) -> rusqlite::Result<PassageQuestion> {
+    Ok(PassageQuestion {
+        id: r.get(0)?,
+        paragraph_id: r.get(1)?,
+        marked: r.get(2)?,
+        question: r.get(3)?,
+        answer: r.get(4)?,
+        suggestion: r.get(5)?,
+        current: r.get(6)?,
+    })
+}
+
+pub struct NewAnswer {
+    pub paragraph: String,
+    pub marked: Option<String>,
+    pub question: String,
+    pub answer: String,
+    pub suggestion: Option<String>,
+    /// The text that was sent, which may have changed while the model was thinking.
+    pub translation: Option<String>,
+}
+
+/// Keeps an answer. It never changes the text, its approval or what is left to check.
+pub fn add_answer(tx: &Transaction, a: &NewAnswer) -> Result<PassageQuestion> {
+    tx.execute(
+        "INSERT INTO passage_questions(paragraph_id,marked,question,answer,suggestion,translation,created_at)
+         VALUES(?1,?2,?3,?4,?5,?6,?7)",
+        params![a.paragraph, a.marked, a.question, a.answer, a.suggestion, a.translation, now()],
+    )?;
+    Ok(tx.query_row(&format!("{QUESTION} WHERE q.id=?1"), [tx.last_insert_rowid()], question_row)?)
+}
+
+/// The last questions about one passage, oldest first.
+pub fn answers(db: &Connection, paragraph: &str, most: u32) -> Result<Vec<PassageQuestion>> {
+    let mut q = db.prepare(&format!("{QUESTION} WHERE q.paragraph_id=?1 ORDER BY q.id DESC LIMIT ?2"))?;
+    let mut list = q.query_map(params![paragraph, most], question_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    list.reverse();
+    Ok(list)
+}
+
+/// Returns the paragraph it was about.
+pub fn delete_answer(tx: &Transaction, id: u32) -> Result<String> {
+    tx.query_row("DELETE FROM passage_questions WHERE id=?1 RETURNING paragraph_id", [id], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| missing("this question"))
 }
 
 // ---------------------------------------------------------------- glossary

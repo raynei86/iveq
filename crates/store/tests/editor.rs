@@ -189,3 +189,41 @@ async fn glossary_changes_mark_the_text_they_were_used_for() {
     s.write(|tx| editor::delete_lore(tx, "l")).await.unwrap();
     assert_eq!(s.read(repo::stale).unwrap(), [ONE]);
 }
+
+#[tokio::test]
+async fn answers_are_kept_and_step_back_when_the_text_changes() {
+    let (_dir, s) = book(vec![]).await;
+    let ask = async |suggestion: Option<&str>| {
+        let a = editor::NewAnswer {
+            paragraph: "ch01_p001".into(),
+            marked: None,
+            question: "Why?".into(),
+            answer: "Because.".into(),
+            suggestion: suggestion.map(Into::into),
+            translation: Some("Text.".into()),
+        };
+        s.write(move |tx| editor::add_answer(tx, &a)).await.unwrap()
+    };
+    let current = || parts(&s)[0].paragraphs[0].questions.iter().map(|q| q.current).collect::<Vec<_>>();
+    let save = async |text: &'static str, revision| {
+        assert!(s.write(move |tx| repo::save_human_text(tx, "ch01_p001", text, revision)).await.unwrap());
+    };
+    assert_eq!(clean(&s), [ONE]);
+    approve(&s, ONE).await.unwrap();
+    ask(None).await;
+    let better = ask(Some("Better.")).await;
+    assert_eq!(parts(&s)[0].status, ChunkStatus::Approved, "a question is not a remark");
+    s.write(|tx| editor::unapprove(tx, ONE)).await.unwrap();
+    assert_eq!((clean(&s), current()), (vec![ONE.to_string()], vec![true, true]));
+
+    // Taking a suggestion keeps its answer as the reason for the new text.
+    save("Better.", 1).await;
+    assert_eq!(current(), [false, true]);
+    save("Other.", 2).await;
+    assert_eq!(current(), [false, false]);
+    save("Text.", 3).await;
+    assert_eq!(current(), [true, true], "the old text is back");
+
+    s.write(move |tx| editor::delete_answer(tx, better.id)).await.unwrap();
+    assert_eq!(s.read(|db| editor::answers(db, "ch01_p001", 6)).unwrap().len(), 1);
+}

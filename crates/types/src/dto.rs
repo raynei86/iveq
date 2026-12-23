@@ -36,10 +36,9 @@ dto! {
     DiffRow { same: u32, old: Option<Vec<DiffPiece>>, new: Option<Vec<DiffPiece>> }
     DiffPiece { text: String, changed: bool }
 
-    // One question about a passage and its answer. `marked` is the wording it was about.
-    PassageTurn { marked: Option<String>, question: String, answer: String }
-    // `suggestion` is a full new version, made from this `revision`.
-    PassageAnswer { answer: String, suggestion: Option<String>, revision: u32 }
+    // A question about a passage and its answer. `marked` is the wording it was about and
+    // `suggestion` a full new version. `current` is false once the text is a different one.
+    PassageQuestion { id: u32, paragraph_id: String, marked: Option<String>, question: String, answer: String, suggestion: Option<String>, current: bool }
 
     // Where a text appears in the book. `total` also counts hits that are not listed.
     TextHits { hits: Vec<TextHit>, total: u32 }
@@ -80,7 +79,7 @@ dto! {
 
     // Editor view
     ChunkView { id: String, chapter_id: String, status: ChunkStatus, critic_state: CriticState, stale_reason: Option<String>, last_error: Option<ErrorCode>, paragraphs: Vec<ParagraphView> }
-    ParagraphView { id: String, kind: ParagraphKind, source_text: String, translated_text: Option<String>, tokens: Vec<TokenBadge>, human_edited: bool, revision: u32, issues: Vec<QaIssue>, comments: Vec<ReviewComment> }
+    ParagraphView { id: String, kind: ParagraphKind, source_text: String, translated_text: Option<String>, tokens: Vec<TokenBadge>, human_edited: bool, revision: u32, issues: Vec<QaIssue>, comments: Vec<ReviewComment>, questions: Vec<PassageQuestion> }
     TokenBadge { token: String, label: String, paired: bool }
     QaIssue { id: u32, paragraph_id: Option<String>, category: String, severity: Severity, explanation: String, suggested_revision: Option<String>, can_accept: bool, resolution: IssueResolution }
     ReviewComment { id: u32, paragraph_id: String, category: NoteCategory, body: String, state: CommentState }
@@ -260,6 +259,7 @@ pub const COMMANDS: &[&str] = &[
     "text_find",
     "passage_ask",
     "passage_ask_stop",
+    "passage_question_delete",
     "tokens_validate",
     "paragraph_save",
     "paragraph_unlock",

@@ -476,7 +476,7 @@ async fn doubts_about_old_text_survive_a_retry_of_something_else() {
 
 fn about(paragraph: &str) -> Question {
     let (marked, question) = (Some("門".to_string()), "Why gate?".to_string());
-    Question { paragraph: paragraph.into(), marked, question, earlier: vec![], elsewhere: vec![] }
+    Question { paragraph: paragraph.into(), marked, question, elsewhere: vec![] }
 }
 
 #[tokio::test]
@@ -485,10 +485,10 @@ async fn a_question_brings_its_surroundings_and_changes_nothing() {
     assert_eq!(b.run().await, DONE);
     let before = b.paragraphs();
     let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
-    let earlier = vec![PassageTurn { marked: None, question: "Who?".into(), answer: "Kurosaki.".into() }];
+    engine.ask(about("ch02_p028")).await.unwrap().unwrap().unwrap();
     let elsewhere = before.iter().filter(|p| p.id == "ch01_p004").cloned().collect();
-    let a = engine.ask(Question { earlier, elsewhere, ..about("ch02_p028") }).await.unwrap().unwrap().unwrap();
-    assert_eq!((a.answer.as_str(), a.revision), ("Answer 2 about “門”.", 1));
+    let a = engine.ask(Question { elsewhere, ..about("ch02_p028") }).await.unwrap().unwrap().unwrap();
+    assert_eq!((a.answer.as_str(), a.current), ("Answer 2 about “門”.", true));
     let suggestion = a.suggestion.unwrap();
     assert!(suggestion.starts_with("Reworded. ") && suggestion.contains("[[TAG_01]]"), "{suggestion}");
 
@@ -497,6 +497,9 @@ async fn a_question_brings_its_surroundings_and_changes_nothing() {
     assert_eq!((ids("before").last().unwrap(), &ids("after")[0]), (&"ch02_p027".into(), &"ch02_p029".into()));
     assert!(ids("before").len() < 27, "only what is near");
     assert_eq!(ids("elsewhere"), ["ch01_p004"]);
+    assert!(
+        sent["earlier_questions"][0]["question"] == "Why gate?" && sent["earlier_questions"][0]["outdated"].is_null()
+    );
     assert!(sent["story_so_far"].is_string() && sent["style"]["tone"].is_string());
     assert!(sent["passage"]["source"].as_str().unwrap().contains("<t1>") && sent["passage"]["readings"].is_array());
     let same =

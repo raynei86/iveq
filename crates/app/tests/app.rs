@@ -507,15 +507,17 @@ async fn an_editor_checks_corrects_and_approves_a_book() {
     assert_eq!(t.call("text_find", json!({"query": "！"})).await["total"], 0);
 
     // A question about one passage. The answer is only a proposal.
-    let ask = |marked: Value, question: &str| json!({"paragraphId": rows[0]["paragraphs"][3]["id"], "marked": marked, "question": question, "earlier": []});
+    let ask = |marked: Value, question: &str| json!({"paragraphId": rows[0]["paragraphs"][3]["id"], "marked": marked, "question": question});
     let answer = t.call("passage_ask", ask(json!(" 門の下で "), "Why?")).await;
     assert_eq!(answer["answer"], "Answer 1 about “門の下で”.");
     assert!(answer["suggestion"].as_str().unwrap().starts_with("Reworded."));
     assert_eq!(t.fails("passage_ask", ask(Value::Null, " ")).await, ErrorCode::InvalidInput);
-    assert_eq!(
-        t.call("chapter_view", json!({"chapterId": "ch02"})).await[0]["paragraphs"][3],
-        rows[0]["paragraphs"][3]
-    );
+    let mut now = t.call("chapter_view", json!({"chapterId": "ch02"})).await[0]["paragraphs"][3].take();
+    assert_eq!(now["questions"].take(), json!([answer]), "kept with the book");
+    now["questions"] = json!([]);
+    assert_eq!(now, rows[0]["paragraphs"][3], "and nothing else changed");
+    t.call("passage_question_delete", json!({"id": answer["id"]})).await;
+    assert_eq!(t.fails("passage_question_delete", json!({"id": answer["id"]})).await, ErrorCode::NotFound);
 
     // A comment and another try for one passage.
     let other = rows[0]["paragraphs"][2]["id"].clone();
@@ -836,7 +838,7 @@ async fn a_question_can_be_stopped_and_never_holds_a_book_open() {
     t.provider("good", 60_000).await;
     let id = t.import(&[]).await;
     t.call("project_open", json!({"projectId": id})).await;
-    let ask = json!({"paragraphId": "ch01_p002", "marked": null, "question": "Why?", "earlier": []});
+    let ask = json!({"paragraphId": "ch01_p002", "marked": null, "question": "Why?"});
     let asked = async |then: &str, args: Value| {
         let end = async {
             tokio::time::sleep(Duration::from_millis(200)).await;

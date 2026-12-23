@@ -438,7 +438,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 **Review**
 - `chapter_tree() -> ChapterNode[]` (with titles; the window filters), `chapter_view(chapterId) -> ChunkView[]`
 - `text_find(query) -> TextHits` (both languages, in book order, ignoring case, width and punctuation; lists the first 100)
-- `passage_ask(paragraphId, marked?, question, earlier) -> PassageAnswer` (one at a time; changes nothing), `passage_ask_stop()`
+- `passage_ask(paragraphId, marked?, question) -> PassageQuestion` (one at a time; the text does not change), `passage_ask_stop()`, `passage_question_delete(id)`
 - `tokens_validate(paragraphId, text) -> TokenIssue[]`
 - `paragraph_save(paragraphId, text, expectedRevision) -> ParagraphView`
 - `paragraph_unlock(paragraphId)`, `paragraph_history(paragraphId)`, `paragraph_restore(versionId)`
@@ -670,7 +670,9 @@ Measurements are in `docs/spikes/chinese-output.md`.
 - **Sent along:** style, glossary, story so far, nearby passages on both sides, and up to six other places with the marked words.
 - **Reply:** `{"answer", "suggested_revision"}`. The answer is in the language of the question. A new version is offered only if its tokens are valid, and is used only on request. It then counts as the person's own text.
 - The critic's model answers, or the translator's if the critic is off. The cost counts toward the book's spending limit and is recorded under `critic`.
-- One question at a time, also during a run. Conversations are not stored; they end when iveq closes.
+- One question at a time, also during a run.
+- **Kept with the book** in `passage_questions`, without asking. They never count as something to check, never affect approval and are not exported, but they do travel with a copy of the book file.
+- **Quiet by default:** a passage shows "AI answer" only while its text is the one an answer was about or suggested. Others fold away under "Earlier questions", and are marked `outdated` when sent along. Comments are not used for this, because they are instructions for the next translation.
 - **Tried once** on `deepseek-flash` with six questions ($0.004): it defended correct wording against a wrong objection and admitted what the text did not say, but misread a word it romanized. The prompt now asks for no romanization; that change has not been tried on a real model.
 
 ## 4. UI and UX

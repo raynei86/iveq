@@ -1,12 +1,12 @@
 //! Prompt text and reply formats. Stable parts come first, so providers can cache them.
 
 use iveq_llm::{translate::rules, wire::Wire};
-use iveq_types::{LoreEntry, PassageTurn, SourceLang, StyleBrief, TargetLang, TokenDef, TokenMap};
+use iveq_types::{LoreEntry, SourceLang, StyleBrief, TargetLang, TokenDef, TokenMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Recorded with every call, so results can be traced to a prompt.
-pub const VERSION: &str = "2026-12-23.3";
+pub const VERSION: &str = "2026-12-23.4";
 
 pub fn default_style(lang: SourceLang, target: TargetLang) -> StyleBrief {
     if target == TargetLang::ZhHans {
@@ -302,7 +302,7 @@ pub struct ExtractEntry {
 
 // ---------------------------------------------------------------- questions
 
-const ASKER: &str = r#"You advise the editor of a novel that is being translated into {target}. They ask about one passage: "passage" has its source and the current translation. "marked", if given, is the exact wording they point at, in either language; the question is about that wording. "before" and "after" are the passages around it, "elsewhere" are other places in the book with the marked wording, and "style" and "glossary" are what the translation has to follow. "earlier_questions" is your conversation so far.
+const ASKER: &str = r#"You advise the editor of a novel that is being translated into {target}. They ask about one passage: "passage" has its source and the current translation. "marked", if given, is the exact wording they point at, in either language; the question is about that wording. "before" and "after" are the passages around it, "elsewhere" are other places in the book with the marked wording, and "style" and "glossary" are what the translation has to follow. "earlier_questions" is your conversation so far; those with "outdated" were about a wording that has since been replaced.
 
 Reply with JSON only: {"answer":"...","suggested_revision":null}
 
@@ -342,10 +342,20 @@ pub struct AskInput {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub elsewhere: Vec<ReadOnly>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub earlier_questions: Vec<PassageTurn>,
+    pub earlier_questions: Vec<Turn>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub marked: Option<String>,
     pub question: String,
+}
+
+#[derive(Serialize)]
+pub struct Turn {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marked: Option<String>,
+    pub question: String,
+    pub answer: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub outdated: bool,
 }
 
 #[derive(Serialize)]

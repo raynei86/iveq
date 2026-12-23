@@ -183,7 +183,7 @@ export const ZH = {
   "This text is not in the book.": "书中没有这段文字。", "In {n} passage|In {n} passages": "出现在 {n} 个段落中", "Only the first {n} are listed. A longer text finds fewer.": "只列出前 {n} 个段落。输入更长的文字可以缩小范围。",
   "Ask AI": "问 AI", "AI answer": "AI 已回答", "Ask AI about the passage or the marked words": "就段落或选中的文字向 AI 提问", "About “{text}”": "关于“{text}”",
   "Why this wording?": "为什么这样译？", "How else could this be said?": "还可以怎么说？", "What does the original say exactly?": "原文具体是什么意思？",
-  "The passage now reads like this.": "这一段已改为此版本。", "The passage has changed since this answer.": "回答之后，这一段又有了变动。", "Thinking…": "正在思考…",
+  "The passage now reads like this.": "这一段已改为此版本。", "Earlier questions ({n})": "以前的提问（{n}）", "These were about an earlier version of the text.": "这些提问针对的是旧版译文。", "Thinking…": "正在思考…",
   "Ask about the whole passage": "改为询问整个段落", "This is about the whole passage. Mark words in it to ask about just those.": "当前询问的是整个段落。选中其中的文字，就可以只问那一部分。",
   "Ask more": "继续提问", "Your question": "你的问题", "Ask": "提问",
   // Glossary

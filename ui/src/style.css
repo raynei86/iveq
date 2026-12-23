@@ -203,6 +203,9 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .ask { display: grid; gap: .9rem; padding-left: .8rem; border-left: 2px solid var(--indigo); font-size: .95rem; }
 .turn-of { display: grid; gap: .4rem; scroll-margin: 1rem 0 14rem; }
 .ask form { gap: .6rem; scroll-margin: 1rem 0; }
+.ask details { display: block; }
+.ask summary { cursor: pointer; color: var(--soft); }
+.ask details > * + * { margin-top: .7rem; }
 .answer { white-space: pre-line; }
 .keys { margin: 0; display: grid; gap: .4rem; width: 100%; }
 .keys div { display: grid; grid-template-columns: 7rem 1fr; }

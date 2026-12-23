@@ -94,7 +94,7 @@ fn same_term<'a>(all: &'a [LoreEntry], e: &LoreEntry) -> Option<&'a LoreEntry> {
 }
 
 impl App {
-    fn touched(&self, book: &Open, paragraph: &str) -> Result<ParagraphView, Fail> {
+    pub(crate) fn touched(&self, book: &Open, paragraph: &str) -> Result<ParagraphView, Fail> {
         let row = book.store.read(|db| repo::find_paragraph(db, paragraph))?;
         let changed = AppEvent::ParagraphChanged { paragraph_id: paragraph.into(), revision: row.revision };
         self.emit(&book.id, changed);
