@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { SeriesName, SeriesView } from "../bindings";
 import { call } from "../ipc/client";
+import { Note, Translated } from "./Note";
 import { client, explain, useProviders, useStages } from "../lib/state";
 import { Drawer, Problem, useAction } from "./basics";
 
@@ -100,6 +101,7 @@ function Check({ book, v, close }: { book: string; v: SeriesView; close: () => v
         ])}</p>}
       {doubtful.length > 0 && <><h3>{tr("Please check")}</h3><p className="hint">{tr("iveq is not sure about these.")}</p>{rows(doubtful)}</>}
       {sure.length > 0 && <><h3>{tr("Probably right")}</h3>{doubtful.length > 0 && <p className="hint">{tr("A quick look is still worth it.")}</p>}{rows(sure)}</>}
+      {v.recap !== null && <Translated text={v.recap} />}
       {v.recap !== null && <label>{tr("The story so far")} <span className="hint">{tr("The model reads this before chapter 1. Correct anything that is wrong.")}</span>
         <textarea rows={8} maxLength={20000} value={recap} onChange={(e) => change({ ...draft, recap: e.target.value })} /></label>}
       <Problem>{act.error}</Problem>
@@ -117,7 +119,7 @@ function Name({ n, value, set }: { n: SeriesName; value: string | null; set: (x:
     <li>
       <div>
         <strong lang="und">{n.sourceTerm}</strong>
-        {n.about && <small>{n.about}</small>}
+        {n.about && <small><Note text={n.about} /></small>}
         {n.example && <small lang="und">{n.example}</small>}
       </div>
       <div>

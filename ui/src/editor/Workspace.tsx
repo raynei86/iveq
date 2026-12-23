@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
 import { call } from "../ipc/client";
+import { useNote } from "../lib/notes";
 import { client, explain, useLive, useProviders, useStages, useTree } from "../lib/state";
 import { chapterOf, placeIn } from "../lib/place";
 import { Drawer, Problem, useAction } from "../parts/basics";
@@ -10,6 +11,7 @@ import { FarAhead, isFar, useReading } from "../parts/Ahead";
 import { AddChapters } from "../parts/AddChapters";
 import { Export } from "../parts/Export";
 import { SeriesNames } from "../parts/Series";
+import { Translated } from "../parts/Note";
 import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
 import { ViewSwitch } from "../parts/ViewSwitch";
@@ -159,8 +161,9 @@ function ApproveClean({ tree, chapter, close }: { tree: ChapterNode[]; chapter: 
   );
 }
 
+// Not kept after closing: a corrected text would come back in its old version.
 function Summary({ chapter, title, close }: { chapter: string; title: string; close: () => void }) {
-  const q = useQuery({ queryKey: ["summary", chapter], queryFn: () => call("summary_get", { chapterId: chapter }) });
+  const q = useQuery({ queryKey: ["summary", chapter], queryFn: () => call("summary_get", { chapterId: chapter }), gcTime: 0 });
   return (
     <Drawer wide title={tr("Summary: {title}", { title })} onClose={close}>
       <p className="hint">{tr("The model reads these before it translates later chapters. Correct anything that is wrong. Your version is never overwritten.")}</p>
@@ -177,11 +180,15 @@ function SummaryText({ chapter, kind, label, start }: { chapter: string; kind: S
   const [saved, setSaved] = useState(start);
   const act = useAction();
   const save = () => act.run(async () => { await call("summary_set", { chapterId: chapter, kind, body }); setSaved(body); });
+  const { foreign } = useNote(saved);
+  const [correcting, setCorrecting] = useState(false);
+  if (foreign && !correcting) return <section className="stack"><h3>{label}</h3><Translated text={saved} edit={() => setCorrecting(true)} /></section>;
   return (
     <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <label>{label}<textarea rows={8} required maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+      {foreign && <p className="hint">{tr("The model reads this text, so please write in the same language.")}</p>}
       <Problem>{act.error}</Problem>
-      <div className="row"><button className="main" disabled={act.busy || body === saved}>{tr("Save")}</button>{saved !== start && body === saved && <span className="good" role="status">{tr("Saved")}</span>}</div>
+      <div className="row"><button className="main" disabled={act.busy || body === saved}>{tr("Save")}</button>{saved !== start && body === saved && <span className="good" role="status">{tr("Saved")}</span>}{foreign && <button type="button" onClick={() => setCorrecting(false)}>{tr("Show translation")}</button>}</div>
     </form>
   );
 }

@@ -5,6 +5,7 @@ import type { LoreEntry, LoreImportPreview, LoreStatus, LoreType, MatchMode, Ren
 import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
 import { Drawer, Problem, useAction } from "../parts/basics";
+import { Note, Originals } from "../parts/Note";
 import { ConfirmRename } from "../parts/Passage";
 
 const TYPES: Record<LoreType, Key> = { character: "Character", location: "Place", organization: "Group", item: "Object", term: "Term", style_rule: "Style rule" };
@@ -38,6 +39,7 @@ export function Glossary({ term, book, pending, close, show, retry }: Props) {
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<LoreEntry | null>(null);
   const [incoming, setIncoming] = useState<LoreImportPreview | null>(null);
+  const [original, setOriginal] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const act = useAction();
   const [looking, setLooking] = useState(term !== null);
@@ -80,13 +82,15 @@ export function Glossary({ term, book, pending, close, show, retry }: Props) {
       {said && <p className="good" role="status">{said}</p>}
       <Problem>{act.error ?? (list.error && explain(list.error))}</Problem>
       {list.data && entries.length === 0 && <p>{query || status ? tr("No terms match.") : tr("No terms yet. iveq collects names as it translates.")}</p>}
+      <Originals of={entries.flatMap((e) => [e.speechStyle, e.notes])} on={original} set={setOriginal} />
       <ul className="terms">
         {entries.map((e) => (
           <li key={e.id}>
             <div>
               <strong>{e.targetTerm ?? tr("(no translation yet)")}</strong> <span lang="und">{e.sourceTerm}</span>
-              <small>{listed([tr(TYPES[e.type]), currentLang() !== "en" && PRONOUNS[e.pronouns ?? ""] ? tr(PRONOUNS[e.pronouns!]!) : e.pronouns, e.speechStyle, e.supersedesId && tr("Suggested change to an approved term"), e.status !== "approved" && tr(STATUS[e.status])])}</small>
-              {e.notes && <small>{e.notes}</small>}
+              <small>{listed([tr(TYPES[e.type]), currentLang() !== "en" && PRONOUNS[e.pronouns ?? ""] ? tr(PRONOUNS[e.pronouns!]!) : e.pronouns, e.supersedesId && tr("Suggested change to an approved term"), e.status !== "approved" && tr(STATUS[e.status])])}</small>
+              {e.speechStyle && <small><Note text={e.speechStyle} original={original} /></small>}
+              {e.notes && <small><Note text={e.notes} original={original} /></small>}
             </div>
             <div className="row small">
               {e.status !== "approved" && <button className="main" disabled={act.busy} onClick={() => void review([e.id], "approve")}>{tr("Approve")}</button>}

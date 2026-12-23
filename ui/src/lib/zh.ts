@@ -202,6 +202,10 @@ export const ZH = {
   "{n} translated part mentions this term. Changing it marks that part as outdated.|{n} translated parts mention this term. Changing it marks those parts as outdated.": "已译好的 {n} 个部分提到了这个术语，更改后它们会被标记为过期。", "Yes, delete it": "确认删除",
   "{n} new term.|{n} new terms.": "{n} 个新术语。", "{n} new term, {conflicts} of them different from what this book uses now.|{n} new terms, {conflicts} of them different from what this book uses now.": "{n} 个新术语，其中 {conflicts} 个与本书目前的用法不同。",
   "Replaces a term you already have": "会替换已有的术语", "And {n} more.": "另外还有 {n} 个。", "Add them for review": "添加并待审阅", "Add and approve all": "添加并全部通过",
+  // What the model wrote
+  "Show original": "显示原文", "Show translation": "显示译文", "Show original notes": "显示说明原文", "Show translated notes": "显示说明译文",
+  "Being translated for you…": "正在为你翻译…", "This could not be translated right now, so you see the original.": "暂时无法翻译，现在显示的是原文。",
+  "Correct the original": "修改原文", "The model reads this text, so please write in the same language.": "模型会读取这段文字，请用同一种语言修改。",
   // Errors
   "Enter your API key first.": "请先输入 API 密钥。", "The service did not accept this API key. Check that you copied all of it.": "服务未接受这个 API 密钥。请检查是否复制完整。",
   "Your account is out of credit, or it reached a spending limit you set there. Add credit or raise the limit, then try again.": "账户余额不足，或已达到你在该服务中设置的消费上限。请充值或提高上限，然后重试。",

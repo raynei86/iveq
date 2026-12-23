@@ -11,7 +11,7 @@ const close = () => page.locator(".drawer").getByRole("button", { name: "关闭"
 
 /** Names of products, file types and keys are the same in Chinese. The last ones
  *  belong to the stand-ins for the AI service and local models. */
-const SAME = /\b(iveq|EPUB|TXT|HTML|API|AI|OpenCode|DeepSeek|Ollama|OpenAI|llama\.cpp|MB|GB|gguf|English|Enter|Esc|Ctrl|Mac|Command|TA|DRM|https?:\S+|mock-model|NVIDIA GeForce RTX|Test (Small|Medium|Large)|Damaged|For tests|Name\d+)\b|The meaning is reversed\.|Appears often\.|(Digest|Story) up to "ch\d+_p\d+"\./g;
+const SAME = /\b(iveq|EPUB|TXT|HTML|API|AI|OpenCode|DeepSeek|Ollama|OpenAI|llama\.cpp|MB|GB|gguf|English|Enter|Esc|Ctrl|Mac|Command|TA|DRM|https?:\S+|mock-model|NVIDIA GeForce RTX|Test (Small|Medium|Large)|Damaged|For tests|Name\d+)\b/g;
 const forgotten = [];
 async function chinese(title) {
   await shot(title);

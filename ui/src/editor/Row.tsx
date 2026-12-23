@@ -5,6 +5,7 @@ import type { AppError, ChunkView, ParagraphView, QaIssue, ReviewComment, TextOr
 import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
 import { Problem, useAction } from "../parts/basics";
+import { Note } from "../parts/Note";
 import { Field, type FieldHandle } from "./Field";
 import { Ask } from "./Ask";
 import { asking, useAsking } from "./asking";
@@ -161,7 +162,7 @@ function Issue({ i, p }: { i: QaIssue; p: ParagraphView }) {
   const dismiss = () => act.run(async () => { await call("issue_dismiss", { issueId: i.id }); await refresh(); });
   return (
     <div className={`remark ${i.severity}`}>
-      <p><strong>{REMARKS[i.category] ? tr(REMARKS[i.category]!) : i.category}{currentLang() === "en" ? "." : "："}</strong> {fromApp(i.explanation)}</p>
+      <p><strong>{REMARKS[i.category] ? tr(REMARKS[i.category]!) : i.category}{currentLang() === "en" ? "." : "："}</strong> <Note text={i.explanation} /></p>
       {i.suggestedRevision && <blockquote><Proposed from={p.translatedText} to={i.suggestedRevision} tokens={p.tokens} /></blockquote>}
       <Problem>{act.error}</Problem>
       {p.translatedText !== null && (

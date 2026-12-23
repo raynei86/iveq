@@ -2,6 +2,7 @@ import { fromApp, type Key, tr } from "./i18n";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState } from "../bindings";
+import { forgetNotes } from "./notes";
 import { call, connect } from "../ipc/client";
 
 export const client = new QueryClient({
@@ -10,7 +11,10 @@ export const client = new QueryClient({
 });
 
 /** After leaving a book its data must go: reading it again is what opens the book. */
-export const forgetBook = () => client.removeQueries({ predicate: (q) => !["books", "providers", "stages", "local"].includes(String(q.queryKey[0])) });
+export function forgetBook() {
+  client.removeQueries({ predicate: (q) => !["books", "providers", "stages", "local"].includes(String(q.queryKey[0])) });
+  forgetNotes();
+}
 
 /** What is running right now. Everything else is read from the backend on demand. */
 interface Live { job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null }
