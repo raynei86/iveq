@@ -2,7 +2,7 @@
 
 use crate::{
     IngestError,
-    append::{esc, prefix},
+    append::{esc, link, prefix},
     contents::{self, Entry, Found, Line},
     epub::{Epub, attributes, resolve},
     package,
@@ -25,6 +25,33 @@ pub struct ExportParagraph {
     pub translated: Option<String>,
     /// Words of a Chinese translation and what stands above them.
     pub readings: Vec<(String, String)>,
+    /// Words of the translation and a note about them.
+    pub notes: Vec<(String, String)>,
+}
+
+/// The notes of a book, in the order of its pages.
+struct Notes {
+    file: String,
+    /// The page that is being written.
+    page: String,
+    list: Vec<Note>,
+}
+
+pub(crate) struct Note {
+    pub page: String,
+    pub words: String,
+    pub body: String,
+}
+
+impl Notes {
+    /// Takes a note in and returns its number for the page.
+    fn mark(&mut self, words: &str, body: &str) -> String {
+        self.list.push(Note { page: self.page.clone(), words: words.into(), body: body.into() });
+        let (n, href) = (self.list.len(), link(&relative(&self.page, &self.file)));
+        format!(
+            "<sup class=\"iveq-ref\"><a epub:type=\"noteref\" role=\"doc-noteref\" id=\"iveq-ref-{n}\" href=\"{href}#iveq-note-{n}\">{n}</a></sup>"
+        )
+    }
 }
 
 #[derive(Clone)]
@@ -45,12 +72,14 @@ struct Layout {
     tag: &'static str,
     id: &'static str,
     draft: &'static str,
+    /// Heading of the page with notes.
+    notes: &'static str,
 }
 
 fn layout(lang: TargetLang) -> Layout {
     match lang {
-        TargetLang::En => Layout { tag: "en", id: "iveq-english", draft: "[Draft] " },
-        TargetLang::ZhHans => Layout { tag: "zh-CN", id: "iveq-chinese", draft: "【草稿】" },
+        TargetLang::En => Layout { tag: "en", id: "iveq-english", draft: "[Draft] ", notes: "Translator’s Notes" },
+        TargetLang::ZhHans => Layout { tag: "zh-CN", id: "iveq-chinese", draft: "【草稿】", notes: "译注" },
     }
 }
 
@@ -131,7 +160,7 @@ pub fn export(
 
     let front = by_path.get(epub.opf_path.as_str()).and_then(|l| l.first());
     let source_title = front.map(|p| plain_text(&p.source_text)).unwrap_or_default();
-    let mut title = match front.map(|p| finished(p, options, true, false, &classes)).transpose()?.flatten() {
+    let mut title = match front.map(|p| finished(p, options, true, None, &classes)).transpose()?.flatten() {
         Some(t) => text_of(&t),
         None => source_title.clone(),
     };
@@ -142,13 +171,31 @@ pub fn export(
     let mut found = Vec::new();
     let mut drawings = BTreeSet::new();
     let mut pictures = false;
+    let mut free = (1..).map(|n| if n == 1 { "iveq-notes".into() } else { format!("iveq-notes-{n}") });
+    let notes_id: String = free
+        .find(|n| !epub.has(&sibling(&epub.opf_path, &format!("{n}.xhtml"))).unwrap_or(false))
+        .expect("numbers do not run out");
+    let notes_file = sibling(&epub.opf_path, &format!("{notes_id}.xhtml"));
+    let mut notes = Notes { file: notes_file.clone(), page: String::new(), list: Vec::new() };
     for (n, s) in sheets.iter().enumerate() {
+        notes.page = s.path.clone();
         let plain: Vec<String> = s.paragraphs.iter().map(|p| with_indent(&s.src, p)).collect();
         let (mut edits, set) = s.page.edits(&s.src, &s.tags, &texts(&s.paragraphs, &plain), &classes, &look);
         let mut needed: Vec<Edit> = Vec::new();
         let mut words: Vec<String> = plain.iter().map(|p| p.trim().to_string()).collect();
         for (n, p) in s.paragraphs.iter().enumerate() {
-            let Some(text) = finished(p, options, set.contains(&n), true, &classes)? else { continue };
+            // A link cannot hold another one, so there the numbers come after it.
+            let link = s.tags.iter().find(|t| t.name == "a" && t.content.contains(&p.span.start));
+            if let Some(end) = link.map(|t| t.close.end) {
+                let text = p.translated.as_deref().unwrap_or_default();
+                for (words, body) in p.notes.iter().filter(|n| options.layout && find_words(text, &n.0).is_some()) {
+                    needed.push((end..end, notes.mark(words, body)));
+                }
+            }
+            let Some(text) = finished(p, options, set.contains(&n), Some((&mut notes, link.is_none())), &classes)?
+            else {
+                continue;
+            };
             words[n] = text_of(&text).trim().to_string();
             if set.contains(&n) || options.lang == TargetLang::En {
                 edits.extend(indent_before(&s.src, p.span.start).into_iter().map(|r| (r, String::new())));
@@ -192,7 +239,7 @@ pub fn export(
     for line in &mut lines {
         let inside = |p: &&&ExportParagraph| line.at.start <= p.span.start && p.span.end <= line.at.end;
         let label = source.and_then(|s| by_path.get(s)).and_then(|l| l.iter().find(inside));
-        if let Some(text) = label.map(|p| finished(p, options, true, false, &classes)).transpose()?.flatten() {
+        if let Some(text) = label.map(|p| finished(p, options, true, None, &classes)).transpose()?.flatten() {
             line.label = text_of(&text).trim().to_string();
         }
     }
@@ -204,7 +251,14 @@ pub fn export(
         };
         Some((n, sheets[n].tags.iter().find(named).map_or(0, |t| t.open.start)))
     };
-    let entries = contents::complete(&lines, &found, place);
+    let mut entries = contents::complete(&lines, &found, place);
+    if !notes.list.is_empty() {
+        let entry = |path: String, label: &str| Entry { path, anchor: None, label: label.into(), inner: Vec::new() };
+        if entries.is_empty() {
+            entries.extend(sheets.first().map(|s| entry(s.path.clone(), &title)));
+        }
+        entries.push(entry(notes_file, l.notes));
+    }
 
     let new = package::New {
         path: &epub.opf_path,
@@ -216,13 +270,25 @@ pub fn export(
         drawings: &drawings,
         contents: nav_src.is_none(),
         pictures,
+        notes: (!notes.list.is_empty()).then_some(&notes_id),
     };
     let mut added: BTreeMap<String, String> =
         [(sibling(&epub.opf_path, &format!("{}.css", l.id)), stylesheet(options.lang))].into();
+    if !notes.list.is_empty() {
+        for n in &mut notes.list {
+            for text in [&mut n.words, &mut n.body] {
+                *text = match options.lang {
+                    TargetLang::En => typography::english(text, &TokenMap::new()),
+                    TargetLang::ZhHans => typography::chinese(text, &TokenMap::new(), options.quotes),
+                };
+            }
+        }
+        added.insert(notes.file.clone(), package::notes_page(&new, &notes.file, l.notes, &notes.list));
+    }
     let translated = |path: &str, src: &str, skip: Range<usize>| -> Result<Vec<Edit>, IngestError> {
         let mut edits = Vec::new();
         for p in by_path.get(path).into_iter().flatten().filter(|p| !skip.contains(&p.span.start)) {
-            let Some(text) = finished(p, options, true, false, &classes)? else { continue };
+            let Some(text) = finished(p, options, true, None, &classes)? else { continue };
             let draft = if options.draft && path == epub.opf_path { l.draft } else { "" };
             edits.push((p.span.clone(), format!("{draft}{text}")));
             debug_assert!(p.span.end <= src.len());
@@ -284,29 +350,29 @@ pub fn export(
 }
 
 /// Text ready for the page. The indent of a paragraph that is `set` comes from the
-/// stylesheet instead.
+/// stylesheet instead. Titles and contents files hold plain text only, so `on_page` is
+/// `None` for them; otherwise it says where notes go and whether they may stand here.
 fn finished(
     p: &ExportParagraph,
     options: &ExportSettings,
     set: bool,
-    in_page: bool,
+    on_page: Option<(&mut Notes, bool)>,
     classes: &Classes,
 ) -> Result<Option<String>, IngestError> {
     let Some(t) = &p.translated else { return Ok(None) };
+    let issues = validate(&p.source_text, t);
+    if !issues.is_empty() {
+        return Err(IngestError::Tokens(issues));
+    }
     let t = if set { typography::without_indent(t) } else { t.clone() };
-    let t = match options.lang {
-        TargetLang::En => typography::english(&t, &p.token_map),
-        TargetLang::ZhHans => {
-            let issues = validate(&p.source_text, &t);
-            if !issues.is_empty() {
-                return Err(IngestError::Tokens(issues));
-            }
-            // Titles and contents files hold plain text only.
-            let (text, map) = with_readings(&t, if in_page { &p.readings } else { &[] }, &p.token_map);
-            return write(&map, &typography::chinese(&text, &map, options.quotes)).map(Some);
-        }
+    let (t, mut map) = match on_page {
+        Some((notes, may)) => with_marks(&t, p, options.lang, notes, may && options.layout),
+        None => (t, p.token_map.clone()),
     };
-    let mut map = p.token_map.clone();
+    if options.lang == TargetLang::ZhHans {
+        return write(&map, &typography::chinese(&t, &map, options.quotes)).map(Some);
+    }
+    let t = typography::english(&t, &map);
     for def in map.values_mut() {
         if let TokenDef::Pair { open, close } = def
             && let Some(new) = emphasis(open, classes)
@@ -317,30 +383,76 @@ fn finished(
             *open = new;
         }
     }
-    restore(&p.source_text, &map, &t).map(Some)
+    write(&map, &t).map(Some)
 }
 
-/// Puts readings above their words. One whose words are gone or taken is left out.
-fn with_readings(text: &str, readings: &[(String, String)], map: &TokenMap) -> (String, TokenMap) {
-    let mut places: Vec<(Range<usize>, &str)> = Vec::new();
-    for (words, reading) in readings {
-        let free = |r: &Range<usize>| places.iter().all(|(o, _)| r.end <= o.start || o.end <= r.start);
-        if let Some(at) = find_words(text, words).filter(free) {
-            places.push((at, reading));
-        }
-    }
-    places.sort_by_key(|(at, _)| at.start);
-    let (mut text, mut map) = (text.to_string(), map.clone());
-    let used = map.clone();
-    let mut free = (100u32..).map(|n| n.to_string()).filter(|n| !used.contains_key(n));
-    for (at, reading) in places.into_iter().rev() {
-        let id = free.next().expect("numbers do not run out");
-        text.insert_str(at.end, &format!("[[/TAG_{id}]]"));
-        text.insert_str(at.start, &format!("[[TAG_{id}]]"));
+/// Puts readings above their words and the numbers of notes behind theirs. One whose
+/// words are gone or taken is left out.
+fn with_marks(
+    text: &str,
+    p: &ExportParagraph,
+    lang: TargetLang,
+    notes: &mut Notes,
+    may_note: bool,
+) -> (String, TokenMap) {
+    let mut map = p.token_map.clone();
+    let mut free = (100u32..).map(|n| n.to_string()).filter(|n| !p.token_map.contains_key(n));
+    let mut id = || free.next().expect("numbers do not run out");
+    // Position, order among those at the same position, and the marker.
+    let mut marks: Vec<(usize, u8, String)> = Vec::new();
+    let mut above: Vec<Range<usize>> = Vec::new();
+    for (words, reading) in p.readings.iter().filter(|_| lang == TargetLang::ZhHans) {
+        let apart = |r: &Range<usize>| above.iter().all(|o| r.end <= o.start || o.end <= r.start);
+        let Some(at) = find_words(text, words).filter(apart) else { continue };
+        let id = id();
+        marks.push((at.start, 2, format!("[[TAG_{id}]]")));
+        marks.push((at.end, 0, format!("[[/TAG_{id}]]")));
+        above.push(at);
         let close = format!("<rp>（</rp><rt>{}</rt><rp>）</rp></ruby>", esc(reading));
         map.insert(id, TokenDef::Pair { open: "<ruby>".into(), close });
     }
-    (text, map)
+    let mut places: Vec<(usize, &str, &str)> = (p.notes.iter().filter(|_| may_note))
+        .filter_map(|(words, body)| {
+            let mut at = find_words(text, words)?.end;
+            if lang == TargetLang::En {
+                // In English the number follows the punctuation.
+                let signs = |c: &char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '…' | '"' | '”' | '’' | ')');
+                at += text[at..].chars().take_while(signs).map(char::len_utf8).sum::<usize>();
+            }
+            at = above.iter().find(|r| r.start < at && at <= r.end).map_or(at, |r| r.end);
+            Some((after_link(text, &p.token_map, at), words.as_str(), body.as_str()))
+        })
+        .collect();
+    places.sort_by_key(|x| x.0);
+    for (at, words, body) in places {
+        let id = id();
+        marks.push((at, 1, format!("[[TAG_{id}/]]")));
+        map.insert(id, TokenDef::Void { raw: notes.mark(words, body), label: "note".into() });
+    }
+    marks.sort_by_key(|m| (m.0, m.1));
+    let (mut out, mut done) = (String::with_capacity(text.len() + 32 * marks.len()), 0);
+    for (at, _, mark) in marks {
+        out.push_str(&text[done..at]);
+        out.push_str(&mark);
+        done = at;
+    }
+    out.push_str(&text[done..]);
+    (out, map)
+}
+
+/// The same place, or the end of the link it is in.
+fn after_link(text: &str, map: &TokenMap, at: usize) -> usize {
+    for (id, def) in map {
+        let TokenDef::Pair { open, .. } = def else { continue };
+        let (start, end) = (format!("[[TAG_{id}]]"), format!("[[/TAG_{id}]]"));
+        if (open.starts_with("<a ") || open.starts_with("<a>"))
+            && let (Some(a), Some(b)) = (text.find(&start), text.find(&end))
+            && (a..=b).contains(&at)
+        {
+            return b + end.len();
+        }
+    }
+    at
 }
 
 /// The tag of a stressed word as English marks it, if it is one.
@@ -394,7 +506,9 @@ pub(crate) fn unescape(s: &str) -> String {
 
 /// The words of some markup, without readings.
 pub(crate) fn text_of(markup: &str) -> String {
-    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<rt\b.*?</rt>|<rp\b.*?</rp>|<[^>]*>").unwrap());
+    static TAG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?s)<sup class="iveq-ref">.*?</sup>|<rt\b.*?</rt>|<rp\b.*?</rp>|<[^>]*>"#).unwrap()
+    });
     unescape(&TAG.replace_all(markup, ""))
 }
 

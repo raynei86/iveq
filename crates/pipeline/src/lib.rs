@@ -3,6 +3,7 @@
 pub mod ask;
 pub mod book;
 pub mod chunk;
+pub mod draft;
 pub mod engine;
 mod extract;
 pub mod lore;

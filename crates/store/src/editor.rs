@@ -89,6 +89,7 @@ pub fn chapter_view(db: &Connection, chapter: &str) -> Result<Vec<ChunkView>> {
         db.prepare("SELECT p.id FROM bookmarks b JOIN paragraphs p ON p.id=b.paragraph_id WHERE p.chapter_id=?1")?;
     let bookmarks: BTreeSet<String> = q.query_map([chapter], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let mut readings = crate::annotations::readings(db, Some(chapter))?;
+    let mut notes = crate::annotations::notes(db, Some(chapter))?;
     let mut parts: BTreeMap<Option<String>, Vec<ParagraphView>> = BTreeMap::new();
     for p in repo::chapter_paragraphs(db, chapter)? {
         parts.entry(p.chunk_id.clone()).or_default().push(ParagraphView {
@@ -102,6 +103,7 @@ pub fn chapter_view(db: &Connection, chapter: &str) -> Result<Vec<ChunkView>> {
             comments: comments.remove(&p.id).unwrap_or_default(),
             repeats: vec![],
             readings: readings.remove(&p.id).unwrap_or_default(),
+            notes: notes.remove(&p.id).unwrap_or_default(),
             bookmarked: bookmarks.contains(&p.id),
             questions: asked.remove(&p.id).unwrap_or_default(),
             id: p.id,

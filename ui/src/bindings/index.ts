@@ -98,3 +98,4 @@ export type * from "./TokenIssue";
 export type * from "./UncertainPassage";
 export type * from "./UpdateInfo";
 export type * from "./ViewMode";
+export type * from "./TranslatorNote";

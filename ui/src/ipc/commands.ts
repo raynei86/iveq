@@ -89,6 +89,12 @@ export interface Commands {
   reading_remove: { args: { id: number }; result: null };
   /** Waits for the model, which looks at passages translated before readings were kept. */
   readings_add: { args: {}; result: null };
+  /** Notes for the reader of the book. `words` stand in the translation. */
+  note_add: { args: { paragraphId: string; words: string; body: string }; result: T.TranslatorNote };
+  note_change: { args: { id: number; body: string }; result: null };
+  note_remove: { args: { id: number }; result: null };
+  /** Waits for the model and saves nothing. `null` when it has nothing certain to say. */
+  note_draft: { args: { paragraphId: string; words: string }; result: string | null };
   chunk_retry: { args: { chunkIds: string[] }; result: number };
   chunk_retry_stop: { args: {}; result: null };
   chunk_approve: { args: { chunkIds: string[] }; result: null };

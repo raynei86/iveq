@@ -526,6 +526,25 @@ async fn an_editor_checks_corrects_and_approves_a_book() {
     assert_eq!(t.call("summary_get", json!({"chapterId": "ch01"})).await, summary);
     assert_eq!(t.fails("notes_translate", json!({"texts": [" "], "into": "en"})).await, ErrorCode::InvalidInput);
 
+    // A note for readers. Nothing makes one alone, and a draft is only a proposal.
+    let about = rows[0]["paragraphs"][3].clone();
+    assert_eq!(about["notes"], json!([]));
+    let words: String = iveq_types::plain_text(about["translatedText"].as_str().unwrap()).chars().take(5).collect();
+    let note = |words: &str, body: &str| json!({"paragraphId": about["id"], "words": words, "body": body});
+    let draft = t.call("note_draft", json!({"paragraphId": about["id"], "words": words})).await;
+    assert_eq!(draft, format!("A note about {}.", words.trim()));
+    assert_eq!(t.fails("note_draft", json!({"paragraphId": about["id"], "words": " "})).await, ErrorCode::InvalidInput);
+    let notes = async || t.call("chapter_view", json!({"chapterId": "ch02"})).await[0]["paragraphs"][3]["notes"].take();
+    assert_eq!(notes().await, json!([]));
+    assert_eq!(t.fails("note_add", note("not in there", "x")).await, ErrorCode::InvalidInput);
+    assert_eq!(t.fails("note_add", note(&words, " ")).await, ErrorCode::InvalidInput);
+    let added = t.call("note_add", note(&words, "First.")).await;
+    t.call("note_change", json!({"id": added["id"], "body": " Second. "})).await;
+    assert_eq!(notes().await, json!([{"id": added["id"], "words": words.trim(), "body": "Second.", "placed": true}]));
+    t.call("note_remove", json!({"id": added["id"]})).await;
+    assert_eq!(notes().await, json!([]));
+    assert_eq!(t.fails("note_change", json!({"id": added["id"], "body": "x"})).await, ErrorCode::NotFound);
+
     // A comment and another try for one passage.
     let other = rows[0]["paragraphs"][2]["id"].clone();
     t.call("comment_add", json!({"paragraphId": other, "category": "other", "body": "Softer."})).await;

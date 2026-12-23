@@ -1,4 +1,5 @@
-//! Readings above words of the translation.
+//! What stands beside words of the translation: readings above them, and the notes a
+//! person adds for the reader.
 
 use crate::{
     StoreError,
@@ -87,5 +88,52 @@ pub fn change(tx: &Transaction, id: u32, reading: &str) -> Result<()> {
 
 pub fn remove(tx: &Transaction, id: u32) -> Result<()> {
     tx.execute("UPDATE annotations SET removed=1 WHERE id=?1", [id])?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------- translator's notes
+
+const NOTE: &str = "SELECT n.paragraph_id,n.id,n.words,n.body,coalesce(p.translated_text,'')
+  FROM translator_notes n JOIN paragraphs p ON p.id=n.paragraph_id";
+
+fn note_row(r: &rusqlite::Row) -> rusqlite::Result<(String, TranslatorNote)> {
+    let words: String = r.get(2)?;
+    let placed = find_words(&r.get::<_, String>(4)?, &words).is_some();
+    Ok((r.get(0)?, TranslatorNote { id: r.get(1)?, words, body: r.get(3)?, placed }))
+}
+
+/// The notes of the whole book, or of one chapter.
+pub fn notes(db: &Connection, chapter: Option<&str>) -> Result<BTreeMap<String, Vec<TranslatorNote>>> {
+    let mut q = db.prepare(&format!("{NOTE} WHERE ?1 IS NULL OR p.chapter_id=?1 ORDER BY n.id"))?;
+    let mut out: BTreeMap<String, Vec<TranslatorNote>> = BTreeMap::new();
+    for row in q.query_map([chapter], note_row)? {
+        let (paragraph, note) = row?;
+        out.entry(paragraph).or_default().push(note);
+    }
+    Ok(out)
+}
+
+/// `None` if the words do not stand together in the translation.
+pub fn add_note(tx: &Transaction, paragraph: &str, words: &str, body: &str) -> Result<Option<TranslatorNote>> {
+    let text: Option<Option<String>> =
+        tx.query_row("SELECT translated_text FROM paragraphs WHERE id=?1", [paragraph], |r| r.get(0)).optional()?;
+    let text = text.ok_or_else(|| StoreError::NotFound("this passage".into()))?.unwrap_or_default();
+    if find_words(&text, words).is_none() {
+        return Ok(None);
+    }
+    tx.execute(
+        "INSERT INTO translator_notes(paragraph_id,words,body,created_at) VALUES(?1,?2,?3,?4)",
+        params![paragraph, words, body, now()],
+    )?;
+    Ok(Some(tx.query_row(&format!("{NOTE} WHERE n.id=?1"), [tx.last_insert_rowid()], note_row)?.1))
+}
+
+pub fn change_note(tx: &Transaction, id: u32, body: &str) -> Result<()> {
+    let n = tx.execute("UPDATE translator_notes SET body=?2 WHERE id=?1", params![id, body])?;
+    if n == 0 { Err(StoreError::NotFound("this note".into())) } else { Ok(()) }
+}
+
+pub fn remove_note(tx: &Transaction, id: u32) -> Result<()> {
+    tx.execute("DELETE FROM translator_notes WHERE id=?1", [id])?;
     Ok(())
 }

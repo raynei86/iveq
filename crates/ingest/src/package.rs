@@ -4,7 +4,7 @@ use crate::{
     IngestError,
     append::{esc, prefix},
     epub::resolve,
-    export::{sibling, unescape},
+    export::{Note, sibling, unescape},
     structure::Edit,
     xhtml::{TagSpan, splice_loosely, tag_spans},
 };
@@ -52,6 +52,8 @@ pub struct New<'a> {
     /// A contents page was made for a book without one.
     pub contents: bool,
     pub pictures: bool,
+    /// Name of the added page with notes, without its ending.
+    pub notes: Option<&'a str>,
 }
 
 /// What the unique identifier says, for the older contents file.
@@ -202,6 +204,11 @@ pub fn upgrade(src: &str, new: &New) -> Result<String, IngestError> {
                         "<{p}item id=\"iveq-nav\" href=\"iveq-nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n"
                     ));
                 }
+                if let Some(n) = new.notes {
+                    items.push_str(&format!(
+                        "<{p}item id=\"{n}\" href=\"{n}.xhtml\" media-type=\"application/xhtml+xml\"/>\n"
+                    ));
+                }
                 edits.push((t.content.end..t.content.end, items));
             }
             "item" => {
@@ -234,6 +241,9 @@ pub fn upgrade(src: &str, new: &New) -> Result<String, IngestError> {
                 }
             }
             "spine" => {
+                if let Some(n) = new.notes {
+                    edits.push((t.content.end..t.content.end, format!("<{p}itemref idref=\"{n}\"/>\n")));
+                }
                 if let Some(a) = t.attribute(src, "page-progression-direction") {
                     edits.push((a.value, "ltr".into()));
                 }
@@ -399,6 +409,27 @@ pub fn nav_page(new: &New, contents: &str, landmarks: &[(&str, &str, String)]) -
     (path, text)
 }
 
+/// The page behind the numbers. Reading apps that know this form show a note in a
+/// small window; elsewhere the number leads here and back.
+pub fn notes_page(new: &New, path: &str, title: &str, notes: &[Note]) -> String {
+    let one = |(n, note): (usize, &Note)| {
+        let n = n + 1;
+        let back = crate::append::link(&crate::export::relative(path, &note.page));
+        let mut lines = note.body.lines().map(str::trim).filter(|l| !l.is_empty());
+        let first = esc(lines.next().unwrap_or_default());
+        let more: String = lines.map(|l| format!("<p>{}</p>", esc(l))).collect();
+        format!(
+            "<aside epub:type=\"footnote\" role=\"doc-footnote\" id=\"iveq-note-{n}\" class=\"iveq-note\"><p><a role=\"doc-backlink\" href=\"{back}#iveq-ref-{n}\">{n}</a>. <b>{}</b> {first}</p>{more}</aside>\n",
+            esc(&note.words)
+        )
+    };
+    let notes: String = notes.iter().enumerate().map(one).collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"{0}\" lang=\"{0}\">\n<head><meta charset=\"utf-8\"/><title>{title}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"{1}.css\"/></head>\n<body class=\"iveq-page\">\n<section epub:type=\"endnotes\" role=\"doc-endnotes\">\n<h1 class=\"iveq-h iveq-new\">{title}</h1>\n{notes}</section>\n</body>\n</html>\n",
+        new.tag, new.style
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -414,6 +445,7 @@ mod tests {
             drawings,
             contents: true,
             pictures: true,
+            notes: None,
         }
     }
 

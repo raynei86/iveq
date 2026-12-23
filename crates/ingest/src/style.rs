@@ -87,6 +87,18 @@ h3.iveq-new { font-size: 1.15em; }
 .iveq-pic + .iveq-pic { page-break-before: always; break-before: page; }
 body.iveq-page.iveq-page { width: auto; }
 body.iveq-page nav ol { list-style-type: none; padding-left: 1em; }
+.iveq-ref.iveq-ref {
+  font-size: .7em;
+  font-style: normal;
+  font-weight: normal;
+  line-height: 0;
+  vertical-align: super;
+  -webkit-text-emphasis: none;
+  text-emphasis: none;
+}
+.iveq-ref a { text-decoration: none; }
+.iveq-note.iveq-note { margin: 0 0 .8em; text-indent: 0; }
+.iveq-note p { margin: 0; text-indent: 0; }
 .iveq-anchor.iveq-anchor { height: 0; margin: 0; overflow: hidden; }
 "#;
 

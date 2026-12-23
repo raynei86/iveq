@@ -221,6 +221,34 @@ impl App {
         Ok(self.current()?.store.write(move |tx| annotations::remove(tx, id)).await?)
     }
 
+    fn note_text(body: &str) -> Result<String, Fail> {
+        let body = body.trim();
+        if body.is_empty() || body.chars().count() > 2000 {
+            return Err(invalid("A note has 1 to 2,000 characters."));
+        }
+        Ok(body.into())
+    }
+
+    pub(crate) async fn note_add(
+        &self,
+        paragraph: String,
+        words: String,
+        body: String,
+    ) -> Result<TranslatorNote, Fail> {
+        let (body, words) = (Self::note_text(&body)?, words.trim().to_string());
+        let added = self.current()?.store.write(move |tx| annotations::add_note(tx, &paragraph, &words, &body)).await?;
+        added.ok_or_else(|| invalid("These words do not stand together in the translation."))
+    }
+
+    pub(crate) async fn note_change(&self, id: u32, body: String) -> Result<(), Fail> {
+        let body = Self::note_text(&body)?;
+        Ok(self.current()?.store.write(move |tx| annotations::change_note(tx, id, &body)).await?)
+    }
+
+    pub(crate) async fn note_remove(&self, id: u32) -> Result<(), Fail> {
+        Ok(self.current()?.store.write(move |tx| annotations::remove_note(tx, id)).await?)
+    }
+
     // ------------------------------------------------------------ parts
 
     /// Translates parts again, taking open comments into account. Each part is

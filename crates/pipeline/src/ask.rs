@@ -122,7 +122,7 @@ async fn answer(e: &Engine, run: &Run, q: Question) -> Result<Option<PassageQues
 }
 
 /// The nearest passages, as many as fit.
-fn near<'a>(rows: impl Iterator<Item = &'a ParagraphRow>) -> Vec<&'a ParagraphRow> {
+pub(crate) fn near<'a>(rows: impl Iterator<Item = &'a ParagraphRow>) -> Vec<&'a ParagraphRow> {
     let mut left = AROUND_TOKENS;
     let fits = |p: &&ParagraphRow| {
         let size = estimate_tokens(&p.source_text);

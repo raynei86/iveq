@@ -99,6 +99,7 @@ fn paragraphs(book: &Book, f: impl Fn(&str) -> Option<String>) -> Vec<ExportPara
         .iter()
         .flat_map(|c| &c.paragraphs)
         .map(|p| ExportParagraph {
+            notes: vec![],
             readings: vec![],
             doc_path: p.doc_path.clone(),
             span: p.block.span.clone(),

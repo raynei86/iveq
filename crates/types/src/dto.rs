@@ -43,6 +43,9 @@ dto! {
     // A second reading above `words` of a translation. `placed` is false once those words are gone.
     Reading { id: u32, words: String, reading: String, placed: bool }
 
+    // A note for the reader of the book. `placed` is false once its words are gone.
+    TranslatorNote { id: u32, words: String, body: String, placed: bool }
+
     // Where a text appears in the book. `total` also counts hits that are not listed.
     TextHits { hits: Vec<TextHit>, total: u32 }
     TextHit { paragraph_id: String, source: Vec<FoundPiece>, translation: Option<Vec<FoundPiece>> }
@@ -82,7 +85,7 @@ dto! {
 
     // Editor view
     ChunkView { id: String, chapter_id: String, status: ChunkStatus, critic_state: CriticState, stale_reason: Option<String>, last_error: Option<ErrorCode>, paragraphs: Vec<ParagraphView> }
-    ParagraphView { id: String, kind: ParagraphKind, source_text: String, translated_text: Option<String>, tokens: Vec<TokenBadge>, human_edited: bool, revision: u32, issues: Vec<QaIssue>, comments: Vec<ReviewComment>, questions: Vec<PassageQuestion>, bookmarked: bool, repeats: Vec<Repeat>, readings: Vec<Reading> }
+    ParagraphView { id: String, kind: ParagraphKind, source_text: String, translated_text: Option<String>, tokens: Vec<TokenBadge>, human_edited: bool, revision: u32, issues: Vec<QaIssue>, comments: Vec<ReviewComment>, questions: Vec<PassageQuestion>, bookmarked: bool, repeats: Vec<Repeat>, readings: Vec<Reading>, notes: Vec<TranslatorNote> }
     // A line that `others` more passages have. `differs`: at least one translates it differently.
     Repeat { line: String, others: u32, differs: bool }
     Bookmark { paragraph_id: String, source: String, translation: Option<String> }
@@ -282,6 +285,10 @@ pub const COMMANDS: &[&str] = &[
     "reading_change",
     "reading_remove",
     "readings_add",
+    "note_add",
+    "note_change",
+    "note_remove",
+    "note_draft",
     "chunk_retry",
     "chunk_retry_stop",
     "chunk_approve",

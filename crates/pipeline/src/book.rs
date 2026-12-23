@@ -7,7 +7,7 @@ use iveq_ingest::{
     book::{Book, Chapter, Paragraph, hash_hex},
     export::{ExportParagraph, ExportSettings, export},
 };
-use iveq_store::{Store, StoreError, repo};
+use iveq_store::{Store, StoreError, annotations, repo};
 use iveq_types::*;
 use std::collections::BTreeSet;
 
@@ -142,14 +142,15 @@ pub async fn export_book(
     if stopped > 0 {
         return Err(BookError::NotReady(stopped));
     }
-    let (container, repaired, paragraphs, book, mut readings) = store.read(|db| {
+    let (container, repaired, paragraphs, book, mut readings, mut notes) = store.read(|db| {
         let (container, repaired) = repo::source_files(db)?;
         Ok((
             container,
             repaired,
             repo::all_paragraphs(db)?,
             repo::book(db)?,
-            iveq_store::annotations::readings(db, None)?,
+            annotations::readings(db, None)?,
+            annotations::notes(db, None)?,
         ))
     })?;
     let paragraphs: Vec<ExportParagraph> = (paragraphs.into_iter())
@@ -160,6 +161,7 @@ pub async fn export_book(
             token_map: p.token_map,
             translated: p.translated,
             readings: (readings.remove(&p.id).unwrap_or_default().into_iter()).map(|r| (r.words, r.reading)).collect(),
+            notes: (notes.remove(&p.id).unwrap_or_default().into_iter()).map(|n| (n.words, n.body)).collect(),
         })
         .collect();
     let settings = ExportSettings {

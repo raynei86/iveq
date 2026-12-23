@@ -133,6 +133,10 @@ fn main() {
         for lang in [TargetLang::En, TargetLang::ZhHans] {
             let paragraphs: Vec<_> = (book.chapters.iter().flat_map(|c| &c.paragraphs))
                 .map(|p| ExportParagraph {
+                    notes: vec![
+                        ("等等".into(), "\"A & B\"\n第二行".into()),
+                        ("Wait".into(), "It's a pun.\nMore.".into()),
+                    ],
                     readings: vec![("等等".into(), "Wait & see".into())],
                     doc_path: p.doc_path.clone(),
                     span: p.block.span.clone(),

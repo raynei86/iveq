@@ -49,6 +49,15 @@ impl App {
         engine.add_readings().await?.map_err(stopped)
     }
 
+    /// Suggests a text for a note. `None` when the model has nothing certain to say.
+    pub(crate) async fn note_draft(&self, paragraph: String, words: String) -> Result<Option<String>, Fail> {
+        if words.trim().is_empty() || words.chars().count() > 1000 {
+            return Err(Fail::new(ErrorCode::InvalidInput, "Mark some words in the translation first."));
+        }
+        let (engine, _slot) = self.beside().await?;
+        engine.draft_note(&paragraph, words.trim()).await?.map_err(stopped)
+    }
+
     /// An engine for small work beside the translation, one at a time.
     async fn beside(&self) -> Result<(Engine, Slot), Fail> {
         let book = self.current()?;

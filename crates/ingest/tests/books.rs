@@ -54,6 +54,7 @@ fn texts(b: &Book) -> Vec<Vec<&str>> {
 fn translate(b: &Book, pairs: &[(&str, &str)], options: &ExportSettings) -> Vec<u8> {
     let paragraphs: Vec<_> = (b.chapters.iter().flat_map(|c| &c.paragraphs))
         .map(|p| ExportParagraph {
+            notes: vec![],
             readings: vec![],
             doc_path: p.doc_path.clone(),
             span: p.block.span.clone(),
@@ -271,6 +272,7 @@ fn chapters_are_added_without_touching_the_old_ones() {
             // The whole thing exports, also a second time over.
             let paragraphs: Vec<_> = (a.chapters.iter().flat_map(|c| &c.paragraphs).chain(&a.labels))
                 .map(|p| ExportParagraph {
+                    notes: vec![],
                     readings: vec![],
                     doc_path: p.doc_path.clone(),
                     span: p.block.span.clone(),
@@ -402,6 +404,7 @@ fn readings_stand_above_their_words_in_chinese_only() {
     let run = |lang| {
         let paragraphs: Vec<_> = (b.chapters.iter().flat_map(|c| &c.paragraphs))
             .map(|p| ExportParagraph {
+                notes: vec![],
                 doc_path: p.doc_path.clone(),
                 span: p.block.span.clone(),
                 source_text: p.block.source_text.clone(),
@@ -422,4 +425,54 @@ fn readings_stand_above_their_words_in_chinese_only() {
     assert!(pages.contains(&format!("<b>{ruby}</b>")) && pages.contains(&format!("{ruby}剑士</h1>")), "{pages}");
     assert!(pages.contains("<title>单人剑士</title>") || !pages.contains("<title>单人（"), "{pages}");
     assert!(!run(TargetLang::En).0.contains("<ruby>"));
+}
+
+#[test]
+fn notes_get_numbers_a_page_and_a_line_in_the_contents() {
+    let page = r#"<html><head><title>x</title></head><body><h1>第一章　蟹</h1><p>「<b>単独</b>。」</p><p><a href="https://a.b/">単独</a></p><p>朝だ。</p></body></html>"#;
+    let b = import_epub(epub(&[("a.xhtml", page.as_bytes())])).unwrap();
+    let run = |noted: bool, layout: bool| {
+        let paragraphs: Vec<_> = (b.chapters.iter().flat_map(|c| &c.paragraphs))
+            .map(|p| ExportParagraph {
+                readings: vec![],
+                notes: (["Alone", "Crab", "gone"].iter().filter(|_| noted))
+                    .map(|w| (w.to_string(), format!("\"{w}\" & more\nLine two")))
+                    .collect(),
+                doc_path: p.doc_path.clone(),
+                span: p.block.span.clone(),
+                source_text: p.block.source_text.clone(),
+                token_map: p.block.token_map.clone(),
+                translated: Some(
+                    (p.block.source_text.replace("単独", "Alone").replace("第一章　蟹", "Chapter 1: Crab"))
+                        .replace(['「', '」'], "\"")
+                        .replace('。', "."),
+                ),
+            })
+            .collect();
+        let modified = "2026-01-02T03:04:05Z".into();
+        let options = ExportSettings { lang: TargetLang::En, layout, draft: false, modified, quotes: QUOTES };
+        export(b.container.clone(), &b.repaired, &paragraphs, &options).unwrap()
+    };
+    let book = run(true, true);
+    let page = read(&book, "OPS/a.xhtml");
+    let number = |n: u32| {
+        format!(
+            "<sup class=\"iveq-ref\"><a epub:type=\"noteref\" role=\"doc-noteref\" id=\"iveq-ref-{n}\" href=\"iveq-notes.xhtml#iveq-note-{n}\">{n}</a></sup>"
+        )
+    };
+    assert!(page.contains(&format!("Chapter 1: Crab{}</h1>", number(1))), "{page}");
+    assert!(page.contains(&format!("“<b>Alone{}</b>.”", number(2))), "{page}");
+    assert!(page.contains(&format!("Alone</a>{}", number(3))), "a link holds no other link: {page}");
+    let notes = read(&book, "OPS/iveq-notes.xhtml");
+    assert!(notes.contains("<b>Crab</b> “Crab” &amp; more</p><p>Line two</p></aside>"), "{notes}");
+    assert_eq!(notes.matches("<aside").count(), 3, "a note whose words are gone is left out");
+    let opened = Epub::open(book).unwrap();
+    assert!(opened.opf.contains("<itemref idref=\"iveq-notes\"/>"), "{}", opened.opf);
+    let nav = String::from_utf8(opened.read("OPS/iveq-nav.xhtml").unwrap().unwrap()).unwrap();
+    assert!(nav.contains(">Chapter 1: Crab</a>") && nav.contains(">Translator’s Notes</a>"), "{nav}");
+
+    // Without notes there is no page, and without layout changes nothing is added.
+    let plain = Epub::open(run(false, true)).unwrap();
+    assert!(!plain.opf.contains("iveq-notes") && plain.read("OPS/iveq-notes.xhtml").unwrap().is_none());
+    assert_eq!(read(&run(true, false), "OPS/a.xhtml"), read(&run(false, false), "OPS/a.xhtml"));
 }

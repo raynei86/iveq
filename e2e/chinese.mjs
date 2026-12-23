@@ -67,6 +67,29 @@ await run(async () => {
   await reading.getByRole("button", { name: "Save" }).click();
   await reading.getByText("独行侠").waitFor();
   await shot("editor");
+
+  // A note for readers: only when asked for, about marked words.
+  const noted = page.locator(".pair").nth(3);
+  await noted.click({ position: { x: 5, y: 5 } });
+  await noted.getByRole("button", { name: "Add note" }).click();
+  await see("Mark the words in the translation");
+  const words = await noted.locator(".target > p").evaluate((p) => {
+    const range = document.createRange();
+    range.setStart(p.firstChild, 0);
+    range.setEnd(p.firstChild, 4);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    p.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    return range.toString();
+  });
+  await noted.getByRole("button", { name: "Draft with AI" }).click();
+  await page.waitForFunction(() => document.querySelector(".note-form textarea")?.value.startsWith("A note about"));
+  if (await page.locator(".reader-note").count()) throw new Error("a draft was saved by itself");
+  await noted.getByLabel("Note for readers").fill(`“${words}”是双关语。`);
+  await shot("note-form");
+  await noted.getByRole("button", { name: "Save note" }).click();
+  await noted.locator(".reader-note").getByText("双关语").waitFor();
+  await shot("note");
   await button("Your books").click();
   await see("Japanese to Simplified Chinese");
   await shot("shelf");
@@ -88,6 +111,9 @@ await run(async () => {
   if (!opf.includes(">zh-CN<")) throw new Error(`the book is not marked as Chinese: ${opf}`);
   const pages = unzip(readFileSync(join(dir, "saved", file)), /chapter\d+\.xhtml$/).join("");
   if (!pages.includes("<rt>独行侠</rt>")) throw new Error("the book does not have the reading");
+  if (!/<a epub:type="noteref"[^>]*href="iveq-notes\.xhtml#iveq-note-1"/.test(pages)) throw new Error("the page does not have the number of the note");
+  const [notes] = unzip(readFileSync(join(dir, "saved", file)), /iveq-notes\.xhtml$/);
+  if (!notes?.includes(`「${words}」是双关语。`)) throw new Error(`the note is missing: ${notes}`);
   if (/[“”]/.test(pages)) throw new Error("the book does not have the chosen quotation marks");
   console.log("chinese journey passed");
 });

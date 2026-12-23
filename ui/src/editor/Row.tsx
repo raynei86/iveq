@@ -1,7 +1,7 @@
 import { currentLang, type Key, fromApp, listed, rich, showDate, tr } from "../lib/i18n";
 import { useTarget } from "../lib/target";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AppError, ChunkView, ParagraphView, QaIssue, Reading, ReviewComment, TextOrigin, TokenBadge, TokenIssue } from "../bindings";
+import type { AppError, ChunkView, ParagraphView, QaIssue, Reading, ReviewComment, TextOrigin, TokenBadge, TokenIssue, TranslatorNote } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
 import { Problem, useAction } from "../parts/basics";
@@ -10,7 +10,7 @@ import { Field, type FieldHandle } from "./Field";
 import { Ask } from "./Ask";
 import { asking, useAsking } from "./asking";
 import { changes } from "./changes";
-import { drafts, insertion, marked, repairs, withoutToken } from "./logic";
+import { drafts, insertion, marked, markedIn, repairs, withoutToken } from "./logic";
 import { findTokens, TOKEN } from "./tokens";
 
 const REMARKS: Record<string, Key> = {
@@ -18,7 +18,7 @@ const REMARKS: Record<string, Key> = {
   unnatural_dialogue: "Unnatural dialogue", cadence: "Rhythm", tone_drift: "Tone",
   all_paragraphs_present: "Not translated", tokens_valid: "Damaged formatting", no_source_script_leak: "Left in the original script", length_ratio_ok: "Unusual length", names_consistent: "Name written differently",
 };
-export type Mode = "ask" | "read" | "edit" | "comment" | "history";
+export type Mode = "ask" | "read" | "edit" | "comment" | "note" | "history";
 export const refresh = () => Promise.all(["rows", "tree"].map((k) => client.invalidateQueries({ queryKey: [k] })));
 const labels = (t: TokenBadge[]) => Object.fromEntries(t.map((b) => [b.token, fromApp(b.label)]));
 
@@ -57,7 +57,11 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
   const answered = p.questions.some((q) => q.current);
   const ask = () => { asking.point(book, p.id, marked()); setMode("ask"); };
   // While asking, newly marked words become the subject of the next question.
-  const point = () => { const text = mode === "ask" && !now.waiting && marked(); if (text) asking.point(book, p.id, text); };
+  const [words, setWords] = useState<string | null>(null);
+  const inText = () => { const m = markedIn(); return m && !m.source ? m.text : null; };
+  const addNote = () => { setWords(inText()); setMode("note"); };
+  const point = () => {
+    if (mode === "note" && inText()) setWords(inText()); const text = mode === "ask" && !now.waiting && marked(); if (text) asking.point(book, p.id, text); };
   const classes = ["pair", p.kind, active && "active", p.issues.some((i) => i.severity === "major") && part.status !== "approved" && "flagged"].filter(Boolean).join(" ");
   return (
     <div id={p.id} className={classes} role="group" aria-label={tr("Passage {n}", { n: p.id.split("_p")[1]! })} tabIndex={active ? 0 : -1} onFocus={() => { if (!active) select(); }} onMouseUp={point}>
@@ -70,6 +74,7 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
         )}
         {(p.humanEdited || draft || answered || p.bookmarked) && mode !== "edit" && <small className="marks">{listed([p.humanEdited && tr("Your text"), draft && tr("unsaved draft"), answered && tr("AI answer"), p.bookmarked && tr("Bookmarked")])}</small>}
         {mode !== "edit" && p.readings.map((r) => <Above key={r.id} r={r} active={active && mode === "read"} />)}
+        {mode !== "edit" && p.notes.map((n) => <ReaderNote key={n.id} n={n} p={p} active={active && mode === "read"} />)}
         {p.repeats.map((r) => (
           <small key={r.line} className="repeat"><button className="link" tabIndex={active ? 0 : -1} title={r.line} onClick={() => find(r.line)}>{tr("Also in {n} other passage|Also in {n} other passages", { n: r.others })}</button>
             {r.differs && <span className="note">{tr("translated differently")}</span>}</small>
@@ -77,6 +82,9 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
         {part.status !== "approved" && p.issues.map((i) => <Issue key={i.id} i={i} p={p} />)}
         {p.comments.map((c) => <Comment key={c.id} c={c} p={p} />)}
         {mode === "comment" && <AddComment p={p} close={() => setMode("read")} />}
+        {mode === "note" && (words
+          ? <NoteForm key={words} p={p} words={words} start="" close={() => setMode("read")} submit={(body) => call("note_add", { paragraphId: p.id, words, body })} />
+          : <div className="row small"><span className="hint" role="status">{tr("Mark the words in the translation that the note is about.")}</span><button onClick={() => setMode("read")}>{tr("Cancel")}</button></div>)}
         {mode === "ask" && <Ask book={book} p={p} close={() => setMode("read")} />}
         {mode === "history" && <History p={p} close={() => setMode("read")} />}
         {active && mode === "read" && (
@@ -84,6 +92,7 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
             <button onClick={() => setMode("edit")}>{draft ? tr("Continue editing") : tr("Edit")}</button>
             {part.id !== part.chapterId && <button onClick={() => setMode("comment")}>{tr("Comment")}</button>}
             <button onMouseDown={(e) => e.preventDefault()} onClick={ask}>{tr("Ask AI")}</button>
+            {p.translatedText !== null && <button onMouseDown={(e) => e.preventDefault()} onClick={addNote}>{tr("Add note")}</button>}
             <button onMouseDown={(e) => e.preventDefault()} onClick={() => find()}>{tr("Find in the book")}</button>
             <button onMouseDown={(e) => e.preventDefault()} onClick={addTerm}>{tr("Add to glossary")}</button>
             <button onClick={bookmark}>{p.bookmarked ? tr("Remove bookmark") : tr("Bookmark")}</button>
@@ -180,6 +189,53 @@ function Above({ r, active }: { r: Reading; active: boolean }) {
       )}
       <Problem>{act.error}</Problem>
     </div>
+  );
+}
+
+/** A note for the reader of the saved book. */
+function ReaderNote({ n, p, active }: { n: TranslatorNote; p: ParagraphView; active: boolean }) {
+  const lang = useTarget();
+  const [editing, setEditing] = useState(false);
+  const act = useAction();
+  if (editing) return <NoteForm p={p} words={n.words} start={n.body} close={() => setEditing(false)} submit={(body) => call("note_change", { id: n.id, body })} />;
+  return (
+    <div className="remark reader-note">
+      <p><strong>{tr("Note for readers")}{currentLang() === "en" ? "." : "："}</strong> <span lang={lang}><b>{n.words}</b> {n.body}</span></p>
+      {!n.placed && <p className="note">{tr("These words are no longer in the text, so the book will not have this note.")}</p>}
+      <Problem>{act.error}</Problem>
+      {active && <div className="row small"><button onClick={() => setEditing(true)}>{tr("Edit note")}</button><button disabled={act.busy} onClick={() => void act.run(async () => { await call("note_remove", { id: n.id }); await refresh(); })}>{tr("Delete note")}</button></div>}
+    </div>
+  );
+}
+
+function NoteForm({ p, words, start, submit, close }: { p: ParagraphView; words: string; start: string; submit: (body: string) => Promise<unknown>; close: () => void }) {
+  const lang = useTarget();
+  const [body, setBody] = useState(start);
+  const [nothing, setNothing] = useState(false);
+  const act = useAction();
+  const draft = useAction();
+  const save = () => act.run(async () => { await submit(body); await refresh(); close(); });
+  const suggest = () => draft.run(async () => {
+    const text = await call("note_draft", { paragraphId: p.id, words });
+    setNothing(text === null);
+    if (text !== null) setBody(text);
+  });
+  return (
+    <form className="note-form" onSubmit={(e) => { e.preventDefault(); void save(); }} onKeyDown={(e) => {
+      if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.stopPropagation(); close(); }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && body.trim()) { e.preventDefault(); e.stopPropagation(); void save(); }
+    }}>
+      <p className="hint">{rich("About “{text}”", { text: <span lang={lang}>{words}</span> })}</p>
+      <label>{tr("Note for readers")}<textarea autoFocus rows={3} maxLength={2000} required lang={lang} readOnly={draft.busy} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+      {nothing && <p className="hint" role="status">{tr("The AI has nothing certain to say about these words.")}</p>}
+      {body !== "" && body !== start && !nothing && <p className="hint">{tr("Check facts before you save. Readers cannot tell when a note is wrong.")}</p>}
+      <Problem>{draft.error ?? act.error}</Problem>
+      <div className="row small">
+        <button className="main" disabled={act.busy || draft.busy || !body.trim()}>{tr("Save note")}</button>
+        {body === "" && <button type="button" disabled={draft.busy} onClick={() => void suggest()}>{draft.busy ? tr("Drafting…") : tr("Draft with AI")}</button>}
+        <button type="button" onClick={close}>{tr("Cancel")}</button>
+      </div>
+    </form>
   );
 }
 
