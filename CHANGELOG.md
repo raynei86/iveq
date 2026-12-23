@@ -1,14 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-22
 
-### Continue a series
+Continue a series.
 
 - **Pick up where an official or fan translation stopped.** Add the earlier volumes in English, and iveq uses the same names and a similar voice, and knows the story so far. The originals of those volumes are not needed.
 - Check the names before anything is translated. Doubtful ones come first, and if a name was translated in several ways, you choose.
 - Read and correct the story so far.
 
-### Editor view
+### Known limits
+
+- Matching names was tested on two Japanese novels, both also used to improve it. Chinese, Korean and local models have not been tried, so please check the list of names.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
+
+## 0.3.0 - 2026-12-22
+
+The Editor view.
 
 - **Check a translation closely.** The Editor view shows the original beside the English. Switch between Reader and Editor at any time.
 - Correct the text directly, use or dismiss suggested fixes, or comment and have just that passage translated again.
@@ -17,12 +24,25 @@
 - Correct the summaries the model reads before later chapters.
 - Everything works from the keyboard. Press ? on a passage to see how.
 
-### Local models
+### Known limits
+
+- The Editor view has not been tried with a Japanese, Chinese or Korean keyboard.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
+
+## 0.2.0 - 2026-12-22
+
+Local models.
 
 - **Models on your own computer, without Ollama.** iveq checks your graphics card and memory, recommends a model, downloads it and runs it. Nothing else needs to be installed.
 - Choose any model from the list, or use a `.gguf` model file you already have.
 - Downloads can be stopped and continued, and are checked before use.
 - After setup, iveq estimates how long a novel will take on your computer.
+
+### Known limits
+
+- Local models are much slower than an online service, and small ones make more mistakes.
+- Translating with a graphics card on Windows has not been tried yet.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
 
 ## 0.1.0 - 2026-12-22
 
