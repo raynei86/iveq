@@ -35,6 +35,9 @@ jobs:
       - name: Reader journey in a browser
         if: runner.os == 'Linux'
         run: pnpm test:e2e
+      - name: Exported books are valid EPUBs
+        if: runner.os == 'Linux'
+        run: scripts/epubcheck.sh
       - name: Generated types are current
         shell: bash
         run: pnpm types && git diff --exit-code -- ui/src/bindings

@@ -11,6 +11,10 @@ Setup and everyday commands are in [README.md](README.md).
 - `pnpm test:e2e` drives the real UI and app core in Chromium with a stand-in provider, from an empty shelf to an EPUB, in both views and for a book that continues a series.
 - `IVEQ_SELFTEST=1` makes the desktop app check its own window, print the result and exit. `IVEQ_DATA` chooses another data folder.
 
+## Checking exported books
+
+`scripts/epubcheck.sh` exports a small book of every kind and checks them with EPUBCheck. Needs Java. Give it files to check those instead.
+
 ## Translating without the app
 
 `iveq-headless` runs the whole pipeline from a terminal, for testing:
