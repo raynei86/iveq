@@ -325,11 +325,6 @@ await run(async () => {
     await press("Skip to the text");
     await key("n");
     await page.waitForTimeout(150);
-    // "Next problem" does not go back up in the open chapter; the list of parts does.
-    if (await page.getByText("There are no other problems.").count()) {
-      await list.filter({ has: page.locator(".note") }).first().click();
-      await until("the part from the list", async () => (await focused()).id.startsWith("ch"));
-    }
     const row = page.locator(`#${(await focused()).id}`);
     if (await row.getByRole("button", { name: /Use this text|It is fine as it is/ }).count()) await press(/^(Use this text|It is fine as it is)$/);
     else await key("a");

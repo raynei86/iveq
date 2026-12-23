@@ -37,11 +37,23 @@ export const partState = (status: ChunkStatus, k: ChunkNode | null): Key =>
 export const needsPerson = (k: ChunkView, p: ParagraphView) =>
   k.status !== "approved" && (p.issues.length > 0 || p.comments.length > 0 || p.translatedText === null && k.status === "qa_failed_deterministic");
 
-/** The next row with something open, after `from` in this chapter. */
+/** Where a person has to look: every open passage, or the start of a part that only as a whole needs a look. */
+function stops(k: ChunkView): string[] {
+  const open = k.paragraphs.filter((p) => needsPerson(k, p)).map((p) => p.id);
+  const whole = k.status === "qa_failed_deterministic" || k.status === "qa_flagged_llm" || k.staleReason !== null && k.status !== "pending";
+  return open.length === 0 && whole ? k.paragraphs.slice(0, 1).map((p) => p.id) : open;
+}
+
+/** The next row to look at, after `from` in this chapter. */
 export function nextRow(parts: ChunkView[], from: string | null): string | null {
-  const all = parts.flatMap((k) => k.paragraphs.map((p) => ({ id: p.id, open: needsPerson(k, p) })));
-  const at = all.findIndex((r) => r.id === from);
-  return all.slice(at + 1).find((r) => r.open)?.id ?? null;
+  const rows = parts.flatMap((k) => k.paragraphs.map((p) => p.id)), open = new Set(parts.flatMap(stops));
+  return rows.slice(rows.indexOf(from ?? "") + 1).find((id) => open.has(id)) ?? null;
+}
+
+/** The first row to look at above `from`, for when nothing is left further on. */
+export function earlierRow(parts: ChunkView[], from: string | null): string | null {
+  const first = nextRow(parts, null), rows = parts.flatMap((k) => k.paragraphs.map((p) => p.id));
+  return first !== null && rows.indexOf(first) < rows.indexOf(from ?? "") ? first : null;
 }
 
 /** The next chapter with a problem, going round to the start of the book. */

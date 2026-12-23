@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { ChapterNode, ChunkNode } from "../bindings";
-import { drafts, insertion, marked, markedIn, matches, nextChapter, partState, repairs, spoken, summary, withoutToken } from "./logic";
+import type { ChapterNode, ChunkNode, ChunkView, ParagraphView } from "../bindings";
+import { drafts, earlierRow, insertion, marked, markedIn, matches, nextChapter, nextRow, partState, repairs, spoken, summary, withoutToken } from "./logic";
 
 const part = (status: ChunkNode["status"], more: Partial<ChunkNode> = {}): ChunkNode =>
   ({ id: "x", ordinal: 0, status, criticState: "passed", openIssues: 0, stale: false, clean: false, ...more });
@@ -26,6 +26,23 @@ test("a part in the list says when it needs a look", () => {
   expect(state(part("qa_failed_deterministic", { stale: true }))).toBe("Needs your help");
   expect(state(part("pending", { stale: true }))).toBe("Not translated yet");
   expect(partState("translated", null)).toBe("Ready to approve");
+});
+
+test("the next problem can be further on, above, or a whole part", () => {
+  const row = (id: string, open = false) => ({ id, issues: open ? [{}] : [], comments: [], translatedText: "x" }) as unknown as ParagraphView;
+  const view = (status: ChunkView["status"], staleReason: string | null, ...paragraphs: ParagraphView[]) => ({ id: "x", status, staleReason, paragraphs }) as unknown as ChunkView;
+  const parts = [
+    view("translated", "lore_changed", row("a1"), row("a2")),
+    view("qa_flagged_llm", "lore_changed", row("b1"), row("b2", true)),
+    view("approved", null, row("c1", true)),
+    view("pending", "lore_changed", row("d1")),
+  ];
+  expect(nextRow(parts, null)).toBe("a1");
+  expect(nextRow(parts, "a1")).toBe("b2");
+  expect(nextRow(parts, "b2")).toBeNull();
+  expect(earlierRow(parts, "b2")).toBe("a1");
+  expect(earlierRow(parts, "a1")).toBeNull();
+  expect(earlierRow(parts.slice(2), "d1")).toBeNull();
 });
 
 test("a missing badge is inserted and a damaged one taken out first", () => {

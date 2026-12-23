@@ -7,7 +7,7 @@ import { remember } from "../lib/place";
 import { Problem, useAction } from "../parts/basics";
 import { asking } from "./asking";
 import type { NewTerm } from "./Glossary";
-import { marked, markedIn, nextChapter, nextRow, spoken, STATUS } from "./logic";
+import { earlierRow, marked, markedIn, nextChapter, nextRow, spoken, STATUS } from "./logic";
 import { type Mode, refresh, Row } from "./Row";
 
 /** Without marked words, the form for a new term is empty. */
@@ -73,7 +73,9 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, onPart, 
     const row = nextRow(parts ?? [], current);
     if (row) return focus(row);
     const c = nextChapter(tree, chapter);
-    if (c) show(c, "next");
+    if (c) return show(c, "next");
+    const earlier = earlierRow(parts ?? [], current);
+    if (earlier) focus(earlier);
     else act.setError(tr("There are no other problems."));
   };
   const turn = (by: number) => { const c = tree[tree.findIndex((x) => x.id === chapter) + by]; if (c) show(c.id); };
