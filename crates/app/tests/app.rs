@@ -643,3 +643,111 @@ async fn pictures_and_the_place_are_kept() {
     assert_eq!(t.call("library_list", json!({})).await[0]["reading"], "第2章");
     assert_eq!(t.call("project_open", json!({"projectId": id})).await["place"], json!(at));
 }
+
+impl Test {
+    /// Picks a file with these chapters, as `import` writes them.
+    async fn pick_more(&self, chapters: &[u32], edit: impl Fn(String) -> String) -> Value {
+        let mut text = String::new();
+        for c in chapters {
+            text += &format!("第{c}章　雨の夜\n\n");
+            for p in 0..15 {
+                text += &format!(
+                    "　黒崎は{c}の門の下で{p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n"
+                );
+            }
+        }
+        let path = self.dir.path().join("more.txt");
+        std::fs::write(&path, edit(text)).unwrap();
+        *self.desk.open.lock().unwrap() = Some(path);
+        self.call("chapters_pick", json!({})).await
+    }
+
+    async fn export(&self) -> iveq_ingest::book::Book {
+        let out = self.dir.path().join("out.epub");
+        *self.desk.save.lock().unwrap() = Some(out.clone());
+        let options = json!({"allowDraft": false, "acceptAsReader": true, "layoutOverride": true});
+        self.call("export_run", json!({"options": options})).await;
+        iveq_ingest::book::import_epub(std::fs::read(out).unwrap()).unwrap()
+    }
+}
+
+fn states(preview: &Value) -> Vec<&str> {
+    preview["chapters"].as_array().unwrap().iter().map(|c| c["state"].as_str().unwrap()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_chapters_join_a_book_that_is_being_read() {
+    let mut t = Test::new();
+    t.provider("good", 0).await;
+    let open = json!({"projectId": t.import(&[]).await});
+    t.call("project_open", open.clone()).await;
+    t.start_with(Value::Null).await;
+    t.until_stopped().await;
+    t.call("job_resume", json!({})).await;
+    assert_eq!(t.until_stopped().await.1, json!("read_ahead"));
+    let before = t.call("reader_chapter", json!({"chapterId": "ch02"})).await;
+    let terms = t.call("project_open", open.clone()).await["pendingLore"].clone();
+
+    let p = t.pick_more(&[5, 6, 7], |s| s).await;
+    assert_eq!((states(&p), &p["lastChapter"]), (vec!["new"; 3], &json!("第4章　雨の夜")));
+    // The last one is not wanted.
+    assert_eq!(t.call("chapters_add", json!({"previewId": p["previewId"], "indexes": [1, 2]})).await, json!(2));
+    assert_eq!(
+        t.fails("chapters_add", json!({"previewId": p["previewId"], "indexes": [1]})).await,
+        ErrorCode::NotFound,
+        "nothing is added twice"
+    );
+    let book = t.call("project_open", open.clone()).await;
+    let titles: Vec<_> = book["chapters"].as_array().unwrap().iter().map(|c| c["title"].clone()).collect();
+    assert_eq!(titles[4..], [json!("第5章　雨の夜"), json!("第6章　雨の夜")]);
+    assert_eq!((&book["translateThrough"], &book["pendingLore"]), (&json!(3), &terms));
+    assert_eq!(t.call("reader_chapter", json!({"chapterId": "ch02"})).await, before);
+
+    // It keeps two chapters ahead, into the new ones and to the end.
+    t.call("reading_at", json!({"chapterId": "ch03", "jump": false})).await;
+    assert_eq!(t.until_stopped().await, (JobState::Paused, json!("read_ahead")));
+    t.call("reading_at", json!({"chapterId": "ch05", "jump": false})).await;
+    assert_eq!(t.until_stopped().await, (JobState::Succeeded, Value::Null));
+    let saved = t.export().await;
+    let all: Vec<_> = saved.chapters.iter().flat_map(|c| &c.paragraphs).map(|p| &p.block.source_text).collect();
+    assert!(all.iter().all(|p| !p.contains('章') && !p.contains('門')), "{all:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_book_grows_from_the_whole_novel() {
+    let mut t = Test::new();
+    t.provider("good", 0).await;
+    let open = json!({"projectId": t.import(&[]).await});
+    t.call("project_open", open.clone()).await;
+    t.start().await;
+    assert_eq!(t.fails("chapters_pick", json!({})).await, ErrorCode::JobActive);
+    t.until_stopped().await;
+    t.call("job_resume", json!({})).await;
+    assert_eq!(t.until_stopped().await.0, JobState::Succeeded);
+    let before = t.call("reader_chapter", json!({"chapterId": "ch02"})).await;
+
+    let edit = |s: String| s.replace("2の門の下で3度目", "2の橋の下で3度目");
+    let p = t.pick_more(&[1, 2, 3, 4, 5], edit).await;
+    assert_eq!(states(&p), ["same", "changed", "same", "same", "new"]);
+    let rows = t.call("chapters_diff", json!({"previewId": p["previewId"], "index": 2})).await;
+    let rows = rows.as_array().unwrap();
+    assert_eq!((rows.len(), &rows[0]["same"], &rows[2]["same"]), (3, &json!(4), &json!(11)));
+    for (side, word) in [("old", "門"), ("new", "橋")] {
+        let changed: Vec<_> = rows[1][side].as_array().unwrap().iter().filter(|x| x["changed"] == true).collect();
+        assert_eq!((changed.len(), &changed[0]["text"]), (1, &json!(word)));
+    }
+    let add = |i: u32| json!({"previewId": p["previewId"], "indexes": [i]});
+    assert_eq!(t.fails("chapters_add", add(2)).await, ErrorCode::InvalidInput);
+    t.call("chapters_add", add(5)).await;
+
+    // The person asked for the old whole book, so they decide about more.
+    assert_eq!(t.call("job_list", json!({})).await, json!([]));
+    let book = t.call("project_open", open.clone()).await;
+    assert_eq!(book["resumableJob"]["pauseReason"], "read_ahead");
+    t.call("job_resume", json!({})).await;
+    assert_eq!(t.until_stopped().await, (JobState::Succeeded, Value::Null));
+    assert_eq!(t.call("reader_chapter", json!({"chapterId": "ch02"})).await["paragraphs"], before["paragraphs"]);
+    let saved = t.export().await;
+    let labels: Vec<_> = saved.chapters[0].paragraphs.iter().map(|p| &p.block.source_text).collect();
+    assert!(labels.iter().all(|l| !l.contains('章')), "{labels:?}");
+}

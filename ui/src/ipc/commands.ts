@@ -56,6 +56,10 @@ export interface Commands {
   place_set: { args: { paragraphId: string }; result: null };
   chapter_pictures: { args: { chapterId: string }; result: T.ReaderPicture[] };
   picture_get: { args: { file: string }; result: string };
+  /** New chapters from a file, for the open book. */
+  chapters_pick: { args: {}; result: T.AddPreview | null };
+  chapters_diff: { args: { previewId: string; index: number }; result: T.DiffRow[] };
+  chapters_add: { args: { previewId: string; indexes: number[] }; result: number };
   job_list: { args: {}; result: T.JobView[] };
 
   chapter_tree: { args: {}; result: T.ChapterNode[] };

@@ -1,3 +1,6 @@
+export type * from "./AddPreview";
+export type * from "./AddedChapter";
+export type * from "./AddedState";
 export type * from "./AppError";
 export type * from "./AppEvent";
 export type * from "./ApprovedVia";
@@ -10,6 +13,8 @@ export type * from "./CommentState";
 export type * from "./CostEstimate";
 export type * from "./CriticState";
 export type * from "./DetectedChapter";
+export type * from "./DiffPiece";
+export type * from "./DiffRow";
 export type * from "./ErrorCode";
 export type * from "./EventEnvelope";
 export type * from "./ExportCheck";

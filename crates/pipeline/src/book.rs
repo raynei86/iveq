@@ -1,12 +1,15 @@
 //! Moving books in and out of storage.
 
+use crate::chunk;
 use iveq_ingest::{
     IngestError,
-    book::{Book, hash_hex},
+    append::append,
+    book::{Book, Chapter, Paragraph, hash_hex},
     export::{ExportParagraph, ExportSettings, export},
 };
 use iveq_store::{Store, StoreError, repo};
 use iveq_types::*;
+use std::collections::BTreeSet;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BookError {
@@ -34,23 +37,61 @@ pub async fn save_new(
         container: book.container,
         repaired: book.repaired,
         chapters: (book.chapters.into_iter().enumerate())
-            .map(|(n, c)| repo::NewChapter {
-                title: c.title,
-                paragraphs: (c.paragraphs.into_iter())
-                    .filter(|_| !excluded.contains(&(n as u32)))
-                    .map(|p| repo::NewParagraph {
-                        kind: p.block.kind,
-                        source_hash: hash_hex(p.block.source_text.as_bytes()),
-                        source_text: p.block.source_text,
-                        token_map: p.block.token_map,
-                        doc_path: p.doc_path,
-                        span: p.block.span,
-                    })
-                    .collect(),
+            .map(|(n, mut c)| {
+                if excluded.contains(&(n as u32)) {
+                    c.paragraphs.clear();
+                }
+                stored(c)
             })
             .collect(),
     };
     store.write(move |tx| repo::create_book(tx, &new)).await
+}
+
+fn stored(c: Chapter) -> repo::NewChapter {
+    repo::NewChapter { title: c.title, paragraphs: c.paragraphs.into_iter().map(stored_paragraph).collect() }
+}
+
+fn stored_paragraph(p: Paragraph) -> repo::NewParagraph {
+    repo::NewParagraph {
+        kind: p.block.kind,
+        source_hash: hash_hex(p.block.source_text.as_bytes()),
+        source_text: p.block.source_text,
+        token_map: p.block.token_map,
+        doc_path: p.doc_path,
+        span: p.block.span,
+    }
+}
+
+/// Puts chapters of another file at the end. `take` holds positions in
+/// `file.chapters`. Everything is saved in one step.
+pub async fn add_chapters(store: &Store, file: Book, take: BTreeSet<usize>) -> Result<(), BookError> {
+    let (container, repaired) = store.read(repo::source_files)?;
+    let a = tokio::task::spawn_blocking(move || append(container, repaired, file, &take))
+        .await
+        .expect("adding does not panic")?;
+    let more = repo::MoreChapters {
+        container: a.container,
+        repaired: a.repaired,
+        shifts: a.shifts.into_iter().map(|s| (s.path, s.at, s.by)).collect(),
+        labels: a.labels.into_iter().map(stored_paragraph).collect(),
+        chapters: a.chapters.into_iter().map(stored).collect(),
+    };
+    store
+        .write(move |tx| {
+            let divided = repo::progress(tx)?.1 > 0;
+            for n in repo::append_chapters(tx, &more)? {
+                let ps = repo::chapter_paragraphs(tx, &chapter_id(n))?;
+                let ps: Vec<(String, String)> = ps.into_iter().map(|p| (p.id, p.source_text)).collect();
+                // Before the first run nothing is divided yet; that run does it.
+                if divided {
+                    repo::create_chunks(tx, n, &chunk::group(&ps, chunk::TARGET_TOKENS))?;
+                }
+            }
+            Ok(())
+        })
+        .await?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -63,32 +63,106 @@ pub fn create_book(tx: &Transaction, b: &NewBook) -> Result<()> {
     for (path, doc) in &b.repaired {
         file.execute(params![b.id, "canonical_doc", path, doc.as_bytes()])?;
     }
+    for (n, c) in b.chapters.iter().enumerate() {
+        insert_chapter(tx, &b.id, n as u32, c)?;
+    }
+    Ok(())
+}
+
+fn insert_chapter(tx: &Transaction, book: &str, n: u32, c: &NewChapter) -> Result<()> {
+    tx.execute(
+        "INSERT INTO chapters(id,project_id,ordinal,source_title,extract_state) VALUES(?1,?2,?3,?4,?5)",
+        params![chapter_id(n), book, n, c.title, if n == 0 { "skipped" } else { "pending" }],
+    )?;
+    insert_paragraphs(tx, n, 1, &c.paragraphs)
+}
+
+fn insert_paragraphs(tx: &Transaction, chapter: u32, from: u32, list: &[NewParagraph]) -> Result<()> {
+    let t = now();
     let mut paragraph = tx.prepare(
         "INSERT INTO paragraphs(id,chapter_id,ordinal,kind,source_text,source_hash,token_map,doc_path,byte_start,byte_end,updated_at)
          VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
     )?;
-    for (n, c) in b.chapters.iter().enumerate() {
-        let ch = chapter_id(n as u32);
+    for (i, p) in (from..).zip(list) {
+        paragraph.execute(params![
+            paragraph_id(chapter, i),
+            chapter_id(chapter),
+            i,
+            p.kind.as_str(),
+            p.source_text,
+            p.source_hash,
+            text(&p.token_map),
+            p.doc_path,
+            p.span.start as i64,
+            p.span.end as i64,
+            t
+        ])?;
+    }
+    Ok(())
+}
+
+/// Chapters for the end of the book, with the book file they are already part of.
+pub struct MoreChapters {
+    pub container: Vec<u8>,
+    pub repaired: BTreeMap<String, String>,
+    /// (document, position, length) of text put into existing documents.
+    pub shifts: Vec<(String, usize, usize)>,
+    pub labels: Vec<NewParagraph>,
+    pub chapters: Vec<NewChapter>,
+}
+
+/// Returns the numbers of the new chapters.
+pub fn append_chapters(tx: &Transaction, more: &MoreChapters) -> Result<Range<u32>> {
+    let book: String = tx.query_row("SELECT id FROM projects", [], |r| r.get(0))?;
+    tx.execute("UPDATE source_files SET bytes=?1 WHERE role='original'", [&more.container])?;
+    for (path, doc) in &more.repaired {
         tx.execute(
-            "INSERT INTO chapters(id,project_id,ordinal,source_title,extract_state) VALUES(?1,?2,?3,?4,?5)",
-            params![ch, b.id, n as i64, c.title, if n == 0 { "skipped" } else { "pending" }],
+            "INSERT INTO source_files(project_id,role,path,sha256,bytes) VALUES(?1,'canonical_doc',?2,'',?3)
+             ON CONFLICT(project_id,role,path) DO UPDATE SET bytes=excluded.bytes",
+            params![book, path, doc.as_bytes()],
         )?;
-        for (i, p) in c.paragraphs.iter().enumerate() {
-            let i = i as u32 + 1;
-            paragraph.execute(params![
-                paragraph_id(n as u32, i),
-                ch,
-                i,
-                p.kind.as_str(),
-                p.source_text,
-                p.source_hash,
-                text(&p.token_map),
-                p.doc_path,
-                p.span.start as i64,
-                p.span.end as i64,
-                t
-            ])?;
+    }
+    // From the last to the first, so that no shift moves the place of another.
+    let mut shifts: Vec<_> = more.shifts.iter().collect();
+    shifts.sort_by_key(|s| std::cmp::Reverse(s.1));
+    for (path, at, by) in shifts {
+        tx.execute(
+            "UPDATE paragraphs SET byte_start=byte_start+?3, byte_end=byte_end+?3 WHERE doc_path=?1 AND byte_start>=?2",
+            params![path, *at as i64, *by as i64],
+        )?;
+    }
+    let count = |sql: &str| -> Result<u32> { Ok(tx.query_row(sql, [], |r| r.get(0))?) };
+    if !more.labels.is_empty() {
+        let next = count("SELECT coalesce(max(ordinal),0)+1 FROM paragraphs WHERE chapter_id='ch00'")?;
+        insert_paragraphs(tx, 0, next, &more.labels)?;
+        // Once the contents have been divided, new lines need a part of their own.
+        let parts = count("SELECT coalesce(max(ordinal)+1,0) FROM chunks WHERE chapter_id='ch00'")?;
+        if parts > 0 {
+            let ids: Vec<String> = (next..).take(more.labels.len()).map(|i| paragraph_id(0, i)).collect();
+            insert_chunk(tx, 0, parts, &ids)?;
         }
+    }
+    let first = count("SELECT max(ordinal)+1 FROM chapters")?;
+    for (n, c) in (first..).zip(&more.chapters) {
+        insert_chapter(tx, &book, n, c)?;
+    }
+    // A finished book goes on waiting for its reader.
+    tx.execute(
+        "UPDATE jobs SET state='paused', pause_reason='read_ahead', updated_at=?1 WHERE state='succeeded'
+           AND id=(SELECT id FROM jobs WHERE kind='translate' ORDER BY created_at DESC LIMIT 1)",
+        [now()],
+    )?;
+    Ok(first..first + more.chapters.len() as u32)
+}
+
+fn insert_chunk(tx: &Transaction, chapter: u32, ordinal: u32, paragraphs: &[String]) -> Result<()> {
+    let id = chunk_id(chapter, ordinal);
+    tx.execute(
+        "INSERT INTO chunks(id,chapter_id,ordinal,updated_at) VALUES(?1,?2,?3,?4)",
+        params![id, chapter_id(chapter), ordinal, now()],
+    )?;
+    for p in paragraphs {
+        tx.execute("UPDATE paragraphs SET chunk_id=?1 WHERE id=?2", params![id, p])?;
     }
     Ok(())
 }
@@ -383,14 +457,7 @@ pub fn create_chunks(tx: &Transaction, chapter: u32, groups: &[Vec<String>]) -> 
     }
     tx.execute("DELETE FROM chunks WHERE chapter_id=?1", [&ch])?;
     for (i, ids) in groups.iter().enumerate() {
-        let id = chunk_id(chapter, i as u32);
-        tx.execute(
-            "INSERT INTO chunks(id,chapter_id,ordinal,updated_at) VALUES(?1,?2,?3,?4)",
-            params![id, ch, i as i64, now()],
-        )?;
-        for p in ids {
-            tx.execute("UPDATE paragraphs SET chunk_id=?1 WHERE id=?2", params![id, p])?;
-        }
+        insert_chunk(tx, chapter, i as u32, ids)?;
     }
     Ok(())
 }

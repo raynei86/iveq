@@ -1,6 +1,7 @@
 //! Everything the window can ask for, without depending on the window.
 //! `App::call` is the only way in.
 
+mod adding;
 mod books;
 mod editor;
 mod keys;
@@ -123,6 +124,7 @@ struct State {
     /// Signalled whenever a run ends.
     ended: tokio::sync::Notify,
     imports: Mutex<HashMap<String, books::Import>>,
+    adding: Mutex<Option<adding::Adding>>,
     renames: Mutex<HashMap<String, PendingRename>>,
     /// Finished renames, with the entry and its earlier spelling for undo.
     renamed: Mutex<HashMap<String, Option<(String, String)>>>,
@@ -178,6 +180,7 @@ impl App {
             running: Mutex::default(),
             ended: tokio::sync::Notify::new(),
             imports: Mutex::default(),
+            adding: Mutex::default(),
             renames: Mutex::default(),
             renamed: Mutex::default(),
             terms: Mutex::default(),
@@ -237,6 +240,9 @@ impl App {
                 "place_set" => json!(self.place_set(arg(a, "paragraphId")?).await?),
                 "chapter_pictures" => json!(self.chapter_pictures(arg(a, "chapterId")?).await?),
                 "picture_get" => json!(self.picture_get(arg(a, "file")?).await?),
+                "chapters_pick" => json!(self.chapters_pick().await?),
+                "chapters_diff" => json!(self.chapters_diff(arg(a, "previewId")?, arg(a, "index")?)?),
+                "chapters_add" => json!(self.chapters_add(arg(a, "previewId")?, arg(a, "indexes")?).await?),
                 "job_list" => json!(self.jobs()?),
 
                 "reader_chapter" => json!(self.reader_chapter(arg(a, "chapterId")?)?),

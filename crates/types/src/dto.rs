@@ -29,6 +29,13 @@ dto! {
     // Heading pattern applies to TXT imports only.
     ChapterRules { heading_pattern: Option<String>, blank_line_paragraphs: Option<bool>, excluded_chapters: Vec<u32> }
 
+    // New chapters for a book on the shelf. `index` counts from 1 in the file.
+    AddPreview { preview_id: String, last_chapter: Option<String>, chapters: Vec<AddedChapter>, warnings: Vec<String> }
+    AddedChapter { index: u32, title: Option<String>, characters: u32, state: AddedState }
+    // Either `same` paragraphs without a change, or one paragraph as it was and as it is now.
+    DiffRow { same: u32, old: Option<Vec<DiffPiece>>, new: Option<Vec<DiffPiece>> }
+    DiffPiece { text: String, changed: bool }
+
     // Providers
     ProviderConfig { id: String, name: String, kind: ProviderKind, base_url: String, has_key: bool, max_concurrency: u32 }
     ProviderTest { ok: bool, latency_ms: u32, structured_output: Option<StructuredOutput>, context_tokens: Option<u32>, error: Option<AppError> }
@@ -115,6 +122,18 @@ pub enum PauseReason {
     RepeatedFailures,
     WaitingForOffPeak,
     Storage,
+}
+
+/// How a chapter in a file relates to the book.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum AddedState {
+    New,
+    Same,
+    Changed,
+    /// Between chapters the book has, but not one of them.
+    Unplaced,
 }
 
 /// What the app will do about a "Something's off" note.
@@ -219,6 +238,9 @@ pub const COMMANDS: &[&str] = &[
     "job_resume",
     "job_cancel",
     "reading_at",
+    "chapters_pick",
+    "chapters_diff",
+    "chapters_add",
     "place_set",
     "chapter_pictures",
     "picture_get",

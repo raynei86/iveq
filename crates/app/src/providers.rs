@@ -299,13 +299,23 @@ impl App {
         let book = self.current()?;
         // Saved before looking for a run. A run looks at it again as it ends.
         let further = book.store.write(move |tx| repo::read_to(tx, &chapter, jump)).await?;
+        self.go_on(jump).await?;
+        Ok(further)
+    }
+
+    /// Continues if the last run stopped to wait for the reader, or if `asked`.
+    pub(crate) async fn go_on(&self, asked: bool) -> Result<(), Fail> {
+        let book = self.current()?;
         if self.s.running.lock().unwrap().is_some() {
-            return Ok(further);
+            return Ok(());
         }
         let go = book.store.read(|db| {
-            let waited = repo::unfinished_job(db)?
-                .is_some_and(|j| j.1 == JobState::Paused && j.2 == Some(PauseReason::ReadAhead));
-            Ok((waited || jump) && repo::pending_ahead(db)?)
+            // A whole book waits like this only after chapters were added. How much
+            // to spend on those is for the person to say.
+            let waited = !repo::settings(db)?.whole_book
+                && repo::unfinished_job(db)?
+                    .is_some_and(|j| j.1 == JobState::Paused && j.2 == Some(PauseReason::ReadAhead));
+            Ok((waited || asked) && repo::pending_ahead(db)?)
         })?;
         if go {
             match self.job_run(false).await {
@@ -313,7 +323,7 @@ impl App {
                 _ => {}
             }
         }
-        Ok(further)
+        Ok(())
     }
 
     async fn job_run(&self, retry_failed: bool) -> Result<String, Fail> {
