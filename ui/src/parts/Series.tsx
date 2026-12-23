@@ -1,8 +1,9 @@
+import { fromApp, joined, tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { SeriesName, SeriesView } from "../bindings";
 import { call } from "../ipc/client";
-import { client, count, explain, useProviders, useStages } from "../lib/state";
+import { client, explain, useProviders, useStages } from "../lib/state";
 import { Drawer, Problem, useAction } from "./basics";
 
 const useSeries = (book: string) => useQuery({ queryKey: ["series", book], queryFn: () => call("series_get", {}) });
@@ -27,25 +28,25 @@ export function EarlierVolumes({ book }: { book: string }) {
   const up = (i: number) => { const o = [...order]; [o[i - 1], o[i]] = [o[i]!, o[i - 1]!]; return o; };
   return (
     <fieldset className="series">
-      <legend>Does this continue a series?</legend>
-      <p className="hint">Add the earlier volumes in English, official or fan-made. iveq then uses the same names and a similar voice, and knows the story so far. You don't need the originals.</p>
+      <legend>{tr("Does this continue a series?")}</legend>
+      <p className="hint">{tr("Add the earlier volumes in English, official or fan-made. iveq then uses the same names and a similar voice, and knows the story so far. You don't need the originals.")}</p>
       {volumes.length > 0 && (
         <ol className="volumes">
           {volumes.map((v, i) => (
             <li key={`${i} ${v.title}`}>
-              <span>{v.title} <small>{count(v.words, "word")}</small></span>
-              {i > 0 && <button type="button" className="quiet" disabled={act.busy} aria-label={`Move ${v.title} up`} onClick={() => void arrange(up(i))}>Move up</button>}
-              <button type="button" className="quiet" disabled={act.busy} aria-label={`Remove ${v.title}`} onClick={() => void arrange(order.filter((n) => n !== i + 1))}>Remove</button>
+              <span>{v.title} <small>{tr("{n} word|{n} words", { n: v.words })}</small></span>
+              {i > 0 && <button type="button" className="quiet" disabled={act.busy} aria-label={tr("Move {title} up", { title: v.title })} onClick={() => void arrange(up(i))}>{tr("Move up")}</button>}
+              <button type="button" className="quiet" disabled={act.busy} aria-label={tr("Remove {title}", { title: v.title })} onClick={() => void arrange(order.filter((n) => n !== i + 1))}>{tr("Remove")}</button>
             </li>
           ))}
         </ol>
       )}
-      {volumes.length > 1 && <p className="hint">Put them in reading order. If a name changed, the latest volume counts.</p>}
+      {volumes.length > 1 && <p className="hint">{tr("Put them in reading order. If a name changed, the latest volume counts.")}</p>}
       <Problem>{act.error ?? (q.error && explain(q.error))}</Problem>
-      <button type="button" disabled={act.busy} onClick={() => void add()}>{act.busy ? "Reading…" : volumes.length > 0 ? "Add more volumes" : "Add earlier volumes"}</button>
+      <button type="button" disabled={act.busy} onClick={() => void add()}>{act.busy ? tr("Reading…") : volumes.length > 0 ? tr("Add more volumes") : tr("Add earlier volumes")}</button>
       {volumes.length > 0 && (here
-        ? <p className="note">A model on this computer may need hours to read these, and it matches names less well.</p>
-        : <p className="hint">The text of these volumes is sent to {service?.name ?? "the AI service you choose"}, like the book itself.</p>)}
+        ? <p className="note">{tr("A model on this computer may need hours to read these, and it matches names less well.")}</p>
+        : <p className="hint">{tr("The text of these volumes is sent to {service}, like the book itself.", { service: service ? fromApp(service.name) : tr("the AI service you choose") })}</p>)}
     </fieldset>
   );
 }
@@ -59,7 +60,7 @@ const drafts = new Map<string, Draft>();
 export function SeriesNames({ book, close }: { book: string; close: () => void }) {
   const q = useSeries(book);
   return (
-    <Drawer wide title="Names from the earlier volumes" onClose={close}>
+    <Drawer wide title={tr("Names from the earlier volumes")} onClose={close}>
       <Problem>{q.error && explain(q.error)}</Problem>
       {q.data && <Check book={book} v={q.data} close={close} />}
     </Drawer>
@@ -91,16 +92,20 @@ function Check({ book, v, close }: { book: string; v: SeriesView; close: () => v
     // Enter in one name must not approve the whole list; that takes the button.
     <form onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); }}
       onSubmit={(e) => { e.preventDefault(); void save(); }}>
-      {v.names.length === 0 ? <p>No names are waiting for you.</p>
-        : <p>iveq found {count(v.names.length, "name")} from the earlier volumes in this book. Correct any that are wrong. Nothing is final until you use them.{v.recap !== null && " Below the names is the story so far, which you can correct too."}</p>}
-      {doubtful.length > 0 && <><h3>Please check</h3><p className="hint">iveq is not sure about these.</p>{rows(doubtful)}</>}
-      {sure.length > 0 && <><h3>Probably right</h3>{doubtful.length > 0 && <p className="hint">A quick look is still worth it.</p>}{rows(sure)}</>}
-      {v.recap !== null && <label>The story so far <span className="hint">The model reads this before chapter 1. Correct anything that is wrong.</span>
+      {v.names.length === 0 ? <p>{tr("No names are waiting for you.")}</p>
+        : <p>{joined([
+          tr("iveq found {n} name from the earlier volumes in this book.|iveq found {n} names from the earlier volumes in this book.", { n: v.names.length }),
+          tr("Correct any that are wrong. Nothing is final until you use them."),
+          v.recap !== null && tr("Below the names is the story so far, which you can correct too."),
+        ])}</p>}
+      {doubtful.length > 0 && <><h3>{tr("Please check")}</h3><p className="hint">{tr("iveq is not sure about these.")}</p>{rows(doubtful)}</>}
+      {sure.length > 0 && <><h3>{tr("Probably right")}</h3>{doubtful.length > 0 && <p className="hint">{tr("A quick look is still worth it.")}</p>}{rows(sure)}</>}
+      {v.recap !== null && <label>{tr("The story so far")} <span className="hint">{tr("The model reads this before chapter 1. Correct anything that is wrong.")}</span>
         <textarea rows={8} maxLength={20000} value={recap} onChange={(e) => change({ ...draft, recap: e.target.value })} /></label>}
       <Problem>{act.error}</Problem>
       <div className="row bottom">
-        <button className="main" disabled={act.busy}>{kept > 0 ? `Use ${count(kept, "name")} and continue` : "Continue"}</button>
-        <button type="button" onClick={close}>Decide later</button>
+        <button className="main" disabled={act.busy}>{kept > 0 ? tr("Use {n} name and continue|Use {n} names and continue", { n: kept }) : tr("Continue")}</button>
+        <button type="button" onClick={close}>{tr("Decide later")}</button>
       </div>
     </form>
   );
@@ -116,16 +121,16 @@ function Name({ n, value, set }: { n: SeriesName; value: string | null; set: (x:
         {n.example && <small lang="und">{n.example}</small>}
       </div>
       <div>
-        {value === null ? <p className="row">Treated as a new name. <button type="button" className="quiet" onClick={() => set(n.english)}>Undo</button></p> : <>
+        {value === null ? <p className="row">{tr("Treated as a new name.")} <button type="button" className="quiet" onClick={() => set(n.english)}>{tr("Undo")}</button></p> : <>
           <div className="row">
-            <input aria-label={`English for ${n.sourceTerm}`} required maxLength={500} value={value} onChange={(e) => set(e.target.value)} />
-            <button type="button" className="quiet" aria-label={`${n.sourceTerm} is not the same name`} onClick={() => set(null)}>Not the same</button>
+            <input aria-label={tr("English for {term}", { term: n.sourceTerm })} required maxLength={500} value={value} onChange={(e) => set(e.target.value)} />
+            <button type="button" className="quiet" aria-label={tr("{term} is not the same name", { term: n.sourceTerm })} onClick={() => set(null)}>{tr("Not the same")}</button>
           </div>
           {n.options.length > 1 && (
-            <div className="row small" role="group" aria-label={`Earlier translations of ${n.sourceTerm}`}>
+            <div className="row small" role="group" aria-label={tr("Earlier translations of {term}", { term: n.sourceTerm })}>
               {n.options.map((o) => (
                 <button type="button" key={o.english} aria-pressed={value === o.english} onClick={() => set(o.english)}>
-                  {o.english} <small>{count(o.uses, "time")}{last > 1 && ` in volume ${o.volume}`}</small>
+                  {o.english} <small>{last > 1 ? tr("{n} time in volume {volume}|{n} times in volume {volume}", { n: o.uses, volume: o.volume }) : tr("{n} time|{n} times", { n: o.uses })}</small>
                 </button>
               ))}
             </div>

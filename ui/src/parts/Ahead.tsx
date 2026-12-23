@@ -1,7 +1,8 @@
+import { joined, tr } from "../lib/i18n";
 import { useEffect } from "react";
 import type { ChapterNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
-import { client, count, money, useEstimate } from "../lib/state";
+import { client, money, useEstimate } from "../lib/state";
 import { Problem, useAction } from "./basics";
 import { EMPTY_SCOPE } from "./StartPanel";
 
@@ -34,10 +35,10 @@ export function FarAhead({ book: b, chapter }: { book: ProjectOverview; chapter:
   });
   return (
     <section className="start">
-      <p>This chapter has not been translated yet. iveq works in order and stays two chapters ahead of you, so names and story stay consistent.</p>
+      <p>{joined([tr("This chapter has not been translated yet."), tr("iveq works in order and stays two chapters ahead of you, so names and story stay consistent.")])}</p>
       <Problem>{act.error}</Problem>
-      <button disabled={act.busy} onClick={() => void go()}>{n === 1 ? "Translate this chapter" : `Translate the ${count(n, "chapter")} up to here`}</button>
-      {cost > 0 && <p className="hint">About {money(cost)}, and two more chapters after that.</p>}
+      <button disabled={act.busy} onClick={() => void go()}>{n === 1 ? tr("Translate this chapter") : tr("Translate the {n} chapter up to here|Translate the {n} chapters up to here", { n })}</button>
+      {cost > 0 && <p className="hint">{tr("About {cost}, and two more chapters after that.", { cost: money(cost) })}</p>}
     </section>
   );
 }
@@ -52,8 +53,8 @@ export function WholeBook({ book: b, whole }: { book: ProjectOverview; whole: bo
   });
   const e = estimate.data;
   return <>
-    {whole && !!e?.highMicros && <small>The rest costs about {money(e.lowMicros)} to {money(e.highMicros)}.</small>}
-    <button disabled={act.busy} onClick={() => void go()}>{whole ? "Translate the whole book" : "Only stay ahead of me"}</button>
+    {whole && !!e?.highMicros && <small>{tr("The rest costs about {low} to {high}.", { low: money(e.lowMicros), high: money(e.highMicros) })}</small>}
+    <button disabled={act.busy} onClick={() => void go()}>{whole ? tr("Translate the whole book") : tr("Only stay ahead of me")}</button>
     <Problem>{act.error}</Problem>
   </>;
 }

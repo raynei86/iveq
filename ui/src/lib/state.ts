@@ -1,3 +1,4 @@
+import { fromApp, type Key, tr } from "./i18n";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState } from "../bindings";
@@ -87,7 +88,7 @@ export const useLocal = () => useQuery({ queryKey: ["local"], queryFn: () => cal
 export const useEstimate = (book: string) =>
   useQuery({ queryKey: ["estimate", book], queryFn: () => call("cost_estimate", {}) });
 
-const MESSAGES: Partial<Record<ErrorCode, string>> = {
+const MESSAGES: Partial<Record<ErrorCode, Key>> = {
   key_missing: "Enter your API key first.",
   key_invalid: "The service did not accept this API key. Check that you copied all of it.",
   no_credit: "Your account is out of credit, or it reached a spending limit you set there. Add credit or raise the limit, then try again.",
@@ -104,12 +105,12 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
 };
 export function explain(error: unknown): string {
   const e = error as Partial<AppError> | undefined;
-  return (e?.code && MESSAGES[e.code]) || e?.message || "Something went wrong. Please try again.";
+  const known = e?.code && MESSAGES[e.code];
+  return known ? tr(known) : e?.message ? fromApp(e.message) : tr("Something went wrong. Please try again.");
 }
 
 export function money(micros: number): string {
   const dollars = micros / 1e6;
-  if (dollars > 0 && dollars < 0.01) return "less than $0.01";
+  if (dollars > 0 && dollars < 0.01) return tr("less than $0.01");
   return `$${dollars.toFixed(2)}`;
 }
-export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;

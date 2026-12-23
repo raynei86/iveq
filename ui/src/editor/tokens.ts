@@ -1,3 +1,4 @@
+import { fromApp, tr } from "../lib/i18n";
 import { type Extension, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 
@@ -19,7 +20,7 @@ class Badge extends WidgetType {
     const el = document.createElement("span");
     el.className = `tok tok-${this.role}`;
     el.textContent = this.role === "open" ? `${this.label}‹` : this.role === "close" ? "›" : this.label;
-    el.setAttribute("aria-label", `${this.role === "close" ? "end of " : ""}${this.label}`);
+    el.setAttribute("aria-label", this.role === "close" ? tr("end of {label}", { label: this.label }) : this.label);
     return el;
   }
   override ignoreEvent() { return false; }
@@ -29,7 +30,7 @@ class Badge extends WidgetType {
 export function tokenBadges(labels: Record<string, string> = {}): Extension {
   const build = (view: EditorView): DecorationSet => {
     const out: Range<Decoration>[] = findTokens(view.state.doc.toString()).map((t) =>
-      Decoration.replace({ widget: new Badge(t.id, t.role, labels[t.id] ?? "format") }).range(t.from, t.to));
+      Decoration.replace({ widget: new Badge(t.id, t.role, labels[t.id] ?? fromApp("style")) }).range(t.from, t.to));
     return Decoration.set(out);
   };
   const plugin = ViewPlugin.fromClass(

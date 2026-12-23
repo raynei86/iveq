@@ -1,3 +1,4 @@
+import { type Key, tr } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import type { ChapterNode, ChunkStatus, ChunkView } from "../bindings";
 import { call } from "../ipc/client";
@@ -7,7 +8,7 @@ import { Problem, useAction } from "../parts/basics";
 import { nextChapter, nextRow } from "./logic";
 import { type Mode, Row } from "./Row";
 
-const STATUS: Record<ChunkStatus, string> = {
+const STATUS: Record<ChunkStatus, Key> = {
   pending: "Not translated yet", translating: "Being translated", translated: "Ready to approve",
   qa_failed_deterministic: "Needs your help", qa_flagged_llm: "Has problems", approved: "Approved",
 };
@@ -65,7 +66,7 @@ export function Chapter({ book, chapter, target, tree, retrying, show, retry, he
     if (row) return focus(row);
     const c = nextChapter(tree, chapter);
     if (c) show(c, "next");
-    else act.setError("There are no other problems.");
+    else act.setError(tr("There are no other problems."));
   };
   const turn = (by: number) => { const c = tree[tree.findIndex((x) => x.id === chapter) + by]; if (c) show(c.id); };
 
@@ -90,15 +91,15 @@ export function Chapter({ book, chapter, target, tree, retrying, show, retry, he
     <div className="workspace" ref={box} onKeyDown={keys}>
       <Problem>{act.error}</Problem>
       {parts.map((k, i) => (
-        <section key={k.id} aria-label={`Part ${i + 1}`} className={`part ${k.status}`}>
+        <section key={k.id} aria-label={tr("Part {n}", { n: i + 1 })} className={`part ${k.status}`}>
           <header>
-            <h2>Part {i + 1}</h2>
-            <span className="state">{retrying.includes(k.id) ? "Being translated again" : STATUS[k.status]}</span>
-            {k.staleReason && k.status !== "pending" && <span className="note">The glossary changed since</span>}
-            {k.criticState === "error" && k.status === "translated" && <span className="note">The meaning was not checked</span>}
+            <h2>{tr("Part {n}", { n: i + 1 })}</h2>
+            <span className="state">{retrying.includes(k.id) ? tr("Being translated again") : tr(STATUS[k.status])}</span>
+            {k.staleReason && k.status !== "pending" && <span className="note">{tr("The glossary changed since")}</span>}
+            {k.criticState === "error" && k.status === "translated" && <span className="note">{tr("The meaning was not checked")}</span>}
             <span className="grow" />
-            {(canApprove(k) || k.status === "qa_failed_deterministic") && <button disabled={retrying.length > 0} onClick={() => retry([k.id])}>Translate again</button>}
-            {canApprove(k) && <button className={k.status === "approved" ? "" : "main"} disabled={act.busy || retrying.includes(k.id)} onClick={() => void act.run(() => approve(k))}>{k.status === "approved" ? "Take back approval" : "Approve"}</button>}
+            {(canApprove(k) || k.status === "qa_failed_deterministic") && <button disabled={retrying.length > 0} onClick={() => retry([k.id])}>{tr("Translate again")}</button>}
+            {canApprove(k) && <button className={k.status === "approved" ? "" : "main"} disabled={act.busy || retrying.includes(k.id)} onClick={() => void act.run(() => approve(k))}>{k.status === "approved" ? tr("Take back approval") : tr("Approve")}</button>}
           </header>
           {k.paragraphs.map((p) => (
             <Row key={p.id} book={book} part={k} p={p} active={p.id === current} mode={p.id === current ? mode : "read"}
@@ -108,7 +109,7 @@ export function Chapter({ book, chapter, target, tree, retrying, show, retry, he
           ))}
         </section>
       ))}
-      <footer className="turn"><button onClick={() => turn(-1)}>Previous chapter</button><button onClick={next}>Next problem</button><button onClick={() => turn(1)}>Next chapter</button></footer>
+      <footer className="turn"><button onClick={() => turn(-1)}>{tr("Previous chapter")}</button><button onClick={next}>{tr("Next problem")}</button><button onClick={() => turn(1)}>{tr("Next chapter")}</button></footer>
     </div>
   );
 }

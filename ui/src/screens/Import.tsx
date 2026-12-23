@@ -1,8 +1,9 @@
+import { fromApp, tr } from "../lib/i18n";
 import { useState } from "react";
 import type { Place } from "../App";
 import type { IngestPreview, SourceLang, TargetLang } from "../bindings";
 import { call } from "../ipc/client";
-import { client, count } from "../lib/state";
+import { client } from "../lib/state";
 import { lastTarget, rememberTarget, TARGETS, targetsFor } from "../lib/target";
 import { Problem, useAction } from "../parts/basics";
 
@@ -29,37 +30,37 @@ export function Import({ preview: p, go }: { preview: IngestPreview; go: (p: Pla
   const chosen = p.chapters.length - skip.size;
   return (
     <main className="page narrow">
-      <header className="page-head"><h1>Check the book</h1></header>
+      <header className="page-head"><h1>{tr("Check the book")}</h1></header>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <label>Title <span className="hint">as you want it on your shelf</span>
+        <label>{tr("Title")} <span className="hint">{tr("as you want it on your shelf")}</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} required /></label>
-        <label>Original language
+        <label>{tr("Original language")}
           <select value={lang} onChange={(e) => setLang(e.target.value as SourceLang)} required>
-            <option value="" disabled>Choose a language</option>
-            <option value="ja">Japanese</option><option value="zh">Chinese</option><option value="ko">Korean</option>
+            <option value="" disabled>{tr("Choose a language")}</option>
+            <option value="ja">{tr("Japanese")}</option><option value="zh">{tr("Chinese")}</option><option value="ko">{tr("Korean")}</option>
           </select></label>
-        <label>Translate into {offered.length > 1 && <span className="hint">cannot be changed later</span>}
+        <label>{tr("Translate into")} {offered.length > 1 && <span className="hint">{tr("cannot be changed later")}</span>}
           <select value={target} onChange={(e) => setWish(e.target.value as TargetLang)}>
-            {offered.map((t) => <option key={t} value={t}>{TARGETS[t]}</option>)}
+            {offered.map((t) => <option key={t} value={t}>{tr(TARGETS[t])}</option>)}
           </select></label>
-        {p.warnings.map((w) => <p className="note" key={w}>{w}</p>)}
+        {p.warnings.map((w) => <p className="note" key={w}>{fromApp(w)}</p>)}
         <fieldset>
-          <legend>Chapters</legend>
-          <p className="hint">Untick anything you don't need, such as adverts. It stays in the original language.</p>
+          <legend>{tr("Chapters")}</legend>
+          <p className="hint">{tr("Untick anything you don't need, such as adverts. It stays in the original language.")}</p>
           <ol className="chapters">
             {p.chapters.map((c, i) => (
               <li key={i}><label>
                 <input type="checkbox" checked={!skip.has(i)} onChange={() => toggle(i)} />
-                <span>{c.title || "Untitled section"}</span>
-                <small>{count(c.characters, "character")}</small>
+                <span>{c.title || tr("Untitled section")}</span>
+                <small>{tr("{n} character|{n} characters", { n: c.characters })}</small>
               </label></li>
             ))}
           </ol>
         </fieldset>
         <Problem>{act.error}</Problem>
         <div className="row">
-          <button className="main" disabled={act.busy || chosen === 0}>{act.busy ? "Adding…" : "Add to my books"}</button>
-          <button type="button" onClick={() => go({ at: "library" })}>Cancel</button>
+          <button className="main" disabled={act.busy || chosen === 0}>{act.busy ? tr("Adding…") : tr("Add to my books")}</button>
+          <button type="button" onClick={() => go({ at: "library" })}>{tr("Cancel")}</button>
         </div>
       </form>
     </main>

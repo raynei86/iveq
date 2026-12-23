@@ -1,8 +1,9 @@
+import { fromApp, joined, tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ExportCheck } from "../bindings";
 import { call } from "../ipc/client";
-import { client, count, explain } from "../lib/state";
+import { client, explain } from "../lib/state";
 import { Drawer, Problem, useAction } from "./basics";
 
 /** `editor` opens a passage; it is given when every part needs approval. */
@@ -16,22 +17,22 @@ export function Export({ close, editor }: { close: () => void; editor?: (chapter
   });
   const c = check.data;
   return (
-    <Drawer title="Save as EPUB" onClose={close}>
+    <Drawer title={tr("Save as EPUB")} onClose={close}>
       <Problem>{check.error && explain(check.error)}</Problem>
       {path ? <>
-        <p className="good" role="status">Saved to {path}</p>
-        <div className="row"><button className="main" onClick={() => void call("export_reveal", {})}>Show in folder</button><button onClick={close}>Close</button></div>
+        <p className="good" role="status">{tr("Saved to {path}", { path })}</p>
+        <div className="row"><button className="main" onClick={() => void call("export_reveal", {})}>{tr("Show in folder")}</button><button onClick={close}>{tr("Close")}</button></div>
       </> : c && (editor && c.blockers.length > 0 ? <Waiting c={c} open={editor} busy={act.busy} error={act.error} save={() => void save(true)} /> : c.blockers.length > 0 ? <>
-        <p>{count(c.blockers.length, "part")} of this book {c.blockers.length === 1 ? "is" : "are"} not translated yet. You can save an unfinished draft. Those parts stay in the original language.</p>
+        <p>{joined([tr("{n} part of this book is not translated yet.|{n} parts of this book are not translated yet.", { n: c.blockers.length }), tr("You can save an unfinished draft. Those parts stay in the original language.")])}</p>
         <Problem>{act.error}</Problem>
-        <button className="main" disabled={act.busy} onClick={() => void save(true)}>Save a draft</button>
+        <button className="main" disabled={act.busy} onClick={() => void save(true)}>{tr("Save a draft")}</button>
       </> : <>
-        <p>{editor ? "Every part is approved." : "The whole book is translated."} The file works in e-readers and reading apps.</p>
-        {c.warnings.length > 0 && <p className="note">The glossary changed after {count(c.warnings.length, "part was", "parts were")} translated. You can save anyway.</p>}
-        {c.uncertain > 0 && <p className="note">{count(c.uncertain, "passage is", "passages are")} still uncertain. You can save anyway.</p>}
-        <p className="hint">This is a machine translation, so some mistakes may have gone unnoticed.</p>
+        <p>{joined([editor ? tr("Every part is approved.") : tr("The whole book is translated."), tr("The file works in e-readers and reading apps.")])}</p>
+        {c.warnings.length > 0 && <p className="note">{joined([tr("The glossary changed after {n} part was translated.|The glossary changed after {n} parts were translated.", { n: c.warnings.length }), tr("You can save anyway.")])}</p>}
+        {c.uncertain > 0 && <p className="note">{joined([tr("{n} passage is still uncertain.|{n} passages are still uncertain.", { n: c.uncertain }), tr("You can save anyway.")])}</p>}
+        <p className="hint">{tr("This is a machine translation, so some mistakes may have gone unnoticed.")}</p>
         <Problem>{act.error}</Problem>
-        <button className="main" disabled={act.busy} onClick={() => void save(false)}>{act.busy ? "Saving…" : c.uncertain > 0 ? `Save with ${count(c.uncertain, "uncertain passage")}` : "Save the book"}</button>
+        <button className="main" disabled={act.busy} onClick={() => void save(false)}>{act.busy ? tr("Saving…") : c.uncertain > 0 ? tr("Save with {n} uncertain passage|Save with {n} uncertain passages", { n: c.uncertain }) : tr("Save the book")}</button>
       </>)}
     </Drawer>
   );
@@ -49,13 +50,13 @@ function Waiting({ c, open, busy, error, save }: { c: ExportCheck; open: (chapte
   }
   const list = [...chapters];
   return <>
-    <p>{count(c.blockers.length, "part is", "parts are")} not ready. Approve {c.blockers.length === 1 ? "it" : "them"} first, or save a draft.</p>
+    <p>{tr("{n} part is not ready. Approve it first, or save a draft.|{n} parts are not ready. Approve them first, or save a draft.", { n: c.blockers.length })}</p>
     <ul className="plain">{list.slice(0, 30).map(([id, x]) => (
-      <li key={id}><button className="card" onClick={() => open(id)}><strong>{id === "ch00" ? "Titles and contents" : `Chapter ${Number(id.slice(2))}`}</strong><small>{count(x.n, "part")}. {[...x.why].join(" ")}</small></button></li>
+      <li key={id}><button className="card" onClick={() => open(id)}><strong>{id === "ch00" ? tr("Titles and contents") : tr("Chapter {n}", { n: Number(id.slice(2)) })}</strong><small>{joined([tr("{n} part.|{n} parts.", { n: x.n }), ...[...x.why].map(fromApp)])}</small></button></li>
     ))}</ul>
-    {list.length > 30 && <p className="hint">And {count(list.length - 30, "more chapter")}. The list of chapters can show only those that are not approved.</p>}
-    <label className="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /><span>Save a draft anyway. Its title will say that it is a draft, and untranslated parts stay in the original language.</span></label>
+    {list.length > 30 && <p className="hint">{joined([tr("And {n} more chapter.|And {n} more chapters.", { n: list.length - 30 }), tr("The list of chapters can show only those that are not approved.")])}</p>}
+    <label className="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /><span>{tr("Save a draft anyway. Its title will say that it is a draft, and untranslated parts stay in the original language.")}</span></label>
     <Problem>{error}</Problem>
-    <button disabled={busy || !sure} onClick={save}>Save a draft</button>
+    <button disabled={busy || !sure} onClick={save}>{tr("Save a draft")}</button>
   </>;
 }

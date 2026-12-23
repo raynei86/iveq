@@ -1,3 +1,4 @@
+import { type Key, listed, tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ModelInfo, ProviderConfig, ProviderKind } from "../bindings";
@@ -6,7 +7,7 @@ import { client, explain, useProviders, useStages } from "../lib/state";
 import { Problem, useAction } from "../parts/basics";
 import { LocalModels } from "../parts/LocalModels";
 
-interface Service { kind: ProviderKind; name: string; about: string; url: string; link?: "opencode_keys" | "deepseek_keys" | "ollama_download"; linkText?: string }
+interface Service { kind: ProviderKind; name: Key; about: Key; url: string; link?: "opencode_keys" | "deepseek_keys" | "ollama_download"; linkText?: Key }
 const SERVICES: Service[] = [
   { kind: "opencode", name: "OpenCode", about: "One account for many models. Pay only for what you use.", url: "https://opencode.ai/inference/openai/v1", link: "opencode_keys", linkText: "Get a key from OpenCode" },
   { kind: "deepseek", name: "DeepSeek", about: "Low prices. Costs double during Chinese office hours.", url: "https://api.deepseek.com", link: "deepseek_keys", linkText: "Get a key from DeepSeek" },
@@ -17,10 +18,10 @@ const SERVICES: Service[] = [
 
 /** What a 225,000-character novel would cost, from the use measured in real runs. */
 export function novelPrice(m: ModelInfo, careful: boolean): string {
-  if (m.inputPrice === null || m.outputPrice === null) return "price unknown";
+  if (m.inputPrice === null || m.outputPrice === null) return tr("price unknown");
   const dollars = 0.225 * (6.4 * m.inputPrice + (careful ? 7 : 2) * m.outputPrice);
-  if (dollars === 0) return "free";
-  return `about $${dollars < 1 ? dollars.toFixed(1) : Math.round(dollars)} a novel`;
+  if (dollars === 0) return tr("free");
+  return tr("about ${n} a novel", { n: dollars < 1 ? dollars.toFixed(1) : String(Math.round(dollars)) });
 }
 
 export function Setup({ back }: { back: () => void }) {
@@ -89,15 +90,15 @@ function Form({ providers, current, back }: { providers: ProviderConfig[]; curre
 
   return (
     <main className="page narrow">
-      <header className="page-head"><h1>Translation service</h1><button onClick={back}>Back</button></header>
-      <p>An AI model translates your book. Use an online service, which you pay directly, or run a free model on this computer.</p>
+      <header className="page-head"><h1>{tr("Translation service")}</h1><button onClick={back}>{tr("Back")}</button></header>
+      <p>{tr("An AI model translates your book. Use an online service, which you pay directly, or run a free model on this computer.")}</p>
       <fieldset>
-        <legend>Choose a service</legend>
+        <legend>{tr("Choose a service")}</legend>
         <div className="choices">
           {SERVICES.map((s) => (
             <label key={s.kind} className="choice">
               <input type="radio" name="service" checked={kind === s.kind} onChange={() => choose(s.kind)} />
-              <span><strong>{s.name}</strong><small>{s.about}</small></span>
+              <span><strong>{tr(s.name)}</strong><small>{tr(s.about)}</small></span>
             </label>
           ))}
         </div>
@@ -106,39 +107,39 @@ function Form({ providers, current, back }: { providers: ProviderConfig[]; curre
       {service && kind !== "local" && (
         <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
           {kind === "openai_compatible" && (
-            <label>Address<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/v1" required /></label>
+            <label>{tr("Address")}<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/v1" required /></label>
           )}
           {!ollama && <>
-            <label>API key <span className="hint">a password that lets iveq use your account</span>
+            <label>{tr("API key")} <span className="hint">{tr("a password that lets iveq use your account")}</span>
               <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)}
-                placeholder={saved?.hasKey ? "A key is saved. Enter a new one to replace it." : ""} required={!saved?.hasKey && kind !== "openai_compatible"} /></label>
+                placeholder={saved?.hasKey ? tr("A key is saved. Enter a new one to replace it.") : ""} required={!saved?.hasKey && kind !== "openai_compatible"} /></label>
             <label className="tick"><input type="checkbox" checked={forget} onChange={(e) => setForget(e.target.checked)} />
-              <span>Forget the key when I close iveq</span></label>
+              <span>{tr("Forget the key when I close iveq")}</span></label>
           </>}
           <Problem>{connect.error}</Problem>
           <div className="row">
-            <button className={ready && !key ? "" : "main"} disabled={connect.busy}>{connect.busy ? "Saving…" : ollama ? "Connect" : "Save key"}</button>
-            {service.link && <button type="button" className="link" onClick={() => void call("link_open", { link: service.link! })}>{service.linkText}</button>}
+            <button className={ready && !key ? "" : "main"} disabled={connect.busy}>{connect.busy ? tr("Saving…") : ollama ? tr("Connect") : tr("Save key")}</button>
+            {service.link && <button type="button" className="link" onClick={() => void call("link_open", { link: service.link! })}>{tr(service.linkText!)}</button>}
           </div>
         </form>
       )}
       {ready && (
         <form onSubmit={(e) => { e.preventDefault(); void test(); }}>
-          {models.isLoading && <p>Loading models…</p>}
+          {models.isLoading && <p>{tr("Loading models…")}</p>}
           <Problem>{models.error && explain(models.error)}</Problem>
-          {models.isSuccess && list.length === 0 && <p className="note">{ollama ? "Ollama has no models yet. Download one in Ollama first." : "This service offers no models iveq can use."}</p>}
+          {models.isSuccess && list.length === 0 && <p className="note">{ollama ? tr("Ollama has no models yet. Download one in Ollama first.") : tr("This service offers no models iveq can use.")}</p>}
           {picked && <>
-            <label>Model
+            <label>{tr("Model")}
               <select value={picked.id} onChange={(e) => { setModel(e.target.value); setDone(false); }}>
-                {list.map((m) => <option key={m.id} value={m.id}>{m.name}{m.recommended ? " (recommended)" : ""}, {novelPrice(m, careful)}</option>)}
+                {list.map((m) => <option key={m.id} value={m.id}>{listed([m.name + (m.recommended ? tr(" (recommended)") : ""), novelPrice(m, careful)])}</option>)}
               </select></label>
             <label className="tick"><input type="checkbox" checked={careful} onChange={(e) => { setCareful(e.target.checked); setDone(false); }} />
-              <span>Check the translation carefully <small>Finds more mistakes, but makes up most of the cost.</small></span></label>
+              <span>{tr("Check the translation carefully")} <small>{tr("Finds more mistakes, but makes up most of the cost.")}</small></span></label>
             <Problem>{finish.error}</Problem>
             {done ? (
-              <div className="row"><p className="good" role="status">It works. You are ready to translate.</p><button type="button" className="main" onClick={back}>Continue</button></div>
+              <div className="row"><p className="good" role="status">{tr("It works. You are ready to translate.")}</p><button type="button" className="main" onClick={back}>{tr("Continue")}</button></div>
             ) : (
-              <button className="main" disabled={finish.busy || connect.busy || key !== ""}>{finish.busy ? "Testing…" : "Test and use this"}</button>
+              <button className="main" disabled={finish.busy || connect.busy || key !== ""}>{finish.busy ? tr("Testing…") : tr("Test and use this")}</button>
             )}
           </>}
         </form>

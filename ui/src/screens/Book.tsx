@@ -1,9 +1,10 @@
+import { tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Place } from "../App";
 import type { ChapterNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
-import { client, count, explain, forgetBook, useBook, useChapter, useLive } from "../lib/state";
+import { client, explain, forgetBook, useBook, useChapter, useLive } from "../lib/state";
 import { Target, useTarget } from "../lib/target";
 import { useLook } from "../lib/look";
 import { chapterOf, lastPlace, placeIn, remember } from "../lib/place";
@@ -47,16 +48,16 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
   useEffect(() => { if (view === "editor") { setChapter(null); setTarget(null); } }, [view]);
   useReading(open, started && book.data?.view === "reader");
 
-  if (book.error) return <main className="page narrow"><Problem>{explain(book.error)}</Problem><button onClick={back}>Back to your books</button></main>;
-  if (!book.data) return <main className="page"><p>Opening…</p></main>;
+  if (book.error) return <main className="page narrow"><Problem>{explain(book.error)}</Problem><button onClick={back}>{tr("Back to your books")}</button></main>;
+  if (!book.data) return <main className="page"><p>{tr("Opening…")}</p></main>;
   const b = book.data;
   if (b.view === "editor") return <Target value={b.targetLang}><Workspace book={b} back={back} setup={setup} /></Target>;
   const shown = b.chapters.find((c) => c.id === open);
 
   return (
     <Target value={b.targetLang}><div className="reader">
-      <nav aria-label="Chapters">
-        <button className="quiet" onClick={back}>Your books</button>
+      <nav aria-label={tr("Chapters")}>
+        <button className="quiet" onClick={back}>{tr("Your books")}</button>
         <h1>{b.title}</h1>
         <AddChapters />
         <ol>
@@ -65,8 +66,8 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
             return (
               <li key={c.id}>
                 <button aria-current={c.id === open ? "page" : undefined} className={state} onClick={() => show(c.id)}>
-                  <span lang={c.translatedTitle ? b.targetLang : "und"}>{c.translatedTitle ?? c.title ?? `Section ${c.ordinal}`}</span>
-                  {state !== "ready" && <small>{state === "working" ? "in progress" : "not yet"}</small>}
+                  <span lang={c.translatedTitle ? b.targetLang : "und"}>{c.translatedTitle ?? c.title ?? tr("Section {n}", { n: c.ordinal })}</span>
+                  {state !== "ready" && <small>{state === "working" ? tr("in progress") : tr("not yet")}</small>}
                 </button>
               </li>
             );
@@ -79,8 +80,8 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
           <StatusBar book={b} started={started} openQuestions={() => setPanel("questions")} openSeries={() => setPanel("series")} setup={setup} />
         </div>
         <div className="content">
-          {shown && started && isFar(b, shown) ? <FarAhead key={shown.id} book={b} chapter={shown} /> : open ? <Chapter book={id} chapter={open} target={target} start={place} show={show} /> : job ? <p className="start">{reading ? "Reading the earlier volumes first. After that, you can check the names iveq found." : "Translating the first chapter. It will appear here."}</p>
-            : b.resumableJob?.pauseReason === "series_review" ? <p className="start">Nothing has been translated yet. The first chapter comes next.</p> : <StartPanel book={b} setup={setup} />}
+          {shown && started && isFar(b, shown) ? <FarAhead key={shown.id} book={b} chapter={shown} /> : open ? <Chapter book={id} chapter={open} target={target} start={place} show={show} /> : job ? <p className="start">{reading ? tr("Reading the earlier volumes first. After that, you can check the names iveq found.") : tr("Translating the first chapter. It will appear here.")}</p>
+            : b.resumableJob?.pauseReason === "series_review" ? <p className="start">{tr("Nothing has been translated yet. The first chapter comes next.")}</p> : <StartPanel book={b} setup={setup} />}
         </div>
       </div>
       {panel === "questions" && <Questions book={id} close={() => setPanel(null)} />}
@@ -95,15 +96,15 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
 function Tools({ b, setPanel, started }: { b: ProjectOverview; setPanel: (p: Panel) => void; started: boolean }) {
   const uncertain = b.chapters.reduce((n, c) => n + c.chunks.reduce((m, k) => m + k.openIssues, 0), 0);
   const act = useAction();
-  const view = <><ViewSwitch view="reader" /><span className="grow" /><button onClick={() => setPanel("look")}>Appearance</button></>;
+  const view = <><ViewSwitch view="reader" /><span className="grow" /><button onClick={() => setPanel("look")}>{tr("Appearance")}</button></>;
   if (!started) return <div className="tools">{view}</div>;
   return (
     <div className="tools">
       {view}
-      {b.openQuestions > 0 && <button onClick={() => setPanel("questions")}>{count(b.openQuestions, "question")}</button>}
-      {uncertain > 0 && <button onClick={() => setPanel("uncertain")}>Uncertain passages</button>}
-      <button onClick={() => void act.run(() => call("project_save_copy", {}))} title="A file you can open in iveq on another computer">Save a copy</button>
-      <button onClick={() => setPanel("export")}>Save as EPUB</button>
+      {b.openQuestions > 0 && <button onClick={() => setPanel("questions")}>{tr("{n} question|{n} questions", { n: b.openQuestions })}</button>}
+      {uncertain > 0 && <button onClick={() => setPanel("uncertain")}>{tr("Uncertain passages")}</button>}
+      <button onClick={() => void act.run(() => call("project_save_copy", {}))} title={tr("A file you can open in iveq on another computer")}>{tr("Save a copy")}</button>
+      <button onClick={() => setPanel("export")}>{tr("Save as EPUB")}</button>
       <Problem>{act.error}</Problem>
     </div>
   );
@@ -171,11 +172,11 @@ function Chapter({ book, chapter, target, start, show }: { book: string; chapter
         </Fragment>
       ))}
       {missing > 0 && (
-        <p className="rest">{job ? "The rest of this chapter is being translated." : missing === c.paragraphs.length ? "This chapter has not been translated yet." : "The rest of this chapter has not been translated yet."}</p>
+        <p className="rest">{job ? tr("The rest of this chapter is being translated.") : missing === c.paragraphs.length ? tr("This chapter has not been translated yet.") : tr("The rest of this chapter has not been translated yet.")}</p>
       )}
       <footer className="turn">
-        {c.previousId ? <button onClick={() => show(c.previousId!)}>Previous chapter</button> : <span />}
-        {c.nextId && <button onClick={() => show(c.nextId!)}>Next chapter</button>}
+        {c.previousId ? <button onClick={() => show(c.previousId!)}>{tr("Previous chapter")}</button> : <span />}
+        {c.nextId && <button onClick={() => show(c.nextId!)}>{tr("Next chapter")}</button>}
       </footer>
     </article>
   );

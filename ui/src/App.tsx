@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { IngestPreview } from "./bindings";
+import { useLang } from "./lib/i18n";
 import { Book } from "./screens/Book";
 import { Import } from "./screens/Import";
 import { Library } from "./screens/Library";
@@ -12,6 +13,7 @@ export type Place =
   | { at: "book"; id: string };
 
 export function App() {
+  useLang();
   const [place, go] = useState<Place>({ at: "library" });
   switch (place.at) {
     case "library": return <Library go={go} />;

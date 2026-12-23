@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import type { ChapterNode, ChunkNode, ChunkView, ParagraphView, TokenIssue } from "../bindings";
 import { findTokens } from "./tokens";
 
@@ -13,13 +14,15 @@ export function matches(c: ChapterNode, f: Filter): boolean {
   return f === "all" || c.chunks.length === 0 || c.chunks.some((k) => k.status !== "approved");
 }
 
+export const untouched = (c: ChapterNode) => !c.chunks.some(isDone);
+
 /** A few words beside a chapter's name. */
 export function summary(c: ChapterNode): string {
   const problems = c.chunks.filter(hasProblem).length;
-  if (c.chunks.length === 0 || !c.chunks.some(isDone)) return "not yet";
-  if (problems > 0) return problems === 1 ? "1 to check" : `${problems} to check`;
-  if (c.chunks.every((k) => k.status === "approved")) return "approved";
-  return c.chunks.every(isDone) ? "" : "in progress";
+  if (untouched(c)) return tr("not yet");
+  if (problems > 0) return tr("{n} to check", { n: problems });
+  if (c.chunks.every((k) => k.status === "approved")) return tr("approved");
+  return c.chunks.every(isDone) ? "" : tr("in progress");
 }
 
 export const needsPerson = (k: ChunkView, p: ParagraphView) =>

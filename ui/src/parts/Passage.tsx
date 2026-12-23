@@ -1,10 +1,11 @@
+import { type Key, joined, tr } from "../lib/i18n";
 import { useState } from "react";
 import type { NameChoice, NoteCategory, NoteOutcome, ReaderParagraph, RenamePreview } from "../bindings";
 import { call } from "../ipc/client";
-import { client, count } from "../lib/state";
+import { client } from "../lib/state";
 import { Problem, useAction } from "./basics";
 
-const REASONS: { id: NoteCategory; text: string }[] = [
+const REASONS: { id: NoteCategory; text: Key }[] = [
   { id: "wrong_name", text: "A name is wrong" },
   { id: "wrong_speaker", text: "The wrong person speaks or acts" },
   { id: "confusing", text: "It is confusing" },
@@ -16,8 +17,8 @@ export function Passage({ p, selected, select }: { p: ReaderParagraph; selected:
   const Tag = p.kind === "heading" ? "h2" : "p";
   return (
     <div id={p.id} className={`passage ${p.kind}${selected ? " selected" : ""}`}>
-      <Tag>{p.uncertain && <span className="unsure" title="iveq is not sure about this passage"><span className="sr">Uncertain: </span></span>}{p.text}</Tag>
-      <button className="handle" aria-expanded={selected} aria-label="Original and corrections" title="Original and corrections" onClick={select}>⋯</button>
+      <Tag>{p.uncertain && <span className="unsure" title={tr("iveq is not sure about this passage")}><span className="sr">{tr("Uncertain: ")}</span></span>}{p.text}</Tag>
+      <button className="handle" aria-expanded={selected} aria-label={tr("Original and corrections")} title={tr("Original and corrections")} onClick={select}>⋯</button>
       {selected && <Details p={p} close={select} />}
     </div>
   );
@@ -29,7 +30,7 @@ function Details({ p, close }: { p: ReaderParagraph; close: () => void }) {
     <aside>
       <blockquote>{p.source}</blockquote>
       {noting ? <Note p={p} close={close} /> : (
-        <div className="row"><button className="main" onClick={() => setNoting(true)}>Something's off</button><button onClick={close}>Close</button></div>
+        <div className="row"><button className="main" onClick={() => setNoting(true)}>{tr("Something's off")}</button><button onClick={close}>{tr("Close")}</button></div>
       )}
     </aside>
   );
@@ -48,25 +49,25 @@ function Note({ p, close }: { p: ReaderParagraph; close: () => void }) {
   });
   if (result?.fix === "rename") return <PickName choices={result.candidates} close={close} />;
   if (result?.fix === "needs_unlock") {
-    return <><p>You chose this version yourself. Replace it with a new translation?</p>
+    return <><p>{tr("You chose this version yourself. Replace it with a new translation?")}</p>
       <Problem>{act.error}</Problem>
-      <div className="row"><button className="main" disabled={act.busy} onClick={() => void send(true)}>{act.busy ? "Translating again…" : "Replace it"}</button><button onClick={close}>Keep mine</button></div></>;
+      <div className="row"><button className="main" disabled={act.busy} onClick={() => void send(true)}>{act.busy ? tr("Translating again…") : tr("Replace it")}</button><button onClick={close}>{tr("Keep mine")}</button></div></>;
   }
   if (result?.fix === "retranslated") return <Redone result={result} close={close} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <fieldset disabled={act.busy}>
-        <legend>What is wrong?</legend>
+        <legend>{tr("What is wrong?")}</legend>
         {REASONS.map((r) => (
-          <label className="tick" key={r.id}><input type="radio" name="reason" required checked={reason === r.id} onChange={() => setReason(r.id)} /><span>{r.text}</span></label>
+          <label className="tick" key={r.id}><input type="radio" name="reason" required checked={reason === r.id} onChange={() => setReason(r.id)} /><span>{tr(r.text)}</span></label>
         ))}
         {reason && reason !== "wrong_name" && (
-          <label>{reason === "other" ? "What should change?" : <>Anything to add? <span className="hint">optional</span></>}
+          <label>{reason === "other" ? tr("What should change?") : <>{tr("Anything to add?")} <span className="hint">{tr("optional")}</span></>}
             <textarea rows={2} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} required={reason === "other"} /></label>
         )}
       </fieldset>
       <Problem>{act.error}</Problem>
-      <div className="row"><button className="main" disabled={act.busy || !reason}>{act.busy ? "Translating again…" : reason === "wrong_name" ? "Next" : "Translate it again"}</button><button type="button" onClick={close}>Cancel</button></div>
+      <div className="row"><button className="main" disabled={act.busy || !reason}>{act.busy ? tr("Translating again…") : reason === "wrong_name" ? tr("Next") : tr("Translate it again")}</button><button type="button" onClick={close}>{tr("Cancel")}</button></div>
     </form>
   );
 }
@@ -74,7 +75,7 @@ function Note({ p, close }: { p: ReaderParagraph; close: () => void }) {
 function Redone({ result, close }: { result: Extract<NoteOutcome, { fix: "retranslated" }>; close: () => void }) {
   const act = useAction();
   const [toneSet, setToneSet] = useState(false);
-  if (!result.changed) return <><p>iveq could not make a better version. The text is unchanged.</p><button onClick={close}>Close</button></>;
+  if (!result.changed) return <><p>{tr("iveq could not make a better version. The text is unchanged.")}</p><button onClick={close}>{tr("Close")}</button></>;
   const restore = () => act.run(async () => {
     await call("paragraph_restore", { versionId: result.previousVersion! });
     await client.invalidateQueries({ queryKey: ["chapter"] });
@@ -87,11 +88,11 @@ function Redone({ result, close }: { result: Extract<NoteOutcome, { fix: "retran
   });
   return (
     <>
-      <p role="status">This passage has been translated again. The new text is shown above.</p>
-      {result.suggestTone && (toneSet ? <p className="good">Chapters from now on will sound more relaxed.</p>
-        : <p>Several passages felt stiff to you. <button className="link" onClick={() => void loosen()}>Make the remaining chapters more relaxed</button></p>)}
+      <p role="status">{tr("This passage has been translated again. The new text is shown above.")}</p>
+      {result.suggestTone && (toneSet ? <p className="good">{tr("Chapters from now on will sound more relaxed.")}</p>
+        : <p>{tr("Several passages felt stiff to you.")} <button className="link" onClick={() => void loosen()}>{tr("Make the remaining chapters more relaxed")}</button></p>)}
       <Problem>{act.error}</Problem>
-      <div className="row"><button className="main" onClick={close}>Keep it</button>{result.previousVersion !== null && <button disabled={act.busy} onClick={() => void restore()}>Go back to the old version</button>}</div>
+      <div className="row"><button className="main" onClick={close}>{tr("Keep it")}</button>{result.previousVersion !== null && <button disabled={act.busy} onClick={() => void restore()}>{tr("Go back to the old version")}</button>}</div>
     </>
   );
 }
@@ -108,14 +109,14 @@ function PickName({ choices, close }: { choices: NameChoice[]; close: () => void
   return (
     <form onSubmit={(e) => { e.preventDefault(); void look(); }}>
       <fieldset>
-        <legend>Which name?</legend>
+        <legend>{tr("Which name?")}</legend>
         {choices.map((c) => <label className="tick" key={c.entryId}><input type="radio" name="name" checked={entry === c.entryId} onChange={() => setEntry(c.entryId)} /><span>{c.current} <small>{c.source}</small></span></label>)}
-        {choices.length > 0 && <label className="tick"><input type="radio" name="name" checked={entry === null} onChange={() => setEntry(null)} /><span>Another name</span></label>}
-        {entry === null && <label>As it is written now<input value={other} onChange={(e) => setOther(e.target.value)} required /></label>}
+        {choices.length > 0 && <label className="tick"><input type="radio" name="name" checked={entry === null} onChange={() => setEntry(null)} /><span>{tr("Another name")}</span></label>}
+        {entry === null && <label>{tr("As it is written now")}<input value={other} onChange={(e) => setOther(e.target.value)} required /></label>}
       </fieldset>
-      <label>It should be<input value={to} onChange={(e) => setTo(e.target.value)} required /></label>
+      <label>{tr("It should be")}<input value={to} onChange={(e) => setTo(e.target.value)} required /></label>
       <Problem>{act.error}</Problem>
-      <div className="row"><button className="main" disabled={act.busy}>Find it in the book</button><button type="button" onClick={close}>Cancel</button></div>
+      <div className="row"><button className="main" disabled={act.busy}>{tr("Find it in the book")}</button><button type="button" onClick={close}>{tr("Cancel")}</button></div>
     </form>
   );
 }
@@ -127,16 +128,19 @@ export function ConfirmRename({ preview: p, close, cancel }: { preview: RenamePr
   const apply = () => act.run(async () => { setUndo(await call("rename_apply", { previewId: p.previewId })); await refresh(); });
   const revert = () => act.run(async () => { await call("rename_undo", { renameId: undo! }); await refresh(); close(); });
   if (undo) {
-    return <><p className="good" role="status">Changed “{p.from}” to “{p.to}” in {count(p.matches.length, "passage")}.</p><Problem>{act.error}</Problem>
-      <div className="row"><button className="main" onClick={close}>Done</button><button disabled={act.busy} onClick={() => void revert()}>Undo</button></div></>;
+    return <><p className="good" role="status">{tr("Changed “{from}” to “{to}” in {n} passage.|Changed “{from}” to “{to}” in {n} passages.", { from: p.from, to: p.to, n: p.matches.length })}</p><Problem>{act.error}</Problem>
+      <div className="row"><button className="main" onClick={close}>{tr("Done")}</button><button disabled={act.busy} onClick={() => void revert()}>{tr("Undo")}</button></div></>;
   }
-  if (p.matches.length === 0) return <><p>“{p.from}” does not appear in the translated text.</p><button onClick={cancel}>Back</button></>;
+  if (p.matches.length === 0) return <><p>{tr("“{from}” does not appear in the translated text.", { from: p.from })}</p><button onClick={cancel}>{tr("Back")}</button></>;
   return (
     <>
-      <p>Change “{p.from}” to “{p.to}” in {count(p.matches.length, "passage")}?{p.lockedSkipped > 0 && ` ${count(p.lockedSkipped, "passage")} you changed yourself will be left alone.`}</p>
+      <p>{joined([
+        tr("Change “{from}” to “{to}” in {n} passage?|Change “{from}” to “{to}” in {n} passages?", { from: p.from, to: p.to, n: p.matches.length }),
+        p.lockedSkipped > 0 && tr("{n} passage you changed yourself will be left alone.|{n} passages you changed yourself will be left alone.", { n: p.lockedSkipped }),
+      ])}</p>
       <ul className="samples">{p.matches.slice(0, 3).map((m) => <li key={m.paragraphId}>{around(m.after, p.to)}</li>)}</ul>
       <Problem>{act.error}</Problem>
-      <div className="row"><button className="main" disabled={act.busy} onClick={() => void apply()}>Change all</button><button onClick={cancel}>Back</button></div>
+      <div className="row"><button className="main" disabled={act.busy} onClick={() => void apply()}>{tr("Change all")}</button><button onClick={cancel}>{tr("Back")}</button></div>
     </>
   );
 }

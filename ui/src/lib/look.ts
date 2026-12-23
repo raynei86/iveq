@@ -1,3 +1,4 @@
+import type { Key } from "./i18n";
 import { useSyncExternalStore } from "react";
 
 export const SIZES = [80, 90, 100, 110, 125, 140, 160, 180];
@@ -5,7 +6,7 @@ export const LOOKS = {
   theme: { system: "Same as this computer", light: "Light", sepia: "Sepia", dark: "Dark" },
   font: { book: "Book", plain: "Plain" },
   width: { narrow: "Narrow", medium: "Medium", wide: "Wide" },
-} as const;
+} as const satisfies Record<string, Record<string, Key>>;
 type Choice = { [K in keyof typeof LOOKS]: keyof (typeof LOOKS)[K] };
 export type Look = Choice & { size: number };
 

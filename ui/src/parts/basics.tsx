@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { explain } from "../lib/state";
 
@@ -27,7 +28,7 @@ export function Drawer({ title, onClose, wide, slim, children }: { title: string
     <dialog ref={box} className={`drawer${wide ? " wide" : ""}${slim ? " slim" : ""}`} aria-label={title} onClose={onClose}
       onClick={(e) => { if (e.target === box.current) box.current.close(); }}>
       <div className="drawer-body">
-        <header><h2>{title}</h2><button className="quiet" onClick={() => box.current?.close()}>Close</button></header>
+        <header><h2>{title}</h2><button className="quiet" onClick={() => box.current?.close()}>{tr("Close")}</button></header>
         {children}
       </div>
     </dialog>

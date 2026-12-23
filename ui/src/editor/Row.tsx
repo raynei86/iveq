@@ -1,6 +1,7 @@
+import { currentLang, type Key, fromApp, listed, rich, showDate, tr } from "../lib/i18n";
 import { useTarget } from "../lib/target";
 import { useEffect, useRef, useState } from "react";
-import type { AppError, ChunkView, ParagraphView, QaIssue, ReviewComment, TokenBadge, TokenIssue } from "../bindings";
+import type { AppError, ChunkView, ParagraphView, QaIssue, ReviewComment, TextOrigin, TokenBadge, TokenIssue } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
 import { Problem, useAction } from "../parts/basics";
@@ -8,14 +9,14 @@ import { Field, type FieldHandle } from "./Field";
 import { drafts, insertion, repairs, withoutToken } from "./logic";
 import { findTokens } from "./tokens";
 
-const REMARKS: Record<string, string> = {
+const REMARKS: Record<string, Key> = {
   mistranslation: "Wrong meaning", omission: "Something is missing", glossary_violation: "Does not follow the glossary",
   unnatural_dialogue: "Unnatural dialogue", cadence: "Rhythm", tone_drift: "Tone",
   all_paragraphs_present: "Not translated", tokens_valid: "Damaged formatting", no_source_script_leak: "Left in the original script", length_ratio_ok: "Unusual length",
 };
 export type Mode = "read" | "edit" | "comment" | "history";
 const refresh = () => Promise.all(["rows", "tree"].map((k) => client.invalidateQueries({ queryKey: [k] })));
-const labels = (t: TokenBadge[]) => Object.fromEntries(t.map((b) => [b.token, b.label]));
+const labels = (t: TokenBadge[]) => Object.fromEntries(t.map((b) => [b.token, fromApp(b.label)]));
 
 /** Stored text with its formatting shown as badges. */
 export function Marked({ text, tokens }: { text: string; tokens: TokenBadge[] }) {
@@ -23,7 +24,7 @@ export function Marked({ text, tokens }: { text: string; tokens: TokenBadge[] })
   const out: React.ReactNode[] = [];
   let at = 0;
   for (const t of findTokens(text)) {
-    out.push(text.slice(at, t.from), <span key={t.from} className={`tok tok-${t.role}`}>{t.role === "close" ? "›" : `${names[t.id] ?? "format"}${t.role === "open" ? "‹" : ""}`}</span>);
+    out.push(text.slice(at, t.from), <span key={t.from} className={`tok tok-${t.role}`}>{t.role === "close" ? "›" : `${names[t.id] ?? fromApp("style")}${t.role === "open" ? "‹" : ""}`}</span>);
     at = t.to;
   }
   return <>{out}{text.slice(at)}</>;
@@ -39,24 +40,24 @@ export function Row({ book, part, p, active, mode, select, setMode, approve }: P
   const draft = active || p.translatedText !== null ? drafts.get(book, p.id) : null;
   const classes = ["pair", p.kind, active && "active", p.issues.some((i) => i.severity === "major") && part.status !== "approved" && "flagged"].filter(Boolean).join(" ");
   return (
-    <div id={p.id} className={classes} role="group" aria-label={`Passage ${p.id.split("_p")[1]}`} tabIndex={active ? 0 : -1} onFocus={() => { if (!active) select(); }}>
+    <div id={p.id} className={classes} role="group" aria-label={tr("Passage {n}", { n: p.id.split("_p")[1]! })} tabIndex={active ? 0 : -1} onFocus={() => { if (!active) select(); }}>
       <p className="source" lang="und"><Marked text={p.sourceText} tokens={p.tokens} /></p>
       <div className="target" lang={lang}>
         {mode === "edit" ? <Edit book={book} p={p} close={() => setMode("read")} approve={approve} /> : (
           <p onClick={() => { if (window.getSelection()?.isCollapsed !== false) { select(); setMode("edit"); } }}>
-            {p.translatedText === null ? <span className="hint">{part.status === "qa_failed_deterministic" ? "Could not be translated" : "Not translated yet"}</span> : <Marked text={p.translatedText} tokens={p.tokens} />}
+            {p.translatedText === null ? <span className="hint">{part.status === "qa_failed_deterministic" ? tr("Could not be translated") : tr("Not translated yet")}</span> : <Marked text={p.translatedText} tokens={p.tokens} />}
           </p>
         )}
-        {(p.humanEdited || draft) && mode !== "edit" && <small className="marks">{p.humanEdited && "Your text"}{p.humanEdited && draft && ", "}{draft && "unsaved draft"}</small>}
+        {(p.humanEdited || draft) && mode !== "edit" && <small className="marks">{listed([p.humanEdited && tr("Your text"), draft && tr("unsaved draft")])}</small>}
         {part.status !== "approved" && p.issues.map((i) => <Issue key={i.id} i={i} p={p} />)}
         {p.comments.map((c) => <Comment key={c.id} c={c} p={p} />)}
         {mode === "comment" && <AddComment p={p} close={() => setMode("read")} />}
         {mode === "history" && <History p={p} close={() => setMode("read")} />}
         {active && mode === "read" && (
           <div className="row small">
-            <button onClick={() => setMode("edit")}>{draft ? "Continue editing" : "Edit"}</button>
-            {part.id !== part.chapterId && <button onClick={() => setMode("comment")}>Comment</button>}
-            {p.revision > 1 && <button onClick={() => setMode("history")}>Earlier versions</button>}
+            <button onClick={() => setMode("edit")}>{draft ? tr("Continue editing") : tr("Edit")}</button>
+            {part.id !== part.chapterId && <button onClick={() => setMode("comment")}>{tr("Comment")}</button>}
+            {p.revision > 1 && <button onClick={() => setMode("history")}>{tr("Earlier versions")}</button>}
           </div>
         )}
       </div>
@@ -104,22 +105,22 @@ function Edit({ book, p, close, approve }: { book: string; p: ParagraphView; clo
       <Field ref={field} text={start.text} labels={names} onChange={setText} onSave={() => void save()} onSaveAndApprove={() => void save(approve)} onLeave={close} />
       {conflict && (
         <div className="notice" role="alert">
-          <p>This passage changed while you were editing. It now reads:</p>
+          <p>{tr("This passage changed while you were editing. It now reads:")}</p>
           <blockquote><Marked text={p.translatedText ?? ""} tokens={p.tokens} /></blockquote>
-          <div className="row small"><button onClick={() => setBase(p.revision)}>Keep editing mine</button><button onClick={discard}>Use this one</button></div>
+          <div className="row small"><button onClick={() => setBase(p.revision)}>{tr("Keep editing mine")}</button><button onClick={discard}>{tr("Use this one")}</button></div>
         </div>
       )}
       {repairs(issues, text).map((r) => {
         const badge = p.tokens.find((t) => t.token === r.token);
         return r.fix === "insert" && badge
-          ? <p className="note" key={r.token}>The “{badge.label}” badge is missing. <button className="link" onClick={() => field.current!.insert((s) => insertion(r.token, badge.paired, s))}>Insert it here</button></p>
-          : <p className="note" key={r.token}>A “{badge?.label ?? "format"}” badge is damaged or in the wrong place. <button className="link" onClick={() => field.current!.replace(withoutToken(text, r.token))}>Take it out</button></p>;
+          ? <p className="note" key={r.token}>{rich("The “{label}” badge is missing. {link}", { label: fromApp(badge.label), link: <button className="link" onClick={() => field.current!.insert((s) => insertion(r.token, badge.paired, s))}>{tr("Insert it here")}</button> })}</p>
+          : <p className="note" key={r.token}>{rich("A “{label}” badge is damaged or in the wrong place. {link}", { label: fromApp(badge?.label ?? "style"), link: <button className="link" onClick={() => field.current!.replace(withoutToken(text, r.token))}>{tr("Take it out")}</button> })}</p>;
       })}
       <Problem>{act.error}</Problem>
       <div className="row small">
-        <button className="main" disabled={act.busy || conflict || issues.length > 0} onClick={() => void save()}>Save</button>
-        <button disabled={act.busy || conflict || issues.length > 0} onClick={() => void save(approve)}>Save and approve part</button>
-        <button className="quiet" onClick={discard}>Discard</button>
+        <button className="main" disabled={act.busy || conflict || issues.length > 0} onClick={() => void save()}>{tr("Save")}</button>
+        <button disabled={act.busy || conflict || issues.length > 0} onClick={() => void save(approve)}>{tr("Save and approve part")}</button>
+        <button className="quiet" onClick={discard}>{tr("Discard")}</button>
       </div>
     </div>
   );
@@ -131,13 +132,13 @@ function Issue({ i, p }: { i: QaIssue; p: ParagraphView }) {
   const dismiss = () => act.run(async () => { await call("issue_dismiss", { issueId: i.id }); await refresh(); });
   return (
     <div className={`remark ${i.severity}`}>
-      <p><strong>{REMARKS[i.category] ?? i.category}.</strong> {i.explanation}</p>
+      <p><strong>{REMARKS[i.category] ? tr(REMARKS[i.category]!) : i.category}{currentLang() === "en" ? "." : "："}</strong> {fromApp(i.explanation)}</p>
       {i.suggestedRevision && <blockquote><Marked text={i.suggestedRevision} tokens={p.tokens} /></blockquote>}
       <Problem>{act.error}</Problem>
       {p.translatedText !== null && (
         <div className="row small">
-          {i.canAccept && <button disabled={act.busy} onClick={() => void accept()}>Use this text</button>}
-          <button disabled={act.busy} onClick={() => void dismiss()}>It is fine as it is</button>
+          {i.canAccept && <button disabled={act.busy} onClick={() => void accept()}>{tr("Use this text")}</button>}
+          <button disabled={act.busy} onClick={() => void dismiss()}>{tr("It is fine as it is")}</button>
         </div>
       )}
     </div>
@@ -154,9 +155,9 @@ function CommentForm({ start, submit, close }: { start: string; submit: (body: s
         if (e.key === "Escape") { e.stopPropagation(); close(); }
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && body.trim()) { e.preventDefault(); e.stopPropagation(); void send(); }
       }}>
-      <label>What should change?<textarea autoFocus rows={2} maxLength={1000} required value={body} onChange={(e) => setBody(e.target.value)} /></label>
+      <label>{tr("What should change?")}<textarea autoFocus rows={2} maxLength={1000} required value={body} onChange={(e) => setBody(e.target.value)} /></label>
       <Problem>{act.error}</Problem>
-      <div className="row small"><button className="main" disabled={act.busy}>Save comment</button><button type="button" onClick={close}>Cancel</button></div>
+      <div className="row small"><button className="main" disabled={act.busy}>{tr("Save comment")}</button><button type="button" onClick={close}>{tr("Cancel")}</button></div>
     </form>
   );
 }
@@ -170,10 +171,10 @@ function Comment({ c, p }: { c: ReviewComment; p: ParagraphView }) {
   if (editing) return <CommentForm start={c.body} close={() => setEditing(false)} submit={(body) => call("comment_update", { id: c.id, body })} />;
   return (
     <div className="remark comment">
-      <p><strong>Your comment.</strong> {c.body}</p>
-      {p.humanEdited && <p className="hint">You wrote this text yourself, so translating again leaves it alone. <button className="link" onClick={() => void run(() => call("paragraph_unlock", { paragraphId: p.id }))}>Let iveq replace it</button></p>}
+      <p><strong>{tr("Your comment")}{currentLang() === "en" ? "." : "："}</strong> {c.body}</p>
+      {p.humanEdited && <p className="hint">{tr("You wrote this text yourself, so translating again leaves it alone.")} <button className="link" onClick={() => void run(() => call("paragraph_unlock", { paragraphId: p.id }))}>{tr("Let iveq replace it")}</button></p>}
       <Problem>{act.error}</Problem>
-      <div className="row small"><button onClick={() => setEditing(true)}>Edit comment</button><button disabled={act.busy} onClick={() => void run(() => call("comment_delete", { id: c.id }))}>Delete comment</button></div>
+      <div className="row small"><button onClick={() => setEditing(true)}>{tr("Edit comment")}</button><button disabled={act.busy} onClick={() => void run(() => call("comment_delete", { id: c.id }))}>{tr("Delete comment")}</button></div>
     </div>
   );
 }
@@ -185,14 +186,14 @@ function History({ p, close }: { p: ParagraphView; close: () => void }) {
   const load = () => call("paragraph_history", { paragraphId: p.id });
   useEffect(() => { load().then(setList, (e: unknown) => setError(explain(e))); }, [p.revision]);
   const use = (versionId: number) => act.run(async () => { await call("paragraph_restore", { versionId }); await refresh(); close(); });
-  const by = { llm: "Translated", human: "You", suggestion: "Suggestion you accepted", memory: "Copied", rename: "Name changed" };
+  const by: Record<TextOrigin, Key> = { llm: "Translated", human: "You", suggestion: "Suggestion you accepted", memory: "Copied", rename: "Name changed" };
   return (
     <div className="versions">
       <Problem>{error ?? act.error}</Problem>
       {list?.slice(1).map((v) => (
-        <div key={v.id}><small>{by[v.origin]}, {new Date(v.createdAt).toLocaleString()}</small><p>{v.text}</p><button disabled={act.busy} onClick={() => void use(v.id)}>Use this version</button></div>
+        <div key={v.id}><small>{listed([tr(by[v.origin]), showDate(v.createdAt)])}</small><p>{v.text}</p><button disabled={act.busy} onClick={() => void use(v.id)}>{tr("Use this version")}</button></div>
       ))}
-      <button onClick={close}>Close</button>
+      <button onClick={close}>{tr("Close")}</button>
     </div>
   );
 }

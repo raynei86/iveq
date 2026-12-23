@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useTarget } from "../lib/target";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorState, Prec } from "@codemirror/state";
@@ -41,7 +42,7 @@ export function Field(props: Props) {
           history(),
           keymap.of([...historyKeymap, ...defaultKeymap]),
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ "aria-label": "Translation", spellcheck: "true", lang }),
+          EditorView.contentAttributes.of({ "aria-label": tr("Translation"), spellcheck: "true", lang }),
           // Pasted line breaks become spaces: a passage is one paragraph.
           EditorState.transactionFilter.of((tr) => {
             if (!tr.docChanged || tr.newDoc.lines === 1) return tr;

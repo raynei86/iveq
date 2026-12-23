@@ -1,4 +1,6 @@
+import { type Key, currentLang, fromApp, rich, setLang, tr } from "../lib/i18n";
 import type { Place } from "../App";
+import type { SourceLang } from "../bindings";
 import { TARGETS } from "../lib/target";
 import { call } from "../ipc/client";
 import { client, useBooks, useLive, useStages } from "../lib/state";
@@ -6,7 +8,7 @@ import { useState } from "react";
 import { Appearance } from "../parts/Appearance";
 import { Problem, useAction } from "../parts/basics";
 
-const LANGUAGE = { ja: "Japanese", zh: "Chinese", ko: "Korean" } as const;
+export const LANGUAGE: Record<SourceLang, Key> = { ja: "Japanese", zh: "Chinese", ko: "Korean" };
 
 export function Library({ go }: { go: (p: Place) => void }) {
   const books = useBooks();
@@ -23,7 +25,7 @@ export function Library({ go }: { go: (p: Place) => void }) {
     if (id) { await client.invalidateQueries({ queryKey: ["books"] }); go({ at: "book", id }); }
   });
   const remove = (id: string, title: string) => {
-    if (confirm(`Delete “${title}” and its translation from iveq? Files you saved elsewhere are kept.`)) {
+    if (confirm(tr("Delete “{title}” and its translation from iveq? Files you saved elsewhere are kept.", { title }))) {
       void act.run(async () => { await call("project_delete", { projectId: id }); await client.invalidateQueries({ queryKey: ["books"] }); });
     }
   };
@@ -31,28 +33,28 @@ export function Library({ go }: { go: (p: Place) => void }) {
   return (
     <main className="page">
       <header className="page-head">
-        <h1>Your books</h1>
+        <h1>{tr("Your books")}</h1>
         <div className="row">
-          {list.length > 0 && <button className="main" onClick={add} disabled={act.busy}>Add a book</button>}
-          <button onClick={() => setLooking(true)}>Appearance</button>
-          <button onClick={() => go({ at: "setup", back: { at: "library" } })}>Translation service</button>
+          {list.length > 0 && <button className="main" onClick={add} disabled={act.busy}>{tr("Add a book")}</button>}
+          <button onClick={() => setLooking(true)}>{tr("Appearance")}</button>
+          <button onClick={() => go({ at: "setup", back: { at: "library" } })}>{tr("Translation service")}</button>
         </div>
       </header>
       <Problem>{act.error}</Problem>
       {books.isSuccess && list.length === 0 && (
         <section className="welcome">
-          <h2>Read Japanese, Chinese and Korean novels in English or Chinese</h2>
-          <p>Add a novel as an EPUB, TXT or HTML file. iveq translates it into English or Simplified Chinese, chapter by chapter, and you can read each chapter as soon as it is ready.</p>
-          <div className="row"><button className="main" onClick={add} disabled={act.busy}>{act.busy ? "Opening…" : "Add a book"}</button></div>
+          <h2>{tr("Read Japanese, Chinese and Korean novels in English or Chinese")}</h2>
+          <p>{tr("Add a novel as an EPUB, TXT or HTML file. iveq translates it into English or Simplified Chinese, chapter by chapter, and you can read each chapter as soon as it is ready.")}</p>
+          <div className="row"><button className="main" onClick={add} disabled={act.busy}>{act.busy ? tr("Opening…") : tr("Add a book")}</button></div>
           {stages.isSuccess && stages.data.length === 0 && (
-            <p className="hint">Translating needs an account with an AI service. You can look around first and <button className="link" onClick={() => go({ at: "setup", back: { at: "library" } })}>set that up</button> later.</p>
+            <p className="hint">{rich("Translating needs an account with an AI service. You can look around first and {link} later.", { link: <button className="link" onClick={() => go({ at: "setup", back: { at: "library" } })}>{tr("set that up")}</button> })}</p>
           )}
         </section>
       )}
       {list[0]?.reading && (
         <section className="continue">
-          <p><strong>{list[0].title}</strong><small>{list[0].reading}</small></p>
-          <button className="main" onClick={() => go({ at: "book", id: list[0]!.id })}>Continue reading</button>
+          <p><strong>{list[0].title}</strong><small>{fromApp(list[0].reading)}</small></p>
+          <button className="main" onClick={() => go({ at: "book", id: list[0]!.id })}>{tr("Continue reading")}</button>
         </section>
       )}
       <ul className="shelf">
@@ -62,16 +64,20 @@ export function Library({ go }: { go: (p: Place) => void }) {
             <li key={b.id}>
               <button className="book" onClick={() => go({ at: "book", id: b.id })}>
                 <strong>{b.title}</strong>
-                <span>{LANGUAGE[b.sourceLang]} to {TARGETS[b.targetLang]}</span>
+                <span>{tr("{from} to {to}", { from: tr(LANGUAGE[b.sourceLang]), to: tr(TARGETS[b.targetLang]) })}</span>
                 <span className="meter" aria-hidden="true"><i style={{ width: `${part * 100}%` }} /></span>
-                <span>{part === 0 ? "Not started" : part === 1 ? "Finished" : `${Math.floor(part * 100)}% translated`}</span>
+                <span>{part === 0 ? tr("Not started") : part === 1 ? tr("Finished") : tr("{n}% translated", { n: Math.floor(part * 100) })}</span>
               </button>
-              <button className="quiet" aria-label={`Delete ${b.title}`} disabled={!!job} title={job ? "Pause the translation first" : undefined} onClick={() => remove(b.id, b.title)}>Delete</button>
+              <button className="quiet" aria-label={tr("Delete {title}", { title: b.title })} disabled={!!job} title={job ? tr("Pause the translation first") : undefined} onClick={() => remove(b.id, b.title)}>{tr("Delete")}</button>
             </li>
           );
         })}
       </ul>
-      <footer><button className="link" onClick={openCopy}>Open a book copied from another computer</button></footer>
+      <footer className="row spread">
+        <button className="link" onClick={openCopy}>{tr("Open a book copied from another computer")}</button>
+        {/* Named in its own language, for someone who cannot read this one. */}
+        {currentLang() === "en" ? <button className="link" lang="zh-Hans" onClick={() => setLang("zh-Hans")}>中文</button> : <button className="link" lang="en" onClick={() => setLang("en")}>English</button>}
+      </footer>
       {looking && <Appearance close={() => setLooking(false)} />}
     </main>
   );

@@ -1,0 +1,128 @@
+// The whole app in Chinese: every screen is searched for forgotten English.
+// Usage: node e2e/interface.mjs [SCREENSHOT_DIR]
+import { session } from "./session.mjs";
+
+const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 60;
+const chapter = (c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 12 }, (_, p) =>
+  `　黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n`).join("");
+const { page, shot, see, run, call, url } = await session({ port: PORT, name: "雨の夜.txt", delay: 5, locale: "zh-CN", content: [1, 2, 3, 4].map(chapter).join("") });
+const button = (name, exact = true) => page.getByRole("button", { name, exact });
+const close = () => page.locator(".drawer").getByRole("button", { name: "关闭" }).first().click();
+
+/** Names of products, file types and keys are the same in Chinese. The last ones
+ *  belong to the stand-ins for the AI service and local models. */
+const SAME = /\b(iveq|EPUB|TXT|HTML|API|AI|OpenCode|DeepSeek|Ollama|OpenAI|llama\.cpp|MB|GB|gguf|English|Enter|Esc|Ctrl|Mac|Command|TA|DRM|https?:\S+|mock-model|NVIDIA GeForce RTX|Test (Small|Medium|Large)|Damaged|For tests|Name\d+)\b|The meaning is reversed\.|Appears often\.|(Digest|Story) up to "ch\d+_p\d+"\./g;
+const forgotten = [];
+async function chinese(title) {
+  await shot(title);
+  const found = await page.evaluate(() => {
+    const out = [];
+    const skip = (e) => e?.closest("[lang]:not(html), script, style, .cm-content");
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) if (!skip(walk.currentNode.parentElement)) out.push(walk.currentNode.data);
+    for (const e of document.querySelectorAll("[aria-label], [title], [placeholder]")) {
+      if (!skip(e)) out.push(...["aria-label", "title", "placeholder"].map((a) => e.getAttribute(a) ?? ""));
+    }
+    return out;
+  });
+  const english = found.filter((t) => /[A-Za-z]{2}/.test(t.replace(SAME, "").replace(/\/\S+/g, "")));
+  if (english.length) forgotten.push(`${title}: ${[...new Set(english)].join(" | ")}`);
+}
+
+await run(async () => {
+  await page.goto(url);
+  await see("我的书架");
+  await chinese("welcome");
+  await button("翻译服务").click();
+  for (const name of ["OpenCode", "DeepSeek", "Ollama", "其他服务", "在这台电脑上"]) {
+    await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
+    await chinese(`service-${name}`);
+  }
+  await button("检测这台电脑").click();
+  await see("选择模型");
+  await chinese("local-models");
+  await button("返回").click();
+
+  const p = await call("provider_save", { config: { id: "", name: "Test", kind: "openai_compatible", baseUrl: `http://127.0.0.1:${PORT + 1}/v1`, hasKey: false, maxConcurrency: 2 } });
+  await call("provider_set_key", { id: p.id, key: "good", storage: "session" });
+  for (const stage of ["translator", "extractor", "critic"]) await call("stage_settings_set", { settings: { stage, providerId: p.id, model: "mock-model", temperature: null, thinking: false } });
+  await page.reload();
+  await button("添加书籍").click();
+  // Someone who uses iveq in Chinese most likely wants to read in Chinese.
+  if (await page.getByLabel(/^译成/).inputValue() !== "zh-Hans") throw new Error("Chinese is not suggested");
+  await chinese("import");
+  await button("加入书架").click();
+  await see("想要什么样的文风？");
+  await chinese("start");
+  await button("开始翻译").click();
+  await button(/^回答 \d+ 个问题/).click();
+  await chinese("questions");
+  await close();
+  await button("不回答，直接继续").click();
+  await see("接下来的章节已译好");
+  await chinese("reader");
+
+  const passage = page.locator(".passage.body").nth(1);
+  await passage.hover();
+  await passage.getByRole("button", { name: "原文与修改" }).click();
+  await button("这里不对劲").click();
+  await page.getByRole("radio", { name: "读起来生硬" }).click();
+  await chinese("note");
+  await button("取消").click();
+  await button("外观").click();
+  await chinese("appearance");
+  await close();
+  if (await button("不确定的段落").count()) { await button("不确定的段落").click(); await chinese("uncertain"); await close(); }
+  await button("保存为 EPUB").click();
+  await see("保存草稿");
+  await chinese("draft");
+  await close();
+  await page.locator(".reader > nav ol button").last().click();
+  await see(/翻译到这里为止|翻译本章/);
+  await chinese("far-ahead");
+  await button("翻译整本书").click();
+  await see("已完成。");
+  await button("添加章节").click();
+  await see("这个文件没有可以接在书末的新章节。");
+  await chinese("add-chapters");
+  await close();
+
+  await button("编辑").click();
+  await page.locator(".part .state", { hasText: "待审阅" }).first().waitFor();
+  await page.locator(".pair").nth(1).click();
+  await chinese("editor");
+  await button("批注").click();
+  await chinese("comment");
+  await button("取消").click();
+  await button(/^术语表/).click();
+  await chinese("glossary");
+  await button("添加术语").click();
+  await chinese("term");
+  await close();
+  for (const [name, title] of [["摘要", "summary"], ["批量通过", "approve"], ["快捷键", "shortcuts"], ["保存为 EPUB", "waiting"]]) {
+    await button(name).click();
+    await page.locator(".drawer-body > :nth-child(2)").waitFor();
+    await chinese(title);
+    await close();
+  }
+  await button("阅读").click();
+  await button("保存为 EPUB").click();
+  await page.locator(".drawer").getByRole("button", { name: /^(仍然保存|保存本书)/ }).click();
+  await see("已保存到");
+  await chinese("saved");
+  await close();
+  await button("我的书架").click();
+  await see("日文译简体中文");
+  await chinese("shelf");
+
+  // Each language is offered by its own name, and the choice is kept.
+  await button("English").click();
+  await see("Japanese to Simplified Chinese");
+  await page.reload();
+  await see("Your books");
+  if (await page.locator("html").getAttribute("lang") !== "en") throw new Error("the page is not marked as English");
+  await button("中文").click();
+  await see("我的书架");
+  if (forgotten.length) throw new Error(`still in English:\n${forgotten.join("\n")}`);
+  console.log("Chinese interface passed");
+});

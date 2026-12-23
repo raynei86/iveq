@@ -1,8 +1,9 @@
+import { type Key, tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
 import { call } from "../ipc/client";
-import { client, count, explain, useLive, useProviders, useStages, useTree } from "../lib/state";
+import { client, explain, useLive, useProviders, useStages, useTree } from "../lib/state";
 import { chapterOf, placeIn } from "../lib/place";
 import { Drawer, Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
@@ -14,11 +15,11 @@ import { StatusBar } from "../parts/StatusBar";
 import { ViewSwitch } from "../parts/ViewSwitch";
 import { Chapter } from "./Chapter";
 import { Glossary } from "./Glossary";
-import { type Filter, matches, summary } from "./logic";
+import { type Filter, matches, summary, untouched } from "./logic";
 
-const FILTERS: Record<Filter, string> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
+const FILTERS: Record<Filter, Key> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
 type Panel = "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
-const name = (c: ChapterNode) => (c.ordinal === 0 ? "Titles and contents" : c.translatedTitle ?? c.title ?? `Section ${c.ordinal}`);
+const name = (c: ChapterNode) => (c.ordinal === 0 ? tr("Titles and contents") : c.translatedTitle ?? c.title ?? tr("Section {n}", { n: c.ordinal }));
 
 export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
   const tree = useTree(b.id);
@@ -37,7 +38,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
     setRetrying(ids);
     try {
       const n = await call("chunk_retry", { chunkIds: ids });
-      if (n === 0) again.setError("Nothing changed. The model gave no better text, or you wrote these passages yourself.");
+      if (n === 0) again.setError(tr("Nothing changed. The model gave no better text, or you wrote these passages yourself."));
     } finally {
       setRetrying([]);
       await Promise.all(["rows", "tree", "book"].map((k) => client.invalidateQueries({ queryKey: [k] })));
@@ -50,25 +51,25 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   const far = b.chapters.find((c) => c.id === chapter);
   useReading(chapter, started);
 
-  if (tree.error) return <main className="page narrow"><Problem>{explain(tree.error)}</Problem><button onClick={back}>Back to your books</button></main>;
-  if (!tree.data) return <main className="page"><p>Opening…</p></main>;
+  if (tree.error) return <main className="page narrow"><Problem>{explain(tree.error)}</Problem><button onClick={back}>{tr("Back to your books")}</button></main>;
+  if (!tree.data) return <main className="page"><p>{tr("Opening…")}</p></main>;
   const all = tree.data;
   const chunks = all.flatMap((c) => c.chunks);
   const shown = all.filter((c) => c.id === chapter || matches(c, filter));
   return (
     <div className="reader editor">
-      <nav aria-label="Chapters">
-        <a className="skip" href="#text" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>(".pair.active")?.focus(); }}>Skip to the text</a>
-        <button className="quiet" onClick={back}>Your books</button>
+      <nav aria-label={tr("Chapters")}>
+        <a className="skip" href="#text" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>(".pair.active")?.focus(); }}>{tr("Skip to the text")}</a>
+        <button className="quiet" onClick={back}>{tr("Your books")}</button>
         <h1>{b.title}</h1>
         <AddChapters />
-        <select aria-label="Show chapters" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
-          {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{FILTERS[f]} ({all.filter((c) => matches(c, f)).length.toLocaleString("en")})</option>)}
+        <select aria-label={tr("Show chapters")} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+          {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{tr(FILTERS[f])} ({all.filter((c) => matches(c, f)).length.toLocaleString("en")})</option>)}
         </select>
         <ol>
           {shown.map((c) => (
             <li key={c.id}>
-              <button aria-current={c.id === chapter ? "page" : undefined} className={summary(c) === "not yet" ? "waiting" : ""} onClick={() => show(c.id)}>
+              <button aria-current={c.id === chapter ? "page" : undefined} className={untouched(c) ? "waiting" : ""} onClick={() => show(c.id)}>
                 <span lang={c.ordinal === 0 ? undefined : c.translatedTitle ? b.targetLang : "und"}>{name(c)}</span><small>{summary(c)}</small>
               </button>
             </li>
@@ -80,11 +81,11 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
           <div className="tools">
             <ViewSwitch view="editor" />
             <span className="grow" />
-            <button onClick={() => setPanel("glossary")}>Glossary{b.pendingLore > 0 && ` (${b.pendingLore} to review)`}</button>
-            <button onClick={() => setPanel("summary")}>Summary</button>
-            {started && <button onClick={() => setPanel("approve")}>Approve clean parts</button>}
-            {started && <button onClick={() => setPanel("export")}>Save as EPUB</button>}
-            <button onClick={() => setPanel("keys")}>Shortcuts</button>
+            <button onClick={() => setPanel("glossary")}>{b.pendingLore > 0 ? tr("Glossary ({n} to review)", { n: b.pendingLore }) : tr("Glossary")}</button>
+            <button onClick={() => setPanel("summary")}>{tr("Summary")}</button>
+            {started && <button onClick={() => setPanel("approve")}>{tr("Approve clean parts")}</button>}
+            {started && <button onClick={() => setPanel("export")}>{tr("Save as EPUB")}</button>}
+            <button onClick={() => setPanel("keys")}>{tr("Shortcuts")}</button>
           </div>
           {(started || job || b.resumableJob) && <StatusBar book={b} started={started} setup={setup} openQuestions={() => setPanel("glossary")} openSeries={() => setPanel("series")} editor={{ chunks, retry, retrying: retrying.length }} />}
           <Problem>{again.error}</Problem>
@@ -118,15 +119,15 @@ function ApproveClean({ tree, chapter, close }: { tree: ChapterNode[]; chapter: 
     await Promise.all(["rows", "tree", "book"].map((k) => client.invalidateQueries({ queryKey: [k] })));
   });
   return (
-    <Drawer title="Approve clean parts" onClose={close}>
-      <p>A part is clean when it passed every automatic check and has no open problem, comment or outdated term. That is no proof that the translation is right.</p>
-      {local && <p className="note">A model on this computer did the checks. Small models miss many mistakes.</p>}
+    <Drawer title={tr("Approve clean parts")} onClose={close}>
+      <p>{tr("A part is clean when it passed every automatic check and has no open problem, comment or outdated term. That is no proof that the translation is right.")}</p>
+      {local && <p className="note">{tr("A model on this computer did the checks. Small models miss many mistakes.")}</p>}
       <Problem>{act.error}</Problem>
-      {done !== null ? <><p className="good" role="status">Approved {count(done, "part")}.</p><button className="main" onClick={close}>Done</button></>
-        : everywhere === 0 ? <p>There are no clean parts waiting for approval.</p>
+      {done !== null ? <><p className="good" role="status">{tr("Approved {n} part.|Approved {n} parts.", { n: done })}</p><button className="main" onClick={close}>{tr("Done")}</button></>
+        : everywhere === 0 ? <p>{tr("There are no clean parts waiting for approval.")}</p>
           : <div className="row">
-            {here > 0 && <button className="main" disabled={act.busy} onClick={() => void approve(chapter)}>Approve {here} in this chapter</button>}
-            <button disabled={act.busy} onClick={() => void approve(null)}>Approve {everywhere.toLocaleString("en")} in the whole book</button>
+            {here > 0 && <button className="main" disabled={act.busy} onClick={() => void approve(chapter)}>{tr("Approve {n} in this chapter", { n: here })}</button>}
+            <button disabled={act.busy} onClick={() => void approve(null)}>{tr("Approve {n} in the whole book", { n: everywhere })}</button>
           </div>}
     </Drawer>
   );
@@ -135,12 +136,12 @@ function ApproveClean({ tree, chapter, close }: { tree: ChapterNode[]; chapter: 
 function Summary({ chapter, title, close }: { chapter: string; title: string; close: () => void }) {
   const q = useQuery({ queryKey: ["summary", chapter], queryFn: () => call("summary_get", { chapterId: chapter }) });
   return (
-    <Drawer wide title={`Summary: ${title}`} onClose={close}>
-      <p className="hint">The model reads these before it translates later chapters. Correct anything that is wrong. Your version is never overwritten.</p>
+    <Drawer wide title={tr("Summary: {title}", { title })} onClose={close}>
+      <p className="hint">{tr("The model reads these before it translates later chapters. Correct anything that is wrong. Your version is never overwritten.")}</p>
       <Problem>{q.error && explain(q.error)}</Problem>
-      {q.data && !q.data.chapterDigest && !q.data.storySoFar && <p>iveq writes a summary once this chapter is translated.</p>}
-      {q.data?.chapterDigest != null && <SummaryText key={`d${chapter}`} chapter={chapter} kind="chapter_digest" label="This chapter" start={q.data.chapterDigest} />}
-      {q.data?.storySoFar != null && <SummaryText key={`s${chapter}`} chapter={chapter} kind="story_so_far" label="The story so far" start={q.data.storySoFar} />}
+      {q.data && !q.data.chapterDigest && !q.data.storySoFar && <p>{tr("iveq writes a summary once this chapter is translated.")}</p>}
+      {q.data?.chapterDigest != null && <SummaryText key={`d${chapter}`} chapter={chapter} kind="chapter_digest" label={tr("This chapter")} start={q.data.chapterDigest} />}
+      {q.data?.storySoFar != null && <SummaryText key={`s${chapter}`} chapter={chapter} kind="story_so_far" label={tr("The story so far")} start={q.data.storySoFar} />}
     </Drawer>
   );
 }
@@ -154,18 +155,18 @@ function SummaryText({ chapter, kind, label, start }: { chapter: string; kind: S
     <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <label>{label}<textarea rows={8} required maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} /></label>
       <Problem>{act.error}</Problem>
-      <div className="row"><button className="main" disabled={act.busy || body === saved}>Save</button>{saved !== start && body === saved && <span className="good" role="status">Saved</span>}</div>
+      <div className="row"><button className="main" disabled={act.busy || body === saved}>{tr("Save")}</button>{saved !== start && body === saved && <span className="good" role="status">{tr("Saved")}</span>}</div>
     </form>
   );
 }
 
-const KEYS: [string, string][] = [
+const KEYS: [string, Key][] = [
   ["↑ ↓", "Move between passages"], ["Enter", "Edit the passage"], ["N", "Next problem"], ["C", "Comment"], ["A", "Approve this part and go on"],
   ["R", "Translate this part again"], ["[ ]", "Previous or next chapter"], ["?", "Show this list"],
 ];
-const EDITING: [string, string][] = [["Enter", "Save"], ["Ctrl+Enter", "Save and approve this part"], ["Esc", "Stop editing and keep a draft"], ["Ctrl+Z", "Undo"]];
+const EDITING: [string, Key][] = [["Enter", "Save"], ["Ctrl+Enter", "Save and approve this part"], ["Esc", "Stop editing and keep a draft"], ["Ctrl+Z", "Undo"]];
 
 function Keys({ close }: { close: () => void }) {
-  const table = (rows: [string, string][]) => <dl className="keys">{rows.map(([k, what]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{what}</dd></div>)}</dl>;
-  return <Drawer title="Keyboard shortcuts" onClose={close}><h3>On a passage</h3>{table(KEYS)}<h3>While editing</h3>{table(EDITING)}<p className="hint">On a Mac, use Command instead of Ctrl.</p></Drawer>;
+  const table = (rows: [string, Key][]) => <dl className="keys">{rows.map(([k, what]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{tr(what)}</dd></div>)}</dl>;
+  return <Drawer title={tr("Keyboard shortcuts")} onClose={close}><h3>{tr("On a passage")}</h3>{table(KEYS)}<h3>{tr("While editing")}</h3>{table(EDITING)}<p className="hint">{tr("On a Mac, use Command instead of Ctrl.")}</p></Drawer>;
 }
