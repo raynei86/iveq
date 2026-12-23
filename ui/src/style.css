@@ -85,9 +85,9 @@ progress { width: 100%; height: 6px; accent-color: var(--indigo); }
 .reader > nav [aria-current] { background: var(--wash); font-weight: 600; }
 .content { overflow: auto; background: var(--sheet); scroll-behavior: smooth; }
 .tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: .75rem 1.25rem; }
-.status { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; padding: .7rem 1.25rem; background: var(--wash); }
+.status { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; padding: .7rem 1.25rem; background: var(--wash); }
 .status p { flex: 1 1 18rem; }
-.status.done { background: none; position: static; padding-block: 0; }
+.status.done { background: none; padding-block: 0; }
 .status progress { flex-basis: 100%; height: 4px; width: 100%; accent-color: var(--indigo); }
 .status label { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
 .status input { width: 7rem !important; margin: 0 !important; }
@@ -97,9 +97,9 @@ progress { width: 100%; height: 6px; accent-color: var(--indigo); }
 .cost strong { font-size: 1.15rem; }
 
 article { max-width: 42rem; margin: 0 auto; padding: 2rem 2.5rem 5rem; }
-.passage { position: relative; content-visibility: auto; contain-intrinsic-size: auto 6rem; padding: .35rem 2.5rem .35rem .75rem; margin-left: -.75rem; border-radius: 6px; }
+.passage { position: relative; padding: .35rem 2.5rem .35rem .75rem; margin-left: -.75rem; border-radius: 6px; }
 .passage > p { font: 1.15rem/1.7 var(--book); overflow-wrap: anywhere; }
-.passage > h2 { font-size: 1.6rem; margin: 1.5rem 0 1rem; }
+.passage > h2 { font-family: var(--book); font-size: 1.6rem; margin: 1.5rem 0 1rem; }
 .passage.caption > p, .passage.footnote > p { font-size: 1rem; color: var(--soft); }
 .passage.selected { background: var(--paper); }
 .handle { position: absolute; right: .25rem; top: .4rem; padding: .05rem .5rem; opacity: 0; }
@@ -109,6 +109,11 @@ article { max-width: 42rem; margin: 0 auto; padding: 2rem 2.5rem 5rem; }
 aside { padding: .75rem 0 .5rem; }
 blockquote { padding-left: .9rem; border-left: 2px solid var(--line); color: var(--soft); }
 aside blockquote { font-size: 1.05rem; line-height: 1.8; }
+.picture { width: 100%; margin: 1.5rem auto; display: grid; place-items: center; background: var(--paper); }
+.picture img { display: block; width: 100%; height: 100%; }
+.continue { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-radius: 8px; background: var(--wash); }
+.continue strong { font: 600 1.15rem/1.3 var(--book); overflow-wrap: anywhere; }
+.continue small { display: block; }
 .rest { padding: 2rem 0; color: var(--soft); }
 .turn { display: flex; justify-content: space-between; margin-top: 3rem; }
 .samples { list-style: none; display: grid; gap: .4rem; font-family: var(--book); }

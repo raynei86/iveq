@@ -44,6 +44,12 @@ export function Library({ go }: { go: (p: Place) => void }) {
           )}
         </section>
       )}
+      {list[0]?.reading && (
+        <section className="continue">
+          <p><strong>{list[0].title}</strong><small>{list[0].reading}</small></p>
+          <button className="main" onClick={() => go({ at: "book", id: list[0]!.id })}>Continue reading</button>
+        </section>
+      )}
       <ul className="shelf">
         {list.map((b) => {
           const part = b.totalChunks ? b.doneChunks / b.totalChunks : 0;

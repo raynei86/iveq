@@ -52,6 +52,10 @@ export interface Commands {
   job_cancel: { args: { id: string }; result: null };
   /** The person opened a chapter. True if they have not been this far before. */
   reading_at: { args: { chapterId: string; jump: boolean }; result: boolean };
+  /** The passage at the top of the page, to open the book there next time. */
+  place_set: { args: { paragraphId: string }; result: null };
+  chapter_pictures: { args: { chapterId: string }; result: T.ReaderPicture[] };
+  picture_get: { args: { file: string }; result: string };
   job_list: { args: {}; result: T.JobView[] };
 
   chapter_tree: { args: {}; result: T.ChapterNode[] };

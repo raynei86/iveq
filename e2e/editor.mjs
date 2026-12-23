@@ -110,9 +110,9 @@ await run(async () => {
   await see("Your books");
   await press(/^novel/);
   await row.getByText("unsaved draft").waitFor();
+  // The book opens at the passage it was left at.
   await press("Skip to the text");
-  await key("ArrowDown");
-  await key("ArrowDown");
+  if ((await focused()).id !== id) throw new Error("the place was not kept");
   await key("Enter");
   await reach("English text");
   await key("Enter");

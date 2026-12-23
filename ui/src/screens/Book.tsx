@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { Place } from "../App";
 import type { ChapterNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { client, count, explain, forgetBook, useBook, useChapter, useLive } from "../lib/state";
+import { chapterOf, placeIn, remember } from "../lib/place";
 import { Workspace } from "../editor/Workspace";
 import { Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
 import { Export } from "../parts/Export";
+import { Picture } from "../parts/Picture";
 import { Passage } from "../parts/Passage";
 import { Questions } from "../parts/Questions";
 import { SeriesNames } from "../parts/Series";
@@ -32,7 +35,12 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
 
   const chapters = book.data?.chapters ?? [];
   const started = chapters.some((c) => c.chunks.some((k) => k.status !== "pending"));
-  const open = chapter ?? (started ? (chapters.find((c) => c.chunks.some((k) => k.status !== "pending"))?.id ?? null) : null);
+  const place = book.data ? placeIn(book.data) : null;
+  const last = place && chapters.find((c) => c.id === chapterOf(place))?.id;
+  const open = chapter ?? (started && last ? last : started ? (chapters.find((c) => c.chunks.some((k) => k.status !== "pending"))?.id ?? null) : null);
+  // Coming back from the Editor view continues where the person was there.
+  const view = book.data?.view;
+  useEffect(() => { if (view === "editor") { setChapter(null); setTarget(null); } }, [view]);
   useReading(open, started && book.data?.view === "reader");
 
   if (book.error) return <main className="page narrow"><Problem>{explain(book.error)}</Problem><button onClick={back}>Back to your books</button></main>;
@@ -60,11 +68,15 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
           })}
         </ol>
       </nav>
-      <div className="content">
-        <Tools b={b} setPanel={setPanel} started={started} />
-        <StatusBar book={b} started={started} openQuestions={() => setPanel("questions")} openSeries={() => setPanel("series")} setup={setup} />
-        {shown && started && isFar(b, shown) ? <FarAhead key={shown.id} book={b} chapter={shown} /> : open ? <Chapter book={id} chapter={open} target={target} show={show} /> : job ? <p className="start">{reading ? "Reading the earlier volumes first. After that, you can check the names iveq found." : "Translating the first chapter. It will appear here."}</p>
-          : b.resumableJob?.pauseReason === "series_review" ? <p className="start">Nothing has been translated yet. The first chapter comes next.</p> : <StartPanel book={b} setup={setup} />}
+      <div className="desk">
+        <div className="bars">
+          <Tools b={b} setPanel={setPanel} started={started} />
+          <StatusBar book={b} started={started} openQuestions={() => setPanel("questions")} openSeries={() => setPanel("series")} setup={setup} />
+        </div>
+        <div className="content">
+          {shown && started && isFar(b, shown) ? <FarAhead key={shown.id} book={b} chapter={shown} /> : open ? <Chapter book={id} chapter={open} target={target} start={place} show={show} /> : job ? <p className="start">{reading ? "Reading the earlier volumes first. After that, you can check the names iveq found." : "Translating the first chapter. It will appear here."}</p>
+            : b.resumableJob?.pauseReason === "series_review" ? <p className="start">Nothing has been translated yet. The first chapter comes next.</p> : <StartPanel book={b} setup={setup} />}
+        </div>
       </div>
       {panel === "questions" && <Questions book={id} close={() => setPanel(null)} />}
       {panel === "series" && <SeriesNames book={id} close={() => setPanel(null)} />}
@@ -91,27 +103,55 @@ function Tools({ b, setPanel, started }: { b: ProjectOverview; setPanel: (p: Pan
   );
 }
 
-function Chapter({ book, chapter, target, show }: { book: string; chapter: string; target: string | null; show: (c: string) => void }) {
+function Chapter({ book, chapter, target, start, show }: { book: string; chapter: string; target: string | null; start: string | null; show: (c: string) => void }) {
   const q = useChapter(book, chapter);
+  const pictures = useQuery({ queryKey: ["pictures", book, chapter], queryFn: () => call("chapter_pictures", { chapterId: chapter }) });
   const { job } = useLive();
   const [selected, setSelected] = useState<string | null>(null);
   const top = useRef<HTMLElement>(null);
-  const loaded = q.data?.id === chapter;
+  // Pictures change where everything is, so they have to be known first.
+  const loaded = q.data?.id === chapter && !pictures.isPending;
   useEffect(() => {
     if (!loaded) return;
     setSelected(target);
     const spot = target && document.getElementById(target);
     if (spot) spot.scrollIntoView({ block: "center" });
-    else top.current?.parentElement?.scrollTo(0, 0);
+    else {
+      const box = top.current?.closest(".content");
+      const at = start && chapterOf(start) === chapter ? document.getElementById(start) : null;
+      if (at && at !== box?.querySelector(".passage")) at.scrollIntoView({ block: "start", behavior: "instant" });
+      else box?.scrollTo({ top: 0, behavior: "instant" });
+    }
+    // `start` follows the reader, but counts only when a chapter opens.
   }, [loaded, chapter, target]);
+  useEffect(() => {
+    const box = top.current?.closest(".content");
+    if (!loaded || !box) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const note = () => {
+      timer = undefined;
+      const line = box.getBoundingClientRect().top + 8;
+      const first = [...box.querySelectorAll(".passage")].find((p) => p.getBoundingClientRect().bottom > line);
+      if (first) remember(book, first.id);
+    };
+    const soon = () => { timer ??= setTimeout(note, 300); };
+    box.addEventListener("scroll", soon, { passive: true });
+    soon();
+    return () => { box.removeEventListener("scroll", soon); clearTimeout(timer); };
+  }, [loaded, book, chapter]);
   if (q.error) return <Problem>{explain(q.error)}</Problem>;
-  if (!q.data) return null;
+  if (!q.data || !loaded) return null;
+  const after = (id: string | null) => pictures.data?.filter((x) => x.after === id).map((x, i) => <Picture key={`${i}${x.file}`} book={book} p={x} />);
   const c = q.data;
   const missing = c.paragraphs.filter((p) => p.text === null).length;
   return (
     <article ref={top} lang="en">
+      {after(null)}
       {c.paragraphs.filter((p) => p.text !== null).map((p) => (
-        <Passage key={p.id} p={p} selected={selected === p.id} select={() => setSelected((s) => (s === p.id ? null : p.id))} />
+        <Fragment key={p.id}>
+          <Passage p={p} selected={selected === p.id} select={() => setSelected((s) => (s === p.id ? null : p.id))} />
+          {after(p.id)}
+        </Fragment>
       ))}
       {missing > 0 && (
         <p className="rest">{job ? "The rest of this chapter is being translated." : missing === c.paragraphs.length ? "This chapter has not been translated yet." : "The rest of this chapter has not been translated yet."}</p>

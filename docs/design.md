@@ -432,7 +432,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 
 **Jobs**
 - `series_get() -> SeriesView` (volumes, names waiting for a decision, recap), `series_add() -> SeriesView?` (opens the file dialog), `series_arrange(keep: number[])` (order and removal), `series_decide(decisions)` (all or nothing; no English means "not the same name")
-- `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`, `reading_at(chapterId, jump) -> further`
+- `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`, `reading_at(chapterId, jump) -> further`, `place_set(paragraphId)`, `chapter_pictures(chapterId)`, `picture_get(file) -> data URL`
 
 **Review**
 - `chapter_tree() -> ChapterNode[]` (with titles; the window filters), `chapter_view(chapterId) -> ChunkView[]`
@@ -649,6 +649,11 @@ For a volume whose earlier ones exist only in English. The test behind these cho
 - **Reader view (default):** the English text laid out like a book, with chapter navigation, a "Something's off" button on each paragraph, tap to see the original, a Questions inbox and an uncertain passages list. No chunks, tokens or status badges.
 - **Editor view:** chapter tree, bilingual reader, right-hand panel (Lorebook / Summary / Issues), job bar.
 - **Export dialog** and **Settings** (providers, per-stage models, prices, updates).
+
+**Reading in the app**
+- The passage at the top of the page is saved with the book (`settings.at`), so a copied book keeps it. Both views open there. It is separate from the furthest chapter, which decides how much is translated.
+- Pictures are found in the stored book file when a chapter is opened, so nothing is stored twice and older imports have them too. A page with only a picture ends the chapter before it. Small pictures are left out, because they are ornaments or rare characters drawn as images. SVG drawings are not shown.
+- The size of every picture is known before the text is shown, so the page does not move when one loads. For the same reason passages are always laid out in full.
 
 ### 4.2 Main journeys
 1. **First run:** the wizard explains what an API key is, links to the provider's page and offers "Use a local model". Users can skip it and still import and look around.

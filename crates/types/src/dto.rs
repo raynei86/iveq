@@ -19,8 +19,8 @@ dto! {
     AppError { code: ErrorCode, message: String, retryable: bool, details: Option<serde_json::Value> }
 
     // Library and ingest
-    ProjectCard { id: String, title: String, source_lang: SourceLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String> }
-    ProjectOverview { id: String, title: String, source_lang: SourceLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, translate_through: Option<u32> }
+    ProjectCard { id: String, title: String, source_lang: SourceLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String>, reading: Option<String> }
+    ProjectOverview { id: String, title: String, source_lang: SourceLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, translate_through: Option<u32>, place: Option<String> }
     ChapterNode { id: String, ordinal: u32, title: Option<String>, english_title: Option<String>, chunks: Vec<ChunkNode> }
     ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool, clean: bool }
     IngestPreview { preview_id: String, title: String, format: SourceFormat, guessed_lang: Option<SourceLang>, encoding: String, chapters: Vec<DetectedChapter>, warnings: Vec<String> }
@@ -78,6 +78,8 @@ dto! {
 
     // Reader view
     ReaderChapter { id: String, title: String, paragraphs: Vec<ReaderParagraph>, previous_id: Option<String>, next_id: Option<String> }
+    // `after` is the paragraph it follows; without one it comes before the text.
+    ReaderPicture { file: String, after: Option<String>, width: u32, height: u32 }
     ReaderParagraph { id: String, kind: ParagraphKind, text: Option<String>, source: String, uncertain: bool, locked: bool }
     ReaderQuestion { id: u32, chapter_id: String, kind: QuestionKind, term: String, source_term: String, prompt: String, example: Option<String>, options: Vec<String>, best_guess: String, state: QuestionState, answer: Option<String> }
     UncertainPassage { paragraph_id: String, chapter_id: String, text: String, reason: String }
@@ -217,6 +219,9 @@ pub const COMMANDS: &[&str] = &[
     "job_resume",
     "job_cancel",
     "reading_at",
+    "place_set",
+    "chapter_pictures",
+    "picture_get",
     "job_list",
     "chapter_tree",
     "chapter_view",

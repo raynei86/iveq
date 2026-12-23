@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChapterNode, ChunkStatus, ChunkView } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain, useRows } from "../lib/state";
+import { remember } from "../lib/place";
 import { Problem, useAction } from "../parts/basics";
 import { nextChapter, nextRow } from "./logic";
 import { type Mode, Row } from "./Row";
@@ -27,6 +28,9 @@ export function Chapter({ book, chapter, target, tree, retrying, show, retry, he
   const at = Math.max(0, rows.findIndex((r) => r.id === active));
   const current = rows[at]?.id ?? null;
   const part = parts?.find((k) => k.paragraphs.some((p) => p.id === current));
+
+  const read = rows.find((r) => r.id === active && r.translatedText !== null)?.id;
+  useEffect(() => { if (read) remember(book, read); }, [book, read]);
 
   const focus = (id: string | null | undefined, m: Mode = "read") => {
     if (!id) return;

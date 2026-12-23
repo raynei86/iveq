@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
 import { call } from "../ipc/client";
 import { client, count, explain, useLive, useProviders, useStages, useTree } from "../lib/state";
+import { chapterOf, placeIn } from "../lib/place";
 import { Drawer, Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
 import { Export } from "../parts/Export";
@@ -21,6 +22,7 @@ const name = (c: ChapterNode) => (c.ordinal === 0 ? "Titles and contents" : c.en
 export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
   const tree = useTree(b.id);
   const [place, setPlace] = useState<{ chapter: string; target: string | null; n: number } | null>(null);
+  const [start] = useState(() => placeIn(b));
   const [filter, setFilter] = useState<Filter>("all");
   const [panel, setPanel] = useState<Panel>(null);
   const [retrying, setRetrying] = useState<string[]>([]);
@@ -42,7 +44,8 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   });
 
   const started = (tree.data ?? []).some((c) => c.chunks.some((k) => k.status !== "pending"));
-  const chapter = place?.chapter ?? (tree.data?.find((c) => c.ordinal > 0) ?? tree.data?.[0])?.id;
+  const last = tree.data?.find((c) => start && c.id === chapterOf(start))?.id;
+  const chapter = place?.chapter ?? last ?? (tree.data?.find((c) => c.ordinal > 0) ?? tree.data?.[0])?.id;
   const far = b.chapters.find((c) => c.id === chapter);
   useReading(chapter, started);
 
@@ -87,7 +90,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         <div className="content">
           {!started && !job && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
             : far && started && isFar(b, far) ? <FarAhead key={far.id} book={b} chapter={far} />
-            : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place?.target ?? null} tree={all} retrying={retrying} show={show} retry={retry} help={() => setPanel("keys")} />}
+            : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place ? place.target : last ? start : null} tree={all} retrying={retrying} show={show} retry={retry} help={() => setPanel("keys")} />}
         </div>
       </div>
       {panel === "glossary" && <Glossary book={b.id} pending={b.pendingLore} close={() => setPanel(null)} show={show} retry={retry} />}

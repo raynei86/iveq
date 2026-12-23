@@ -7,6 +7,7 @@ mod keys;
 mod local;
 mod providers;
 mod reader;
+mod reading;
 mod series;
 
 pub use iveq_local::catalog;
@@ -25,7 +26,7 @@ use std::{
     path::{Path, PathBuf},
     pin::Pin,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicU32, AtomicU64, Ordering},
     },
 };
@@ -97,6 +98,7 @@ struct Open {
     id: String,
     store: Store,
     title: String,
+    pictures: OnceLock<Vec<reading::Placed>>,
 }
 
 struct Running {
@@ -232,6 +234,9 @@ impl App {
                 "job_pause" | "job_cancel" => json!(self.job_pause().await),
                 "job_resume" => json!(self.job_resume().await?),
                 "reading_at" => json!(self.reading_at(arg(a, "chapterId")?, arg(a, "jump")?).await?),
+                "place_set" => json!(self.place_set(arg(a, "paragraphId")?).await?),
+                "chapter_pictures" => json!(self.chapter_pictures(arg(a, "chapterId")?).await?),
+                "picture_get" => json!(self.picture_get(arg(a, "file")?).await?),
                 "job_list" => json!(self.jobs()?),
 
                 "reader_chapter" => json!(self.reader_chapter(arg(a, "chapterId")?)?),

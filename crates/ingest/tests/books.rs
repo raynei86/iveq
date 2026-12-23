@@ -169,3 +169,20 @@ fn empty_books_and_bad_rules_are_clear_errors() {
     // Hostile nesting must fail cleanly rather than overflow the stack.
     assert!(import_epub(epub(&[("d.xhtml", deep.as_bytes())])).is_err());
 }
+
+#[test]
+fn pictures_are_found_where_they_are() {
+    let page = |body: &str| format!("<html><body>{body}</body></html>");
+    let art = page(r#"<svg xmlns:xlink="x"><image xlink:href="../OPS/img/a%20b.jpg"/></svg>"#);
+    let text = page(r#"<p>一</p><img alt="x" src="img/c.png"/><img src="https://example.com/d.png"/><p>二</p>"#);
+    let book = epub(&[("art.xhtml", art.as_bytes()), ("text.xhtml", text.as_bytes())]);
+    let b = import_epub(book).unwrap();
+    let pages = iveq_ingest::pictures::pages(b.container.clone(), &b.repaired).unwrap();
+    assert_eq!(pages[0].0, "OPS/art.xhtml");
+    assert_eq!(pages[0].1[0].file, "OPS/img/a b.jpg");
+    // Nothing is ever fetched from the internet.
+    assert_eq!(pages[1].1.len(), 1);
+    assert_eq!(pages[1].1[0].file, "OPS/img/c.png");
+    let spans: Vec<_> = b.chapters[1].paragraphs.iter().map(|p| p.block.span.clone()).collect();
+    assert!(spans[0].end <= pages[1].1[0].at && pages[1].1[0].at < spans[1].start);
+}

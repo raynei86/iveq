@@ -182,8 +182,14 @@ fn attributes(xml: &str, element: &str, names: &[&str]) -> Result<Vec<Vec<String
     }
 }
 
-/// Resolves a manifest link against the package document's folder.
-fn resolve(opf_path: &str, href: &str) -> String {
+/// Several files from a book that was checked when it was imported.
+pub fn read_files(book: &[u8], paths: &[&str]) -> Result<Vec<Option<Vec<u8>>>, IngestError> {
+    let mut zip = ZipArchive::new(Cursor::new(book))?;
+    paths.iter().map(|p| read_bytes(&mut zip, p)).collect()
+}
+
+/// Resolves a link against the folder of the file it is in.
+pub(crate) fn resolve(opf_path: &str, href: &str) -> String {
     let href = percent_decode(href.split('#').next().unwrap_or(href));
     let mut parts: Vec<&str> = opf_path.split('/').collect();
     parts.pop();

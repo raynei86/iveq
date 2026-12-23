@@ -915,6 +915,8 @@ pub struct BookSettings {
     pub whole_book: bool,
     /// Number of the furthest chapter the person has reached.
     pub place: u32,
+    /// The passage at the top of the page when the person last read.
+    pub at: Option<String>,
 }
 
 /// How many chapters are kept ready after the one being read.
@@ -934,6 +936,49 @@ pub fn translate_through(db: &Connection) -> Result<Option<u32>> {
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     Ok((through < last).then_some(through))
+}
+
+pub fn set_place(tx: &Transaction, paragraph: &str) -> Result<()> {
+    find_paragraph(tx, paragraph)?;
+    let mut s = settings(tx)?;
+    s.at = Some(paragraph.into());
+    save_settings(tx, &s)
+}
+
+/// The title of the chapter the person was reading.
+pub fn reading(db: &Connection) -> Result<Option<String>> {
+    let Some(at) = settings(db)?.at else { return Ok(None) };
+    let found: Option<(u32, Option<String>, Option<String>)> = db
+        .query_row(
+            "SELECT c.ordinal,c.source_title,
+               (SELECT translated_text FROM paragraphs h WHERE h.chapter_id=c.id AND h.kind='heading' ORDER BY h.ordinal LIMIT 1)
+             FROM chapters c JOIN paragraphs p ON p.chapter_id=c.id WHERE p.id=?1",
+            [at],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    Ok(found
+        .map(|(n, original, english)| english.map(|t| plain_text(&t)).or(original).unwrap_or(format!("Section {n}"))))
+}
+
+pub struct ParagraphPlace {
+    pub chapter: String,
+    pub id: String,
+    pub doc_path: String,
+    pub span: Range<usize>,
+}
+
+/// Where the text of the story sits in the book's pages, in reading order.
+pub fn paragraph_places(db: &Connection) -> Result<Vec<ParagraphPlace>> {
+    let mut q = db.prepare(
+        "SELECT c.id,p.id,p.doc_path,p.byte_start,p.byte_end FROM paragraphs p JOIN chapters c ON c.id=p.chapter_id
+         WHERE c.ordinal>0 ORDER BY c.ordinal,p.ordinal",
+    )?;
+    let rows = q.query_map([], |r| {
+        let span = r.get::<_, i64>(3)? as usize..r.get::<_, i64>(4)? as usize;
+        Ok(ParagraphPlace { chapter: r.get(0)?, id: r.get(1)?, doc_path: r.get(2)?, span })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn chapter_pending(db: &Connection, chapter: &str) -> Result<bool> {

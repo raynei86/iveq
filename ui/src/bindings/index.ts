@@ -55,6 +55,7 @@ export type * from "./QuestionKind";
 export type * from "./QuestionState";
 export type * from "./ReaderChapter";
 export type * from "./ReaderParagraph";
+export type * from "./ReaderPicture";
 export type * from "./ReaderQuestion";
 export type * from "./RenameMatch";
 export type * from "./RenamePreview";

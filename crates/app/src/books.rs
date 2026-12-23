@@ -70,14 +70,16 @@ impl App {
         let mut out = Vec::new();
         for b in self.s.library.books()? {
             let path = self.book_path(&b.file);
-            let counts = |store: &Store| store.read(|db| Ok((repo::book(db)?.source_lang, repo::progress(db)?)));
+            let counts = |store: &Store| {
+                store.read(|db| Ok((repo::book(db)?.source_lang, repo::progress(db)?, repo::reading(db)?)))
+            };
             let read = match &open {
                 Some(o) if o.id == b.id => counts(&o.store),
                 _ if path.exists() => Store::open(&path).and_then(|s| counts(&s)),
                 _ => Err(StoreError::NotFound(b.file.clone())),
             };
             // One damaged book must not hide the others.
-            let (source_lang, (done_chunks, total_chunks)) = read.unwrap_or((SourceLang::Ja, (0, 0)));
+            let (source_lang, (done_chunks, total_chunks), reading) = read.unwrap_or((SourceLang::Ja, (0, 0), None));
             out.push(ProjectCard {
                 id: b.id,
                 title: b.title,
@@ -85,6 +87,7 @@ impl App {
                 done_chunks,
                 total_chunks,
                 last_opened_at: b.last_opened_at,
+                reading,
             });
         }
         Ok(out)
@@ -107,7 +110,12 @@ impl App {
         if !path.exists() {
             return Err(Fail::new(ErrorCode::NotFound, "This book's file is missing."));
         }
-        let open = Arc::new(Open { id: id.clone(), store: Store::open(&path)?, title: shelved.title });
+        let open = Arc::new(Open {
+            id: id.clone(),
+            store: Store::open(&path)?,
+            title: shelved.title,
+            pictures: Default::default(),
+        });
         self.s.library.touch_book(&id)?;
         *self.s.open.lock().unwrap() = Some(open.clone());
         self.overview(&open)
@@ -174,6 +182,7 @@ impl App {
                 stale_chunks: repo::stale(db)?.len() as u32,
                 whole_book: settings.whole_book,
                 translate_through: repo::translate_through(db)?,
+                place: settings.at,
             })
         })?;
         Ok(view)

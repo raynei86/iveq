@@ -593,3 +593,53 @@ async fn a_new_volume_uses_the_names_of_earlier_ones_once_a_person_agrees() {
     assert_eq!(t.fails("series_arrange", json!({"keep": []})).await, ErrorCode::JobActive);
     assert_eq!(t.until_stopped().await.1, json!("questions_after_chapter_one"));
 }
+
+/// Only the start of a PNG, which is enough to know its size.
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    b.extend(width.to_be_bytes());
+    b.extend(height.to_be_bytes());
+    b.extend([8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    b
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pictures_and_the_place_are_kept() {
+    let t = Test::new();
+    let file = |n: &str| t.dir.path().join(n);
+    for (name, w, h) in [("cover.png", 800, 1200), ("art.png", 640, 480), ("glyph.png", 120, 120), ("dot.png", 12, 12)]
+    {
+        std::fs::write(file(name), png(w, h)).unwrap();
+    }
+    let line = "黒崎は門の下で雨やみを静かに待っていた。";
+    let html = format!(
+        "<html><body><p><img src=\"cover.png\"/></p><h1>第1章</h1><p>{line}</p><p>{line}</p><p><img src=\"art.png\"/></p><p>{line}<img src=\"dot.png\"/>{line}</p><h1>第2章</h1><p>{line}</p></body></html>"
+    );
+    std::fs::write(file("novel.html"), html).unwrap();
+    *t.desk.open.lock().unwrap() = Some(file("novel.html"));
+    let preview = t.call("ingest_pick_file", json!({})).await;
+    let rules = json!({"headingPattern": null, "blankLineParagraphs": null, "excludedChapters": []});
+    let options = json!({"title": "Rain", "sourceLang": "ja", "chapterRules": rules});
+    let id = t.call("ingest_commit", json!({"previewId": preview["previewId"], "options": options})).await;
+    let book = t.call("project_open", json!({"projectId": id})).await;
+    assert_eq!(book["place"], Value::Null);
+
+    let mut seen = vec![];
+    for c in book["chapters"].as_array().unwrap() {
+        for p in t.call("chapter_pictures", json!({"chapterId": c["id"]})).await.as_array().unwrap() {
+            seen.push((p["width"].as_u64().unwrap(), p["after"].is_null()));
+            let shown = t.call("picture_get", json!({"file": p["file"]})).await;
+            assert!(shown.as_str().unwrap().starts_with("data:image/png;base64,"));
+        }
+    }
+    assert_eq!(seen, [(800, true), (640, false)], "the dot is not an illustration");
+    assert_eq!(t.fails("picture_get", json!({"file": "OEBPS/content.opf"})).await, ErrorCode::NotFound);
+
+    assert_eq!(t.fails("place_set", json!({"paragraphId": "ch99_p001"})).await, ErrorCode::NotFound);
+    let last = book["chapters"].as_array().unwrap().last().unwrap()["id"].as_str().unwrap();
+    let at = format!("{last}_p002");
+    t.call("place_set", json!({"paragraphId": at})).await;
+    t.call("project_close", json!({})).await;
+    assert_eq!(t.call("library_list", json!({})).await[0]["reading"], "第2章");
+    assert_eq!(t.call("project_open", json!({"projectId": id})).await["place"], json!(at));
+}

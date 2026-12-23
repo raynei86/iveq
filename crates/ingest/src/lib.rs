@@ -6,6 +6,7 @@
 pub mod book;
 pub mod epub;
 pub mod export;
+pub mod pictures;
 pub mod repair;
 pub mod xhtml;
 

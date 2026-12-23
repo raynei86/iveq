@@ -138,7 +138,7 @@ await run(async () => {
   // Restarting the page loses nothing.
   await page.reload();
   await see("Your books");
-  await page.getByText("Rain Gate").waitFor();
+  await page.locator(".book").getByText("Rain Gate").waitFor();
   await see("Finished");
   await shot("shelf");
   // A model on this computer: recommended, stopped, continued, then an own file.
