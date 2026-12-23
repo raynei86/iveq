@@ -12,6 +12,7 @@ Books that look made in their new language.
 - **Always EPUB 3,** also for older books, with cleaner information about the book and a label on every picture.
 - Books that you have already translated benefit too: just save them again.
 - The choice of tone is gone. Models take the tone from the text, whatever they are told.
+- Fixed: after you corrected a line in "Find in the book", the keyboard sometimes jumped back to the search field.
 - Fixed: some books made with older tools could not be saved, or had text in the wrong place, because of an invisible mark at the start of their files. Add such a book again.
 
 ### Known limits

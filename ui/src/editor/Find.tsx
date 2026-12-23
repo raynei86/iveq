@@ -48,8 +48,9 @@ function Hit({ book, h, title, show, gone }: { book: string; h: TextHit; title: 
   const [editing, setEditing] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const chapter = h.paragraphId.split("_")[0]!;
-  // Corrected text may no longer match, and then this place leaves the list.
-  const close = () => { setEditing(false); requestAnimationFrame(() => { if (button.current) button.current.focus(); else gone(); }); };
+  const close = () => setEditing(false);
+  // Runs once the button is back on the page. Corrected text may no longer match, and then this place leaves the list.
+  useEffect(() => (editing ? () => { if (button.current) button.current.focus(); else gone(); } : undefined), [editing]);
   return (
     <li>
       <div className="row small"><small>{title(chapter)}</small><span className="grow" />
