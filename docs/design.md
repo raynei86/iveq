@@ -440,6 +440,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `text_find(query) -> TextHits` (both languages, in book order, ignoring case, width and punctuation; lists the first 100)
 - `passage_ask(paragraphId, marked?, question) -> PassageQuestion` (one at a time; the text does not change), `passage_ask_stop()`, `passage_question_delete(id)`
 - `bookmark_set(paragraphId, on)`, `bookmark_list() -> Bookmark[]` (in book order; bookmarks never count as something to check)
+- `notes_translate(texts, into) -> (string | null)[]` (for display only; `null` where the model gave no usable answer; one call at a time)
 - `tokens_validate(paragraphId, text) -> TokenIssue[]`
 - `paragraph_save(paragraphId, text, expectedRevision) -> ParagraphView`
 - `paragraph_unlock(paragraphId)`, `paragraph_history(paragraphId)`, `paragraph_restore(versionId)`
@@ -676,6 +677,15 @@ Measurements are in `docs/spikes/chinese-output.md`.
 - **Quiet by default:** a passage shows "AI answer" only while its text is the one an answer was about or suggested. Others fold away under "Earlier questions", and are marked `outdated` when sent along. Comments are not used for this, because they are instructions for the next translation.
 - **Tried once** on `deepseek-flash` with six questions ($0.004): it defended correct wording against a wrong objection and admitted what the text did not say, but misread a word it romanized. The prompt now asks for no romanization; that change has not been tried on a real model.
 
+### 3.18 Notes in the language of the interface
+Summaries, remarks and glossary notes are in the language of the book, because the model reads the summaries and notes again. Someone who uses iveq in the other language sees a translation of them.
+
+- **The original is never replaced.** Prompts use only the original, and only the original can be corrected. The summary drawer shows the translation and opens the original for editing.
+- A text is translated when it is first shown, together with the others on the screen (up to 20 per request), and kept in the book's file under a hash of the original. A changed original therefore gets a new translation. Until it is ready, or if the service fails, the original is shown.
+- A text counts as Chinese or English by what most of it is written in, so notes that quote the other language are left alone.
+- The extractor's model translates. The cost counts toward the book's spending limit. In a test with 14 notes from a real novel, two of them long summaries, it took 14 seconds and cost $0.002.
+- **Names stay as the novel writes them**, also in a Chinese sentence about a book in English. The first version of the prompt gave the model the original names too, and it then put half-Japanese names such as 战场ヶ原ひたぎ into the summary. Now it only gets the names used in the book.
+
 ## 4. UI and UX
 
 ### 4.1 Screens
@@ -699,7 +709,7 @@ Measurements are in `docs/spikes/chinese-output.md`.
 - English or Simplified Chinese. The first start follows the computer's language; a link at the bottom of the shelf, named in the other language, changes it at once. The choice belongs to the computer. It also decides which language is suggested for the first book, but each book keeps its own.
 - **English text is the key** (`ui/src/lib/i18n.ts`, `zh.ts`), so components stay readable and a text without a Chinese version does not compile. "one|many" holds both English forms.
 - **The Rust side always writes English.** Stored books, logs and prompts then do not depend on who looks at them, and a book can be opened in either language. The page translates those texts by pattern (`zh-app.ts`). A test searches the Rust code for sentences without a Chinese version, and `e2e/interface.mjs` walks through the app and fails on any English left on screen.
-- **What the model writes** follows the book, not the interface: for a book in Chinese, its explanations, notes and summaries are in Chinese.
+- **What the model writes** follows the book, not the interface: for a book in Chinese, its explanations, notes and summaries are in Chinese. If the interface is in the other language, they are translated for display (3.18).
 - The names of file types in file dialogs are the same in both languages. The Windows installer follows Windows.
 
 ### 4.2 Main journeys
