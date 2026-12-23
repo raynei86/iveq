@@ -16,7 +16,7 @@ import { findTokens, TOKEN } from "./tokens";
 const REMARKS: Record<string, Key> = {
   mistranslation: "Wrong meaning", omission: "Something is missing", glossary_violation: "Does not follow the glossary",
   unnatural_dialogue: "Unnatural dialogue", cadence: "Rhythm", tone_drift: "Tone",
-  all_paragraphs_present: "Not translated", tokens_valid: "Damaged formatting", no_source_script_leak: "Left in the original script", length_ratio_ok: "Unusual length",
+  all_paragraphs_present: "Not translated", tokens_valid: "Damaged formatting", no_source_script_leak: "Left in the original script", length_ratio_ok: "Unusual length", names_consistent: "Name written differently",
 };
 export type Mode = "ask" | "read" | "edit" | "comment" | "history";
 export const refresh = () => Promise.all(["rows", "tree"].map((k) => client.invalidateQueries({ queryKey: [k] })));

@@ -3,6 +3,7 @@
 use crate::{
     engine::{Engine, Run, Stop},
     lore::Matcher,
+    names::Names,
     prompt::{CriticInput, CriticReply, Item, critic, critic_schema, lore_line, parse_reply, readings},
     qa::needs_no_translation,
     tidy::tidy,
@@ -71,15 +72,21 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &str, id: &str) -> Res
 /// second translation can tell whom a sentence without an object is about.
 fn surroundings(e: &Engine, run: &Run, chunk: &str, rows: &[ParagraphRow]) -> Result<Context, Stop> {
     let sources: Vec<&str> = rows.iter().map(|p| p.source_text.as_str()).collect();
-    let (all, memory, lore) = e.store.read(|db| {
+    let (all, memory, lore, book) = e.store.read(|db| {
         let sql = "SELECT c.id,c.ordinal FROM chunks k JOIN chapters c ON c.id=k.chapter_id WHERE k.id=?1";
         let (chapter, ordinal): (String, u32) = db.query_row(sql, [chunk], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        let lore = Matcher::new(repo::lore(db)?).find(&sources, 40);
-        Ok((repo::chapter_paragraphs(db, &chapter)?, repo::memory(db, ordinal, 3)?, lore))
+        Ok((
+            repo::chapter_paragraphs(db, &chapter)?,
+            repo::memory(db, ordinal, 3)?,
+            repo::lore(db)?,
+            repo::all_paragraphs(db)?,
+        ))
     })?;
+    let names = Names::learn(&book, &lore, run.lang, run.target);
+    let lore = Matcher::new(lore).find(&sources, 40);
     let first = rows.first().map_or(0, |p| p.ordinal);
     let (read_only, _) = translate::overlap(run, &all, first);
-    Ok(Context { story: translate::story(&memory), recent: memory.digests, lore, read_only })
+    Ok(Context { story: translate::story(&memory), recent: memory.digests, lore, read_only, names })
 }
 
 pub(crate) type Remarks = BTreeMap<String, Vec<String>>;

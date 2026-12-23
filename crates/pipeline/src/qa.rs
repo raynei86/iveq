@@ -18,6 +18,12 @@ pub enum Problem {
     Length {
         ratio: f32,
     },
+    /// The book writes this name differently.
+    Name {
+        found: String,
+        source: String,
+        written: String,
+    },
 }
 
 impl Problem {
@@ -32,6 +38,7 @@ impl Problem {
             Problem::Tokens(_) => "tokens_valid",
             Problem::SourceScript { .. } | Problem::Characters { .. } => "no_source_script_leak",
             Problem::Length { .. } => "length_ratio_ok",
+            Problem::Name { .. } => "names_consistent",
         }
     }
 
@@ -54,6 +61,7 @@ impl Problem {
             }
             Problem::SourceScript { sample, .. } => format!("The text still contains untranslated source text: {sample}"),
             Problem::Characters { sample } => format!("These characters are not Simplified Chinese: {sample}. Use the simplified forms."),
+            Problem::Name { found, source, written } => format!("The name “{found}” looks wrong: elsewhere the book writes {source} as “{written}”."),
             Problem::Length { ratio } if *ratio < 1.0 => "The translation looks far too short; something is probably missing.".into(),
             Problem::Length { .. } => "The translation looks far too long or too short for this paragraph; check for missing or invented text.".into(),
         }
@@ -78,7 +86,7 @@ fn is_leftover(c: char, target: TargetLang) -> bool {
 
 /// Not in the GB2312 character set, but right in Simplified Chinese: rarer words, and
 /// characters of names that have no simplified form.
-const ALSO_SIMPLIFIED: &str = "啰喆堃镕玥珺犇祎囧瞭咲澪瑠柊槙璃凪辻峠雫榊畑畠栃笹鴫樫椛麿";
+const ALSO_SIMPLIFIED: &str = "啰喆堃镕玥珺犇祎囧瞭咲澪瑠柊槙璃凪辻峠雫榊畑畠栃笹鴫樫椛麿栂";
 
 /// GB2312 holds nearly every simplified character and no traditional or Japanese one.
 fn is_other_form(c: char) -> bool {
@@ -180,7 +188,7 @@ mod tests {
         let c = |s: &str, t: &str| check_text(SourceLang::Ja, TargetLang::ZhHans, s, t, &[]);
         assert_eq!(c("黒崎は門の下で待っていた。", "黑崎在门下等着。"), []);
         assert_eq!(c("了解。", "了解。"), []);
-        assert_eq!(c("小鳥遊咲と榊", "小鸟游咲和榊，啰啰嗦嗦"), []);
+        assert_eq!(c("小鳥遊咲と榊と栂", "小鸟游咲和榊和栂，啰啰嗦嗦"), []);
         assert!(c("黒崎は待っていた。", "黒崎は待っていた。")[0].is_hard());
         assert_eq!(c("黒崎は待っていた。", "黒崎等着。"), [Problem::Characters { sample: "黒".into() }]);
         assert_eq!(c("佐々木だ。", "是佐々木。"), [Problem::SourceScript { sample: "々".into(), mostly: false }]);

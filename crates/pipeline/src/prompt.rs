@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Recorded with every call, so results can be traced to a prompt.
-pub const VERSION: &str = "2026-12-23.5";
+pub const VERSION: &str = "2026-12-23.6";
 
 pub fn default_style(lang: SourceLang, target: TargetLang) -> StyleBrief {
     if target == TargetLang::ZhHans {
@@ -172,6 +172,11 @@ pub fn lore_line(e: &LoreEntry, target: TargetLang) -> Value {
         }
     }
     v
+}
+
+/// A name that is not in the glossary yet, as the book has written it so far.
+pub fn name_line(source: &str, written: &str, target: TargetLang) -> Value {
+    json!({"source": source, key(target): written, "type": "name"})
 }
 
 // ---------------------------------------------------------------- critic

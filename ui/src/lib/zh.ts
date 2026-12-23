@@ -171,7 +171,7 @@ export const ZH = {
   "iveq writes a summary once this chapter is translated.": "本章译完后，iveq 会写出摘要。", "This chapter": "本章",
   "Move between passages": "在段落间移动", "Edit the passage": "编辑段落", "Comment": "批注", "Approve this part and go on": "通过这一部分并继续", "Translate this part again": "重新翻译这一部分", "Previous or next chapter": "上一章或下一章", "Show this list": "显示此列表",
   "Save and approve this part": "保存并通过这一部分", "Stop editing and keep a draft": "停止编辑并保留草稿", "Keyboard shortcuts": "键盘快捷键", "On a passage": "选中段落时", "While editing": "编辑时", "On a Mac, use Command instead of Ctrl.": "在 Mac 上请用 Command 代替 Ctrl。",
-  "Wrong meaning": "意思有误", "Something is missing": "有遗漏", "Does not follow the glossary": "未遵循术语表", "Unnatural dialogue": "对话不自然", "Rhythm": "节奏", "Tone": "语气", "Not translated": "未翻译", "Damaged formatting": "格式损坏", "Left in the original script": "残留原文", "Unusual length": "长度异常",
+  "Wrong meaning": "意思有误", "Something is missing": "有遗漏", "Does not follow the glossary": "未遵循术语表", "Unnatural dialogue": "对话不自然", "Rhythm": "节奏", "Tone": "语气", "Not translated": "未翻译", "Damaged formatting": "格式损坏", "Left in the original script": "残留原文", "Unusual length": "长度异常", "Name written differently": "名称写法不一致",
   "Passage {n}": "段落 {n}", "Could not be translated": "无法翻译", "Your text": "你的文字", "unsaved draft": "未保存的草稿", "Continue editing": "继续编辑", "Earlier versions": "历史版本",
   "This passage changed while you were editing. It now reads:": "你编辑期间，这一段有了变动。现在的内容是：", "Keep editing mine": "继续编辑我的版本", "Use this one": "使用这个版本",
   "The “{label}” badge is missing. {link}": "缺少“{label}”标记。{link}", "Insert it here": "插入到这里", "A “{label}” badge is damaged or in the wrong place. {link}": "“{label}”标记已损坏或位置不对。{link}", "Take it out": "移除", "end of {label}": "{label}结束",

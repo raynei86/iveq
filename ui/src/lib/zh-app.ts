@@ -136,6 +136,7 @@ export const ZH_APP: Record<string, string> = {
   "marker {id} moved into or out of another marker": "标记 {id} 移进或移出了另一个标记",
   "The text still contains untranslated source text: {sample}": "译文中仍有未翻译的原文：{sample}",
   "These characters are not Simplified Chinese: {sample}. Use the simplified forms.": "这些字不是简体字：{sample}。请改用简体。",
+  "The name “{found}” looks wrong: elsewhere the book writes {source} as “{written}”.": "名称“{found}”可能有误：书中其他地方把 {source} 写作“{written}”。",
   "The translation looks far too short; something is probably missing.": "译文明显过短，可能有遗漏。",
   "The translation looks far too long or too short for this paragraph; check for missing or invented text.": "译文长度与原文相差太大，请检查是否有遗漏或多出的内容。",
   // Formatting badges

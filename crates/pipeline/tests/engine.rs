@@ -402,6 +402,34 @@ fn change(
 }
 
 #[tokio::test]
+async fn a_wrong_name_is_noticed_and_the_right_one_suggested() {
+    let hook: Hook = |r, _| {
+        (r.schema_name == "translation").then(|| {
+            change(r, |sent, text| {
+                let source = sent["text"].as_str()?;
+                let first_try = sent["problems"].is_null();
+                let name = if source.contains("で25度目") && first_try { "Onizuka" } else { "Kurosaki" };
+                source.contains("黒崎").then(|| format!("{name} waited. {text}"))
+            })
+        })?
+    };
+    let b = book(1, 30, false, Some(hook)).await;
+    assert_eq!(b.run().await, DONE);
+    assert!(b.paragraphs().iter().all(|p| !p.translated.as_ref().unwrap().contains("Onizuka")));
+    let sent = b.mock.requests("translation");
+    let problems: Vec<String> = (sent.iter().flat_map(|r| r["translate"].as_array().unwrap()))
+        .filter_map(|p| Some(p["problems"].as_array()?[0].as_str()?.to_string()))
+        .collect();
+    assert_eq!(problems, ["The name “Onizuka” looks wrong: elsewhere the book writes 黒崎 as “Kurosaki”."]);
+    // Known from the text alone, before the glossary has it.
+    let last = sent.last().unwrap();
+    assert_eq!(
+        last["unconfirmed_suggestions"][0],
+        serde_json::json!({"source": "黒崎", "english": "Kurosaki", "type": "name"})
+    );
+}
+
+#[tokio::test]
 async fn failed_reviews_are_done_again_by_the_next_run() {
     let b = book(2, 20, false, Some(|r, _| (r.schema_name == "review").then(|| Ok(reply("no idea".into()))))).await;
     assert_eq!(b.run().await, DONE);

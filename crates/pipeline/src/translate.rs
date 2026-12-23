@@ -4,7 +4,8 @@ use crate::{
     chunk::estimate_tokens,
     engine::{Engine, Run, Stop, new_id},
     lore::{Matched, Matcher},
-    prompt::{Item, ReadOnly, TranslateInput, lore_line, readings},
+    names::Names,
+    prompt::{Item, ReadOnly, TranslateInput, lore_line, name_line, readings},
     qa::{Problem, check_text, needs_no_translation},
     tidy::{tidy, without_words},
     titles::Titles,
@@ -37,6 +38,7 @@ pub(crate) struct Context {
     pub recent: Vec<String>,
     pub lore: Matched,
     pub read_only: Vec<ReadOnly>,
+    pub names: Names,
 }
 
 pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &ChapterRow, id: &str) -> Result<ChunkStatus, Stop> {
@@ -47,11 +49,12 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &ChapterRow, id: &str)
         mine.iter().filter(|p| p.translated.is_none() && !p.human_edited).map(|p| (*p).clone()).collect();
     let (memory, lore, book) =
         e.store.read(|db| Ok((repo::memory(db, chapter.ordinal, 3)?, repo::lore(db)?, repo::all_paragraphs(db)?)))?;
+    let names = Names::learn(&book, &lore, run.lang, run.target);
     let sources: Vec<&str> = mine.iter().map(|p| p.source_text.as_str()).collect();
     let matched = Matcher::new(lore).find(&sources, MAX_LORE);
     let first = mine.first().map_or(0, |p| p.ordinal);
     let (overlap, overlap_ids) = overlap(run, &all, first);
-    let mut ctx = Context { story: story(&memory), recent: memory.digests, lore: matched, read_only: overlap };
+    let mut ctx = Context { story: story(&memory), recent: memory.digests, lore: matched, read_only: overlap, names };
     ctx.read_only.extend(mine.iter().filter_map(|p| read_only(run, p)));
 
     let attempt = new_id("try");
@@ -219,6 +222,9 @@ pub(crate) async fn request(
     items: Vec<Item>,
 ) -> Result<Result<(Texts, Failures), LlmError>, Stop> {
     let allowed: Vec<String> = ctx.lore.approved.iter().filter_map(|l| l.target_term.clone()).collect();
+    let lore: Vec<&LoreEntry> = ctx.lore.approved.iter().chain(&ctx.lore.pending).collect();
+    let sources: Vec<&str> = rows.iter().map(|p| p.source_text.as_str()).collect();
+    let names = ctx.names.hints(&sources, &lore);
     let (mut good, mut bad) = (Texts::new(), Failures::new());
     let mut queue = VecDeque::from([items]);
     while let Some(mut batch) = queue.pop_front() {
@@ -231,7 +237,9 @@ pub(crate) async fn request(
             story_so_far: ctx.story.clone(),
             recent_chapters: ctx.recent.clone(),
             glossary: ctx.lore.approved.iter().map(|l| lore_line(l, run.target)).collect(),
-            unconfirmed_suggestions: ctx.lore.pending.iter().map(|l| lore_line(l, run.target)).collect(),
+            unconfirmed_suggestions: (ctx.lore.pending.iter().map(|l| lore_line(l, run.target)))
+                .chain(names.iter().map(|(source, written)| name_line(source, written, run.target)))
+                .collect(),
             read_only: ctx.read_only.clone(),
             translate: batch.clone(),
         };
@@ -257,7 +265,8 @@ pub(crate) async fn request(
             match checked.good.remove(&p.id) {
                 Some(text) => {
                     let text = tidy(run.target, &p.source_text, &text);
-                    let problems = check_text(run.lang, run.target, &p.source_text, &text, &allowed);
+                    let mut problems = check_text(run.lang, run.target, &p.source_text, &text, &allowed);
+                    problems.extend(ctx.names.check(&p.source_text, &text));
                     if problems.is_empty() {
                         good.insert(p.id.clone(), text);
                     } else {
