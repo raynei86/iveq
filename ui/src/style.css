@@ -185,6 +185,7 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .remark.comment { border-color: var(--indigo); }
 .notice { display: grid; gap: .5rem; padding: .7rem .9rem; border-radius: 6px; background: var(--wash); }
 .versions { display: grid; gap: .9rem; justify-items: start; }
+.repeat { display: flex; flex-wrap: wrap; gap: 0 .6rem; }
 .marks { color: var(--indigo); }
 .drawer.slim { width: min(19rem, 100vw); }
 .drawer.slim::backdrop { background: none; }

@@ -45,7 +45,7 @@ export function Proposed({ from, to, tokens }: { from: string | null; to: string
 
 interface Props {
   book: string; part: ChunkView; p: ParagraphView; active: boolean; mode: Mode;
-  find: () => void; addTerm: () => void; bookmark: () => void; select: () => void; setMode: (m: Mode) => void; approve: () => Promise<void>;
+  find: (line?: string) => void; addTerm: () => void; bookmark: () => void; select: () => void; setMode: (m: Mode) => void; approve: () => Promise<void>;
 }
 
 export function Row({ book, part, p, active, mode, find, addTerm, bookmark, select, setMode, approve }: Props) {
@@ -68,6 +68,10 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
           </p>
         )}
         {(p.humanEdited || draft || answered || p.bookmarked) && mode !== "edit" && <small className="marks">{listed([p.humanEdited && tr("Your text"), draft && tr("unsaved draft"), answered && tr("AI answer"), p.bookmarked && tr("Bookmarked")])}</small>}
+        {p.repeats.map((r) => (
+          <small key={r.line} className="repeat"><button className="link" tabIndex={active ? 0 : -1} title={r.line} onClick={() => find(r.line)}>{tr("Also in {n} other passage|Also in {n} other passages", { n: r.others })}</button>
+            {r.differs && <span className="note">{tr("translated differently")}</span>}</small>
+        ))}
         {part.status !== "approved" && p.issues.map((i) => <Issue key={i.id} i={i} p={p} />)}
         {p.comments.map((c) => <Comment key={c.id} c={c} p={p} />)}
         {mode === "comment" && <AddComment p={p} close={() => setMode("read")} />}
@@ -78,7 +82,7 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
             <button onClick={() => setMode("edit")}>{draft ? tr("Continue editing") : tr("Edit")}</button>
             {part.id !== part.chapterId && <button onClick={() => setMode("comment")}>{tr("Comment")}</button>}
             <button onMouseDown={(e) => e.preventDefault()} onClick={ask}>{tr("Ask AI")}</button>
-            <button onMouseDown={(e) => e.preventDefault()} onClick={find}>{tr("Find in the book")}</button>
+            <button onMouseDown={(e) => e.preventDefault()} onClick={() => find()}>{tr("Find in the book")}</button>
             <button onMouseDown={(e) => e.preventDefault()} onClick={addTerm}>{tr("Add to glossary")}</button>
             <button onClick={bookmark}>{p.bookmarked ? tr("Remove bookmark") : tr("Bookmark")}</button>
             {p.revision > 1 && <button onClick={() => setMode("history")}>{tr("Earlier versions")}</button>}

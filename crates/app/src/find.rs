@@ -12,11 +12,17 @@ const MOST: usize = 100;
 /// Text reduced to what has to match, and where each character came from. A
 /// repeated line often has other quotation marks, pauses or line breaks, so only
 /// letters and digits count, with a single space between words.
-fn fold(text: &str) -> Vec<(char, Range<usize>)> {
+pub(crate) fn fold(text: &str) -> Vec<(char, Range<usize>)> {
     let mut out: Vec<(char, Range<usize>)> = Vec::new();
     let mut gap = false;
     for (i, c) in text.char_indices() {
         let at = i..i + c.len_utf8();
+        // Most of a book: characters that are already in their simplest form.
+        if matches!(c, 'ぁ'..='ゖ' | 'ァ'..='ヺ' | 'ー' | '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}') {
+            gap = false;
+            out.push((c, at));
+            continue;
+        }
         for f in normalize(c.encode_utf8(&mut [0; 4])).chars() {
             if !f.is_alphanumeric() {
                 gap = true;
@@ -30,6 +36,10 @@ fn fold(text: &str) -> Vec<(char, Range<usize>)> {
         }
     }
     out
+}
+
+pub(crate) fn folded(text: &str) -> String {
+    fold(text).into_iter().map(|(c, _)| c).collect()
 }
 
 /// The text cut into what matches and what lies between, or `None` without a match.

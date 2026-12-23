@@ -120,6 +120,7 @@ impl App {
             store: Store::open(&path)?,
             title: shelved.title,
             pictures: Default::default(),
+            repeats: Default::default(),
         });
         self.s.library.touch_book(&id)?;
         *self.s.open.lock().unwrap() = Some(open.clone());

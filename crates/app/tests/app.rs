@@ -851,3 +851,37 @@ async fn a_question_can_be_stopped_and_never_holds_a_book_open() {
     assert_eq!(asked("project_delete", json!({"projectId": id})).await, ErrorCode::InvalidInput);
     assert!(t.call("library_list", json!({})).await.as_array().unwrap().is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn repeated_lines_are_noted_and_compared() {
+    let t = Test::new();
+    let path = t.dir.path().join("novel.html");
+    let chapter = |n: u32, line: &str| format!("<h1>第{n}章</h1><p>{n}度目の雨が降っていた。</p><p>{line}</p>");
+    let body = chapter(1, "「必ず、<em>戻る</em>」と朽木は言った。") + &chapter(2, "『必ず戻る』と黒崎は言った。");
+    std::fs::write(&path, format!("<html><body>{body}</body></html>")).unwrap();
+    *t.desk.open.lock().unwrap() = Some(path);
+    let p = t.call("ingest_pick_file", json!({})).await;
+    let rules = json!({"headingPattern": null, "blankLineParagraphs": null, "excludedChapters": []});
+    let options = json!({"title": "T", "sourceLang": "ja", "targetLang": "en", "chapterRules": rules});
+    let id = t.call("ingest_commit", json!({"previewId": p["previewId"], "options": options})).await;
+    t.call("project_open", json!({"projectId": id})).await;
+
+    let last = async |chapter: &str| {
+        let view = t.call("chapter_view", json!({"chapterId": chapter})).await;
+        view[0]["paragraphs"].as_array().unwrap().last().unwrap().clone()
+    };
+    let save = async |p: &Value, text: &str| {
+        let args = json!({"paragraphId": p["id"], "text": text, "expectedRevision": p["revision"]});
+        t.call("paragraph_save", args).await;
+    };
+    let note = |differs| json!([{"line": "必ず、戻る", "others": 1, "differs": differs}]);
+    assert_eq!(last("ch01").await["repeats"], note(false), "nothing to compare yet");
+    let view = t.call("chapter_view", json!({"chapterId": "ch01"})).await;
+    assert_eq!(view[0]["paragraphs"][1]["repeats"], json!([]));
+    save(&last("ch01").await, "“I’ll [[TAG_01]]be back[[/TAG_01]],” said Kuchiki.").await;
+    assert_eq!(last("ch01").await["repeats"], note(false), "one of them is not translated");
+    save(&last("ch02").await, "“I shall return,” said Kurosaki.").await;
+    assert_eq!((&last("ch01").await["repeats"], &last("ch02").await["repeats"]), (&note(true), &note(true)));
+    save(&last("ch02").await, "\"I'll be back!\" said Kurosaki.").await;
+    assert_eq!(last("ch01").await["repeats"], note(false));
+}

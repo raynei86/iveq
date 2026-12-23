@@ -11,6 +11,7 @@ mod local;
 mod providers;
 mod reader;
 mod reading;
+mod repeats;
 mod series;
 
 pub use iveq_local::catalog;
@@ -102,6 +103,7 @@ struct Open {
     store: Store,
     title: String,
     pictures: OnceLock<Vec<reading::Placed>>,
+    repeats: OnceLock<repeats::Repeats>,
 }
 
 struct Running {
@@ -265,7 +267,7 @@ impl App {
                 "paragraph_unlock" => json!(self.unlock(arg(a, "paragraphId")?).await?),
                 "paragraph_restore" => json!(self.restore(arg(a, "versionId")?).await?),
                 "chapter_tree" => json!(self.chapter_tree()?),
-                "chapter_view" => json!(self.chapter_view(arg(a, "chapterId")?)?),
+                "chapter_view" => json!(self.chapter_view(arg(a, "chapterId")?).await?),
                 "text_find" => json!(self.text_find(arg(a, "query")?)?),
                 "passage_ask" => {
                     json!(self.passage_ask(arg(a, "paragraphId")?, arg(a, "marked")?, arg(a, "question")?).await?)

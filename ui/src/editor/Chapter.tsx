@@ -113,7 +113,7 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, show, re
           </header>
           {k.paragraphs.map((p) => (
             <Row key={p.id} book={book} part={k} p={p} active={p.id === current} mode={p.id === current ? mode : "read"}
-              find={() => find(marked() ?? spoken(p.sourceText))}
+              find={(line) => find(line ?? marked() ?? spoken(p.sourceText))}
               addTerm={() => addTerm(markedIn() ?? NOTHING)}
               bookmark={() => bookmark(p.id, !p.bookmarked)}
               select={() => { setActive(p.id); setMode("read"); }}

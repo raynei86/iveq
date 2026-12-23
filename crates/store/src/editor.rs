@@ -99,6 +99,7 @@ pub fn chapter_view(db: &Connection, chapter: &str) -> Result<Vec<ChunkView>> {
             revision: p.revision,
             issues: issues.remove(&p.id).unwrap_or_default(),
             comments: comments.remove(&p.id).unwrap_or_default(),
+            repeats: vec![],
             bookmarked: bookmarks.contains(&p.id),
             questions: asked.remove(&p.id).unwrap_or_default(),
             id: p.id,

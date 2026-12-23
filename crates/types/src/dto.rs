@@ -79,7 +79,9 @@ dto! {
 
     // Editor view
     ChunkView { id: String, chapter_id: String, status: ChunkStatus, critic_state: CriticState, stale_reason: Option<String>, last_error: Option<ErrorCode>, paragraphs: Vec<ParagraphView> }
-    ParagraphView { id: String, kind: ParagraphKind, source_text: String, translated_text: Option<String>, tokens: Vec<TokenBadge>, human_edited: bool, revision: u32, issues: Vec<QaIssue>, comments: Vec<ReviewComment>, questions: Vec<PassageQuestion>, bookmarked: bool }
+    ParagraphView { id: String, kind: ParagraphKind, source_text: String, translated_text: Option<String>, tokens: Vec<TokenBadge>, human_edited: bool, revision: u32, issues: Vec<QaIssue>, comments: Vec<ReviewComment>, questions: Vec<PassageQuestion>, bookmarked: bool, repeats: Vec<Repeat> }
+    // A line that `others` more passages have. `differs`: at least one translates it differently.
+    Repeat { line: String, others: u32, differs: bool }
     Bookmark { paragraph_id: String, source: String, translation: Option<String> }
     TokenBadge { token: String, label: String, paired: bool }
     QaIssue { id: u32, paragraph_id: Option<String>, category: String, severity: Severity, explanation: String, suggested_revision: Option<String>, can_accept: bool, resolution: IssueResolution }

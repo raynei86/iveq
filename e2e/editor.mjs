@@ -180,6 +180,13 @@ await run(async () => {
   await key("Escape");
   await page.locator(`#${other2} .target > p`, { hasText: "I will return." }).waitFor();
   await page.locator(`#${other2}`).focus();
+  // A repeated line says so by itself, and leads to the same list.
+  await page.locator(`#${other2}`).getByRole("button", { name: "Also in 1 other passage" }).click();
+  await see("In 2 passages");
+  await key("Escape");
+  await until("the list to close", async () => await page.locator("dialog[open]").count() === 0);
+  await shot("repeated");
+  await page.locator(`#${other2}`).focus();
   // Text marked with the mouse is searched as it is.
   await page.locator(`#${other2} .source`).selectText();
   await page.locator(`#${other2}`).getByRole("button", { name: "Find in the book" }).click();

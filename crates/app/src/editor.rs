@@ -127,10 +127,6 @@ impl App {
         Ok(self.current()?.store.read(repo::chapter_tree)?)
     }
 
-    pub(crate) fn chapter_view(&self, id: String) -> Result<Vec<ChunkView>, Fail> {
-        Ok(self.current()?.store.read(|db| editor::chapter_view(db, &id))?)
-    }
-
     pub(crate) async fn bookmark_set(&self, id: String, on: bool) -> Result<(), Fail> {
         let book = self.current()?;
         let paragraph = id.clone();

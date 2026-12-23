@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+aho-corasick.workspace = true
 iveq-types.workspace = true
 iveq-ingest.workspace = true
 iveq-store.workspace = true

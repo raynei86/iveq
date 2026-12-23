@@ -129,12 +129,13 @@ impl App {
         let take: BTreeSet<usize> = indexes.iter().map(|i| *i as usize).collect();
         let count = take.len() as u32;
         add_chapters(&open.store, adding.file, take).await?;
-        // The same book with fresh knowledge of its pictures.
+        // The same book with fresh knowledge of its pictures and repeated lines.
         let again = Open {
             id: open.id.clone(),
             store: open.store.clone(),
             title: open.title.clone(),
             pictures: Default::default(),
+            repeats: Default::default(),
         };
         *self.s.open.lock().unwrap() = Some(Arc::new(again));
         // Someone who reads along gets the next chapters as usual. If that cannot

@@ -187,6 +187,7 @@ export const ZH = {
   "Ask about the whole passage": "改为询问整个段落", "This is about the whole passage. Mark words in it to ask about just those.": "当前询问的是整个段落。选中其中的文字，就可以只问那一部分。",
   "Ask more": "继续提问", "Your question": "你的问题", "Ask": "提问",
   "Going back to a version removes what is struck out and adds what is underlined.": "恢复某个版本时，会去掉带删除线的文字，并加入带下划线的文字。",
+  "Also in {n} other passage|Also in {n} other passages": "另有 {n} 个段落也有这句话", "translated differently": "译法不同",
   "Add to glossary": "加入术语表", "Add the marked words to the glossary": "把选中的文字加入术语表",
   "Bookmark": "加书签", "Bookmarked": "已加书签", "Remove bookmark": "移除书签", "Bookmarks": "书签", "Bookmarks ({n})": "书签（{n}）", "Bookmark, or remove it": "添加或移除书签",
   "There are no bookmarks. Press B on a passage to come back to it later.": "还没有书签。在段落上按 B 键，方便以后回来查看。",

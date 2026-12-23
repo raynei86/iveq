@@ -67,6 +67,7 @@ export type * from "./ReaderPicture";
 export type * from "./ReaderQuestion";
 export type * from "./RenameMatch";
 export type * from "./RenamePreview";
+export type * from "./Repeat";
 export type * from "./ReviewComment";
 export type * from "./SeriesDecision";
 export type * from "./SeriesMatch";
