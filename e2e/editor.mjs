@@ -156,6 +156,30 @@ await run(async () => {
   await see("In 2 passages");
   await page.locator(".found li").nth(1).getByRole("button", { name: "See in the text" }).click();
   await until("the same passage again", async () => (await focused()).id === other2);
+  // Both places can be corrected without leaving the list.
+  await key("Control+f");
+  await see("In 2 passages");
+  for (const n of [0, 1]) {
+    const hit = page.locator(".found li").nth(n);
+    await hit.getByRole("button", { name: "Edit" }).click();
+    await hit.locator(".cm-content").waitFor();
+    if (n === 0) {
+      await page.keyboard.type(" draft");
+      await key("Escape");
+      await until("the draft to be offered again", async () => (await focused()).text === "Continue editing");
+      await key("Enter");
+      await hit.locator(".cm-content", { hasText: "draft" }).waitFor();
+    }
+    await key("Control+a");
+    await page.keyboard.type("I will return.");
+    if (n === 1) await shot("edit-in-find");
+    await key("Enter");
+    await hit.locator("p", { hasText: "I will return." }).waitFor();
+    await until("the focus to return to the place", async () => (await focused()).text === "Edit");
+  }
+  await key("Escape");
+  await page.locator(`#${other2} .target > p`, { hasText: "I will return." }).waitFor();
+  await page.locator(`#${other2}`).focus();
   // Text marked with the mouse is searched as it is.
   await page.locator(`#${other2} .source`).selectText();
   await page.locator(`#${other2}`).getByRole("button", { name: "Find in the book" }).click();

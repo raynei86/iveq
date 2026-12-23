@@ -77,7 +77,8 @@ export function Row({ book, part, p, active, mode, find, bookmark, select, setMo
   );
 }
 
-function Edit({ book, p, close, approve }: { book: string; p: ParagraphView; close: () => void; approve: () => Promise<void> }) {
+/** Without `approve`, the text can only be saved. */
+export function Edit({ book, p, close, approve }: { book: string; p: ParagraphView; close: () => void; approve?: () => Promise<void> }) {
   const [start] = useState(() => drafts.get(book, p.id) ?? { text: p.translatedText ?? "", revision: p.revision });
   const [text, setText] = useState(start.text);
   const [issues, setIssues] = useState<TokenIssue[]>([]);
@@ -131,7 +132,7 @@ function Edit({ book, p, close, approve }: { book: string; p: ParagraphView; clo
       <Problem>{act.error}</Problem>
       <div className="row small">
         <button className="main" disabled={act.busy || conflict || issues.length > 0} onClick={() => void save()}>{tr("Save")}</button>
-        <button disabled={act.busy || conflict || issues.length > 0} onClick={() => void save(approve)}>{tr("Save and approve part")}</button>
+        {approve && <button disabled={act.busy || conflict || issues.length > 0} onClick={() => void save(approve)}>{tr("Save and approve part")}</button>}
         <button className="quiet" onClick={discard}>{tr("Discard")}</button>
       </div>
     </div>
