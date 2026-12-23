@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 - 2026-12-23
+
+Reading along, and books that grow.
+
+- **Translate as you read.** iveq now stays two chapters ahead of you instead of translating the whole novel at once. You can still choose the whole book.
+- **Add new chapters to a book you already have.** Your translations, corrections, glossary and place stay. If the file has the whole novel again, only the new chapters at the end are added, and changed chapters are shown side by side.
+- **Pick up where you stopped.** Books open at the passage you were reading, and the shelf has a "Continue reading" button.
+- **Illustrations** appear in the Reader view, also in books you imported before.
+- **Make the text comfortable.** Choose size, font, width, and light, dark or sepia colours.
+- The toolbar, with the Glossary button, stays in sight while you scroll.
+- Fixed: in the Editor view, text could disappear after clicking another part.
+- Fixed: a book opened again from the shelf showed errors.
+
+### Known limits
+
+- Adding chapters and staying ahead of the reader were tested with a stand-in for the AI service and small sample books, not yet with a real model.
+- Chapters can only be added at the end of a book.
+- Small images and SVG drawings are not shown in the Reader view. They stay in the saved EPUB.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
+
 ## 0.4.0 - 2026-12-22
 
 Continue a series.
