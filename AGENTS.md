@@ -8,7 +8,7 @@ Setup and everyday commands are in [README.md](README.md).
 
 ## Checking the UI
 
-- `pnpm test:e2e` drives the real UI and app core in Chromium with a stand-in provider, from an empty shelf to an EPUB.
+- `pnpm test:e2e` drives the real UI and app core in Chromium with a stand-in provider, from an empty shelf to an EPUB, in both views and for a book that continues a series.
 - `IVEQ_SELFTEST=1` makes the desktop app check its own window, print the result and exit. `IVEQ_DATA` chooses another data folder.
 
 ## Translating without the app

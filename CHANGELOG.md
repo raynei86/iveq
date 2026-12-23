@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Continue a series
+
+- **Pick up where an official or fan translation stopped.** Add the earlier volumes in English, and iveq uses the same names and a similar voice, and knows the story so far. The originals of those volumes are not needed.
+- Check the names before anything is translated. Doubtful ones come first, and if a name was translated in several ways, you choose.
+- Read and correct the story so far.
+
 ### Editor view
 
 - **Check a translation closely.** The Editor view shows the original beside the English. Switch between Reader and Editor at any time.

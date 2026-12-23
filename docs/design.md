@@ -431,6 +431,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `summary_get(chapterId)`, `summary_set(chapterId, kind, body)`
 
 **Jobs**
+- `series_get() -> SeriesView` (volumes, names waiting for a decision, recap), `series_add() -> SeriesView?` (opens the file dialog), `series_arrange(keep: number[])` (order and removal), `series_decide(decisions)` (all or nothing; no English means "not the same name")
 - `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`
 
 **Review**
@@ -461,6 +462,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 Each is `{seq, projectId?, type, payload}`:
 - `job.state`: `{jobId, state, pauseReason?, errorCode?}`
 - `job.progress`: `{jobId, done, total, currentChunkId?}`, at most 4 per second
+- `series.progress`: `{done, total}` while earlier volumes are read
 - `job.backoff`: `{jobId, providerId, resumeAt, reason}`
 - `job.usage`: `{jobId, inputTokens, cachedTokens, outputTokens, costMicros, estimated}`
 - `chunk.changed`: `{chunkId, status, criticState, openIssues}`
@@ -631,6 +633,9 @@ For a volume whose earlier ones exist only in English. The test behind these cho
 - **The voice** and up to two short passages join the style brief, unless it already has a voice.
 - An unusable answer is saved as empty, and the book is translated without it.
 - Replacing the volumes forgets suggestions but keeps every decision a person made.
+- **Adding volumes** happens on the start panel, beside the price, which then includes them. Several files can be chosen at once and are sorted by the numbers in their names. A file that looks Japanese, Chinese or Korean is refused. The panel says which service receives the texts, and warns if a local model will do the reading.
+- **Checking names** is one list in both views: doubtful ones first, each with its original sentence and other translations. One button approves the whole list and continues. Enter in a field does not, and corrections survive closing the list. "Not the same" removes the entry, so the name is collected like any new one.
+- Names left unchecked stay suggestions. They can be reviewed later in the Editor view's glossary.
 
 ## 4. UI and UX
 
