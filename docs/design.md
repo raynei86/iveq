@@ -440,7 +440,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `summary_get(chapterId)`, `summary_set(chapterId, kind, body)`
 
 **Jobs**
-- `series_get() -> SeriesView` (volumes, names waiting for a decision, recap), `series_add() -> SeriesView?` (opens the file dialog), `series_arrange(keep: number[])` (order and removal), `series_decide(decisions)` (all or nothing; no English means "not the same name")
+- `series_get() -> SeriesView` (volumes, names waiting for a decision, recap), `series_add() -> SeriesView?` (opens the file dialog), `series_arrange(keep: number[])` (order and removal), `series_decide(decisions)` (all or nothing; no name means "not the same name")
 - `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`, `reading_at(chapterId, jump) -> further`, `place_set(paragraphId)`, `chapter_pictures(chapterId)`, `picture_get(file) -> data URL`
 - `chapters_pick() -> AddPreview?` (opens the file dialog and compares), `chapters_diff(previewId, index) -> DiffRow[]`, `chapters_add(previewId, indexes) -> count`
 
@@ -645,7 +645,7 @@ Output schema:
 
 ### 3.14 Continuing a series
 
-For a volume whose earlier ones exist only in English. The test behind these choices is in `docs/spikes/series-matching.md`.
+For a volume whose earlier ones exist only in translation, in English or Simplified Chinese. They must be in the language that the new volume is translated into. The test behind these choices is in `docs/spikes/series-matching.md`.
 
 - **Part of the translation job,** before its first chapter. Pausing, limits and retries work as usual, and each answer is saved (`series_steps`), so a stopped run repeats nothing.
 - **Steps:** read the English in parts (names and what happens), merge each volume into the story so far, take a voice sample, scan the original for names, search it for likely spellings of the English names, then compare both lists with thinking on.
@@ -658,6 +658,9 @@ For a volume whose earlier ones exist only in English. The test behind these cho
 - Replacing the volumes forgets suggestions but keeps every decision a person made.
 - **Adding volumes** happens on the start panel, beside the price, which then includes them. Several files can be chosen at once and are sorted by the numbers in their names. A file that looks Japanese, Chinese or Korean is refused. The panel says which service receives the texts, and warns if a local model will do the reading.
 - **Checking names** is one list in both views: doubtful ones first, each with its original sentence and other translations. One button approves the whole list and continues. Enter in a field does not, and corrections survive closing the list. "Not the same" removes the entry, so the name is collected like any new one.
+- **Chinese volumes** follow the same steps with prompts of their own (`series_prompt.rs`); the measured English ones are unchanged. What differs in code: there are no spaces, so every place where a name occurs counts, and no capital letters, so rare words are dropped only if the model calls them terms. Names that differ by one character are never taken for misspellings, because they are often siblings. Parts are 9,000 characters instead of 24,000, which is about the same amount of story.
+- **Traditional Chinese volumes are refused,** with the reason, because their names could not be used in a simplified text.
+- Matching with Chinese volumes has not been measured with a real model yet.
 - Names left unchecked stay suggestions. They can be reviewed later in the Editor view's glossary.
 
 ### 3.15 Adding chapters to a book
@@ -681,7 +684,7 @@ Measurements are in `docs/spikes/chinese-output.md`.
 - **Leftover source text:** only kana, 々 and Korean letters count. Japanese and traditional character forms are found with the GB2312 character set, which has nearly every simplified character and no others. One is reported if the source has it too, or if there are many. A long line identical to its source is reported as well. The last two are soft, so the text can still be read and saved.
 - **Rename everywhere** treats every place in Chinese text as a word, because Chinese has no spaces. The person sees all changes first.
 - **Export** marks the book `zh-CN`, which reading apps know best, indents every paragraph by two characters, and sets Chinese fonts, because fonts of a Japanese book may lack simplified characters.
-- **Not for Chinese books:** earlier volumes (3.14), which rely on English spelling.
+- **Earlier volumes** (3.14) must be in Simplified Chinese too.
 
 ### 3.17 Questions about a passage
 - The person marks words in the original or the translation, or takes the whole passage, and asks anything. Follow-up questions carry the last six turns.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Continue a series in Chinese.** For a book translated into Simplified Chinese, you can now add the earlier volumes in Simplified Chinese. iveq uses their names, voice and story, as it already did in English.
+
 ## 0.8.0 - 2026-12-23
 
 Books that look made in their new language.
