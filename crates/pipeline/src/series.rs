@@ -435,7 +435,7 @@ async fn scan(
     for (text, reply) in parts.iter().zip(replies) {
         let text = normalize(text);
         for n in reply.into_iter().flat_map(|r| r.names) {
-            let term = bare(&n.term, run.lang);
+            let term = bare(&n.term, run.lang, into);
             let key = normalize(&term);
             if key.is_empty() || !text.contains(&key) {
                 continue;
@@ -453,9 +453,14 @@ async fn scan(
 }
 
 /// Without brackets, and without a Japanese honorific at the end.
-fn bare(term: &str, lang: SourceLang) -> String {
+fn bare(term: &str, lang: SourceLang, into: TargetLang) -> String {
     let t = term.trim().trim_matches(['《', '》', '「', '」', '『', '』', '<', '>']);
-    let titles: &[&str] = if lang == SourceLang::Ja { &["さん", "くん", "君", "様", "氏"] } else { &[] };
+    let titles: &[&str] = match (lang, into) {
+        (SourceLang::Ja, TargetLang::En) => &["さん", "くん", "君", "様", "氏"],
+        // The model matches 朽木先輩 to 朽木, and that entry would drop the title from the text.
+        (SourceLang::Ja, TargetLang::ZhHans) => &["さん", "くん", "君", "様", "氏", "先輩", "先生"],
+        _ => &[],
+    };
     let cut = titles.iter().find_map(|h| t.strip_suffix(h)).filter(|s| !s.is_empty());
     cut.unwrap_or(t).into()
 }
@@ -488,7 +493,7 @@ async fn search(
     let texts: Vec<String> = originals.iter().map(|t| normalize(t)).collect();
     let mut seen: BTreeSet<String> = names.iter().map(|n| normalize(&n.term)).collect();
     for spelling in replies.into_iter().flatten().flat_map(|r| r.names).flat_map(|g| g.spellings) {
-        let term = bare(&spelling, run.lang);
+        let term = bare(&spelling, run.lang, into);
         let key = normalize(&term);
         if worth_searching(&key) && !seen.contains(&key) && texts.iter().any(|t| stands_alone(&key, t)) {
             seen.insert(key);
@@ -588,7 +593,8 @@ async fn compare(
     let replies = ask_all::<MatchReply>(e, run, requests, |_| {}).await?;
     let listed = |s: &str| {
         let exact = earlier.iter().find(|k| k.name == s.trim());
-        exact.or_else(|| earlier.iter().find(|k| plain(&k.name) == plain(s))).map(|k| k.name.clone())
+        let same = exact.or_else(|| earlier.iter().find(|k| plain(&k.name) == plain(s))).map(|k| k.name.clone());
+        same.or_else(|| short_form(s.trim(), earlier, volumes).filter(|_| into == TargetLang::ZhHans))
     };
     let mut open: BTreeMap<String, Name> = open.into_iter().map(|n| (normalize(&n.term), n)).collect();
     for f in replies.into_iter().flatten().flat_map(|r| r.matches) {
@@ -599,6 +605,18 @@ async fn compare(
         out.push(Matched { name, written, also, sure: f.certainty == "sure" });
     }
     Ok(out)
+}
+
+/// A surname or given name of which only the full name was listed, if the volumes
+/// also use it alone. In Chinese, the full name in its place would read badly.
+fn short_form(s: &str, earlier: &[EarlierName], volumes: &[Volume]) -> Option<String> {
+    let count = |name: &str| volumes.iter().flat_map(|v| &v.parts).map(|p| uses(p, name)).sum::<u32>();
+    let full = full_name(s, earlier)?;
+    (count(s) > count(&full.name)).then(|| s.into())
+}
+
+fn full_name<'a>(s: &str, earlier: &'a [EarlierName]) -> Option<&'a EarlierName> {
+    earlier.iter().find(|k| !s.is_empty() && k.name != s && (k.name.starts_with(s) || k.name.ends_with(s)))
 }
 
 /// For comparing names: without case, a title or "the".
@@ -662,7 +680,7 @@ fn proposals(
             continue;
         }
         let options = options(volumes, &m.written, &m.also);
-        let about = earlier.iter().find(|k| k.name == options[0].name);
+        let about = earlier.iter().find(|k| k.name == options[0].name).or_else(|| full_name(&options[0].name, earlier));
         let kind = [Some(&m.name.kind), about.map(|k| &k.kind)].into_iter().flatten().find_map(|k| k.parse().ok());
         let entry = LoreEntry {
             id: new_id("lore"),
@@ -752,6 +770,15 @@ mod tests {
     }
 
     #[test]
+    fn a_chinese_surname_is_not_given_the_full_name() {
+        let v = volumes(&["黑崎一护来了。黑崎坐下，黑崎不说话。朽木露琪亚走了。"]);
+        let names = english(&["黑崎一护", "朽木露琪亚"]);
+        assert_eq!(short_form("黑崎", &names, &v).as_deref(), Some("黑崎"));
+        assert_eq!(short_form("朽木", &names, &v), None, "never used alone");
+        assert_eq!((short_form("崎一", &names, &v), short_form("", &names, &v)), (None, None));
+    }
+
+    #[test]
     fn only_volumes_in_the_language_of_the_translation_fit() {
         use iveq_ingest::book::{TextRules, import_text};
         let fits = |text: &str, into| {
@@ -800,7 +827,10 @@ mod tests {
 
     #[test]
     fn honorifics_and_brackets_are_not_part_of_a_name() {
+        let bare = |t: &str, l| super::bare(t, l, TargetLang::En);
         assert_eq!(bare("《二刀流》", SourceLang::Ja), "二刀流");
+        assert_eq!(bare("朽木先輩", SourceLang::Ja), "朽木先輩");
+        assert_eq!(super::bare("朽木先輩", SourceLang::Ja, TargetLang::ZhHans), "朽木");
         assert_eq!((bare("キリト君", SourceLang::Ja).as_str(), bare("君", SourceLang::Ja).as_str()), ("キリト", "君"));
         assert_eq!(bare("商君", SourceLang::Zh), "商君");
     }
