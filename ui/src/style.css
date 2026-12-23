@@ -235,6 +235,6 @@ kbd { font: inherit; font-size: .875rem; padding: .1rem .45rem; border: 1px soli
 .diff { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem 1rem; padding: .3rem .8rem .8rem; }
 .diff > .hint { grid-column: 1 / -1; }
 .diff p { min-width: 0; overflow-wrap: anywhere; }
-.diff del, .diff ins { text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 2px; }
-.diff del { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
-.diff ins { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+del, ins { text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 2px; }
+del { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+ins { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }

@@ -210,6 +210,7 @@ await run(async () => {
   });
   await shot("asked");
   if (await subject.getByText("Your text").count()) throw new Error("an answer changed the text");
+  if ((await subject.locator(".turn-of").last().locator("ins").allTextContents()).join().trim() !== "Reworded.") throw new Error("the suggestion does not show what it changes");
   await subject.getByRole("button", { name: "Use this text" }).last().click();
   await subject.getByText("The passage now reads like this.").first().waitFor();
   await subject.locator(".target > p", { hasText: "Reworded." }).waitFor();
@@ -253,6 +254,13 @@ await run(async () => {
   await until("the bookmarked passage", async () => (await focused()).id === asked);
   await key("b");
   await page.getByRole("button", { name: /^Bookmarks/ }).waitFor({ state: "detached" });
+
+  // Earlier versions show what going back would change.
+  await subject.getByRole("button", { name: "Earlier versions" }).click();
+  await subject.locator(".versions del", { hasText: "More." }).first().waitFor();
+  await shot("versions");
+  await subject.locator(".versions").getByRole("button", { name: "Close" }).click();
+  await until("the row to have the focus after the versions", async () => (await focused()).id === asked);
 
   // Marked words become a term, or open the one that already has them.
   const markWords = (from, to) => subject.locator(".source").evaluate((e, [from, to]) => window.getSelection().setBaseAndExtent(e.lastChild, from, e.lastChild, to), [from, to]);

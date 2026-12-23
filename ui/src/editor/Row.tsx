@@ -1,6 +1,6 @@
 import { currentLang, type Key, fromApp, listed, rich, showDate, tr } from "../lib/i18n";
 import { useTarget } from "../lib/target";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppError, ChunkView, ParagraphView, QaIssue, ReviewComment, TextOrigin, TokenBadge, TokenIssue } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
@@ -8,8 +8,9 @@ import { Problem, useAction } from "../parts/basics";
 import { Field, type FieldHandle } from "./Field";
 import { Ask } from "./Ask";
 import { asking, useAsking } from "./asking";
+import { changes } from "./changes";
 import { drafts, insertion, marked, repairs, withoutToken } from "./logic";
-import { findTokens } from "./tokens";
+import { findTokens, TOKEN } from "./tokens";
 
 const REMARKS: Record<string, Key> = {
   mistranslation: "Wrong meaning", omission: "Something is missing", glossary_violation: "Does not follow the glossary",
@@ -30,6 +31,16 @@ export function Marked({ text, tokens }: { text: string; tokens: TokenBadge[] })
     at = t.to;
   }
   return <>{out}{text.slice(at)}</>;
+}
+
+/** A proposed text, showing what it would change in the one there is. */
+export function Proposed({ from, to, tokens }: { from: string | null; to: string; tokens: TokenBadge[] }) {
+  const list = useMemo(() => changes(from ?? "", to), [from, to]);
+  if (!list) return <Marked text={to} tokens={tokens} />;
+  return <>{list.map((c, i) => {
+    const text = <Marked key={i} text={c.text} tokens={tokens} />;
+    return c.kind === "same" ? text : c.kind === "gone" ? <del key={i}>{text}</del> : <ins key={i}>{text}</ins>;
+  })}</>;
 }
 
 interface Props {
@@ -147,7 +158,7 @@ function Issue({ i, p }: { i: QaIssue; p: ParagraphView }) {
   return (
     <div className={`remark ${i.severity}`}>
       <p><strong>{REMARKS[i.category] ? tr(REMARKS[i.category]!) : i.category}{currentLang() === "en" ? "." : "："}</strong> {fromApp(i.explanation)}</p>
-      {i.suggestedRevision && <blockquote><Marked text={i.suggestedRevision} tokens={p.tokens} /></blockquote>}
+      {i.suggestedRevision && <blockquote><Proposed from={p.translatedText} to={i.suggestedRevision} tokens={p.tokens} /></blockquote>}
       <Problem>{act.error}</Problem>
       {p.translatedText !== null && (
         <div className="row small">
@@ -204,8 +215,9 @@ function History({ p, close }: { p: ParagraphView; close: () => void }) {
   return (
     <div className="versions">
       <Problem>{error ?? act.error}</Problem>
+      {list && list.length > 1 && <p className="hint">{tr("Going back to a version removes what is struck out and adds what is underlined.")}</p>}
       {list?.slice(1).map((v) => (
-        <div key={v.id}><small>{listed([tr(by[v.origin]), showDate(v.createdAt)])}</small><p>{v.text}</p><button disabled={act.busy} onClick={() => void use(v.id)}>{tr("Use this version")}</button></div>
+        <div key={v.id}><small>{listed([tr(by[v.origin]), showDate(v.createdAt)])}</small><p><Proposed from={p.translatedText?.replace(TOKEN, "") ?? null} to={v.text} tokens={[]} /></p><button disabled={act.busy} onClick={() => void use(v.id)}>{tr("Use this version")}</button></div>
       ))}
       <button onClick={close}>{tr("Close")}</button>
     </div>

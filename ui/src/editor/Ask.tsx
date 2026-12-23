@@ -4,7 +4,7 @@ import type { ParagraphView, PassageQuestion } from "../bindings";
 import { call } from "../ipc/client";
 import { Problem, useAction } from "../parts/basics";
 import { asking, useAsking } from "./asking";
-import { Marked, refresh } from "./Row";
+import { Marked, Proposed, refresh } from "./Row";
 
 const OFTEN: Key[] = ["Why this wording?", "How else could this be said?", "What does the original say exactly?"];
 
@@ -31,7 +31,7 @@ export function Ask({ book, p, close }: { book: string; p: ParagraphView; close:
       {about(q.marked)}
       <p><strong lang="und">{q.question}</strong></p>
       <p className="answer" lang="und">{q.answer}</p>
-      {q.suggestion && <blockquote><Marked text={q.suggestion} tokens={p.tokens} /></blockquote>}
+      {q.suggestion && <blockquote>{q.current ? <Proposed from={p.translatedText} to={q.suggestion} tokens={p.tokens} /> : <Marked text={q.suggestion} tokens={p.tokens} />}</blockquote>}
       {q.suggestion === p.translatedText && q.suggestion && <p className="good">{tr("The passage now reads like this.")}</p>}
       <div className="row small">
         {q.current && q.suggestion && q.suggestion !== p.translatedText && <button disabled={act.busy} onClick={() => void use(q.suggestion!)}>{tr("Use this text")}</button>}

@@ -684,6 +684,7 @@ Measurements are in `docs/spikes/chinese-output.md`.
 - **Import preview:** detected chapters, language, encoding, warnings.
 - **Book setup:** style brief form with presets, term scan, lorebook import.
 - **Reader view (default):** the English text laid out like a book, with chapter navigation, a "Something's off" button on each paragraph, tap to see the original, a Questions inbox and an uncertain passages list. No chunks, tokens or status badges.
+- **What would change:** suggestions, answers and earlier versions are shown against the current text, by word, or by character where a script has no spaces. A text with little in common is shown as it is.
 - **Editor view:** chapter tree, bilingual reader, right-hand panel (Lorebook / Summary / Issues), job bar.
 - **Export dialog** and **Settings** (providers, per-stage models, prices, updates).
 
