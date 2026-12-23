@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-23
 
 Books that look made in their new language.
 
@@ -11,7 +11,17 @@ Books that look made in their new language.
 - **Translator's notes.** In the Editor view, mark words and add a note for readers. The AI can draft one, but only when you ask, and only you save it. The book shows a number that opens the note, and lists all notes at the end.
 - **Always EPUB 3,** also for older books, with cleaner information about the book and a label on every picture.
 - Books that you have already translated benefit too: just save them again.
+- The choice of tone is gone. Models take the tone from the text, whatever they are told.
 - Fixed: some books made with older tools could not be saved, or had text in the wrong place, because of an invisible mark at the start of their files. Add such a book again.
+
+### Known limits
+
+- Second readings are chosen by the model. In a test on two Japanese novels a few were wrong or not needed. They need a reading in katakana, Latin letters or kanji; other readings are taken for plain pronunciation.
+- iveq's own Reader view does not show readings and translator's notes, only the saved book does.
+- Pop-up notes depend on the reading app. Elsewhere the number leads to the page of notes and back.
+- Files that are missing from the original book stay missing.
+- Chinese novels cannot be translated into Chinese, and earlier volumes of a series can only be added in English.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
 
 ## 0.7.0 - 2026-12-23
 
