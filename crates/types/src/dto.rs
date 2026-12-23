@@ -36,6 +36,11 @@ dto! {
     DiffRow { same: u32, old: Option<Vec<DiffPiece>>, new: Option<Vec<DiffPiece>> }
     DiffPiece { text: String, changed: bool }
 
+    // Where a text appears in the book. `total` also counts hits that are not listed.
+    TextHits { hits: Vec<TextHit>, total: u32 }
+    TextHit { paragraph_id: String, source: Vec<FoundPiece>, translation: Option<Vec<FoundPiece>> }
+    FoundPiece { text: String, found: bool }
+
     // Providers
     ProviderConfig { id: String, name: String, kind: ProviderKind, base_url: String, has_key: bool, max_concurrency: u32 }
     ProviderTest { ok: bool, latency_ms: u32, structured_output: Option<StructuredOutput>, context_tokens: Option<u32>, error: Option<AppError> }
@@ -247,6 +252,7 @@ pub const COMMANDS: &[&str] = &[
     "job_list",
     "chapter_tree",
     "chapter_view",
+    "text_find",
     "tokens_validate",
     "paragraph_save",
     "paragraph_unlock",

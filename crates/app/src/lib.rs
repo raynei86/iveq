@@ -4,6 +4,7 @@
 mod adding;
 mod books;
 mod editor;
+mod find;
 mod keys;
 mod local;
 mod providers;
@@ -261,6 +262,7 @@ impl App {
                 "paragraph_restore" => json!(self.restore(arg(a, "versionId")?).await?),
                 "chapter_tree" => json!(self.chapter_tree()?),
                 "chapter_view" => json!(self.chapter_view(arg(a, "chapterId")?)?),
+                "text_find" => json!(self.text_find(arg(a, "query")?)?),
                 "tokens_validate" => json!(self.tokens_validate(arg(a, "paragraphId")?, arg(a, "text")?)?),
                 "paragraph_save" => {
                     json!(

@@ -493,6 +493,19 @@ async fn an_editor_checks_corrects_and_approves_a_book() {
     let options = |draft| json!({"options": {"allowDraft": draft, "acceptAsReader": false, "layoutOverride": true}});
     assert_eq!(t.fails("export_run", options(false)).await, ErrorCode::ExportBlocked);
 
+    // A line is found in the original and in the translation, with both to compare.
+    let found = t.call("text_find", json!({"query": "「門の下で、２度目の」"})).await;
+    let ids: Vec<_> = found["hits"].as_array().unwrap().iter().map(|h| h["paragraphId"].as_str().unwrap()).collect();
+    assert!(ids.len() > 1 && ids.is_sorted() && found["total"] == ids.len(), "{found}");
+    assert!(found["hits"][0]["translation"].is_array());
+    let mine = t.call("text_find", json!({"query": "mine now"})).await;
+    assert_eq!((&mine["total"], &mine["hits"][0]["paragraphId"]), (&json!(1), &p["id"]));
+    assert_eq!(
+        mine["hits"][0]["translation"],
+        json!([{"text": "Mine now", "found": true}, {"text": ".", "found": false}])
+    );
+    assert_eq!(t.call("text_find", json!({"query": "！"})).await["total"], 0);
+
     // A comment and another try for one passage.
     let other = rows[0]["paragraphs"][2]["id"].clone();
     t.call("comment_add", json!({"paragraphId": other, "category": "other", "body": "Softer."})).await;

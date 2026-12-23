@@ -437,6 +437,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 
 **Review**
 - `chapter_tree() -> ChapterNode[]` (with titles; the window filters), `chapter_view(chapterId) -> ChunkView[]`
+- `text_find(query) -> TextHits` (both languages, in book order, ignoring case, width and punctuation; lists the first 100)
 - `tokens_validate(paragraphId, text) -> TokenIssue[]`
 - `paragraph_save(paragraphId, text, expectedRevision) -> ParagraphView`
 - `paragraph_unlock(paragraphId)`, `paragraph_history(paragraphId)`, `paragraph_restore(versionId)`

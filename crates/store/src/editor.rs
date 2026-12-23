@@ -37,6 +37,13 @@ fn badges(map: &TokenMap) -> Vec<TokenBadge> {
     map.iter().filter_map(badge).collect()
 }
 
+/// Every passage from the first page to the last.
+pub fn in_order(db: &Connection) -> Result<Vec<repo::ParagraphRow>> {
+    let order = "ORDER BY (SELECT c.ordinal FROM chapters c WHERE c.id=chapter_id), ordinal";
+    let mut q = db.prepare(&format!("{} {order}", repo::PARAGRAPH))?;
+    Ok(q.query_map([], paragraph)?.collect::<rusqlite::Result<_>>()?)
+}
+
 /// One chapter as rows to review. Before the first run a chapter is not divided
 /// yet; it then comes back as a single pending part with the chapter's own ID.
 pub fn chapter_view(db: &Connection, chapter: &str) -> Result<Vec<ChunkView>> {
