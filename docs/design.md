@@ -447,6 +447,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 **Review**
 - `chapter_tree() -> ChapterNode[]` (with titles; the window filters), `chapter_view(chapterId) -> ChunkView[]`
 - `text_find(query) -> TextHits` (both languages, in book order, ignoring case, width and punctuation; lists the first 100)
+- `passage_redo(paragraphIds, marked?, wish) -> NewText[]` (new texts to choose from, for up to 40 passages or for words in one; saves nothing; `chunk_retry_stop` ends it)
 - `passage_ask(paragraphId, marked?, question) -> PassageQuestion` (one at a time; the text does not change), `passage_ask_stop()`, `passage_question_delete(id)`
 - `bookmark_set(paragraphId, on)`, `bookmark_list() -> Bookmark[]` (in book order; bookmarks never count as something to check)
 - `note_add(paragraphId, words, body)`, `note_change(id, body)`, `note_remove(id)`, `note_draft(paragraphId, words) -> string | null` (the last one waits for the model and saves nothing)
@@ -713,6 +714,15 @@ Some Japanese novels print a second reading above a word that says something els
 - Readings are in `annotations`, tied to the words themselves. If an edit removes the words, the reading is not exported and the editor says so. One that a person changed or removed is never made again.
 - **Live test** with `deepseek-flash` on the passages of two novels that have candidates: 28 of 51 and 24 of 30 were kept before the last check was added. In the second novel, which the prompt was not tuned on, two of the 24 were wrong; the last check catches one of them. A person can remove the rest in the Editor view.
 - Books translated earlier are offered them in the export window. Exporting itself never calls a model.
+
+### 3.21 Translating a few words again
+Doing a whole part over is too much when one sentence or phrase is wrong. In the Editor view a person can mark words in a translation, or passages by marking across them, and have only those translated again, with or without saying what should change. Without a marking it is the whole passage.
+- **Only the marked words can change.** The model gets the passage cut in three (before, marked, after) and returns just the middle, which code puts in place. So the rest stays the same to the letter, whatever the model does. Half-marked words count as whole, and a marking takes in the other half of a formatting marker beside it. Repeated surroundings are cut off; damaged markers or leftover source text get one more try.
+- The window sends the position and not only the words, because "the rain" may be there twice, and the revision it was counted in.
+- Whole passages use the translator's normal prompt, with the passage's old text and the person's wish, so they follow the same checks.
+- **It is a proposal.** The new text is shown against the old one and saved only on request, as an edit by a person. So passages someone wrote can be tried too, and there is no review by the critic: a person has just compared the two. A proposal is not kept when iveq closes.
+- The translator's model does the work, one request at a time, together with "Translate again" for parts.
+- Not yet measured with a real model.
 
 ## 4. UI and UX
 

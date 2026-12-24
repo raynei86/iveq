@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Translate just a few words again.** In the Editor view, mark the words you don't like and choose "Translate again" (or press T). Only those words change. Without a marking it is the whole passage, and marking across several passages does them all. You can say what should change, and you see the new text next to the old one before you use it.
+
 ## 0.8.1 - 2026-12-23
 
 Continue a series in Chinese.
