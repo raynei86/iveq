@@ -82,6 +82,9 @@ impl App {
 
     pub(crate) async fn provider_delete_key(&self, id: String) -> Result<(), Fail> {
         let mut p = self.provider(&id)?;
+        if self.s.running.lock().unwrap().as_ref().is_some_and(|r| r.providers.contains(&id)) {
+            return Err(Fail::new(ErrorCode::JobActive, "Pause the translation first."));
+        }
         if let Some(name) = p.key_ref.take() {
             let app = self.clone();
             tokio::task::spawn_blocking(move || app.s.keys.delete(&name)).await.expect("no panic")?;
@@ -323,6 +326,9 @@ impl App {
         let settings = self.engine_settings(&book.store).await?;
         let retry = retry_failed && settings.policy == ViewMode::Reader;
         let (cancel, id) = (CancellationToken::new(), new_id("run"));
+        let used = |s: Stage| Ok::<_, Fail>(self.s.library.stage(s)?.map(|s| s.0.provider_id));
+        let used = [used(Stage::Translator)?, used(Stage::Extractor)?, used(Stage::Critic)?];
+        let providers = used.into_iter().flatten().collect();
         {
             let mut running = self.s.running.lock().unwrap();
             if let Some(r) = running.as_ref() {
@@ -345,7 +351,7 @@ impl App {
                 error_code: None,
                 waiting_until: None,
             };
-            *running = Some(Running { book: book.clone(), cancel: cancel.clone(), view });
+            *running = Some(Running { book: book.clone(), providers, cancel: cancel.clone(), view });
             self.s.host.working(true);
         }
         let app = self.clone();

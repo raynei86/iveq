@@ -183,6 +183,7 @@ export const ZH = {
   "Full screen": "全屏", "Leave full screen": "退出全屏", "Hide chapters": "隐藏章节", "You can open this file in iveq on another computer.": "你可以在另一台电脑上用 iveq 打开这个文件。",
   "One page down": "向下翻一页", "One page up": "向上翻一页", "Bookmark the open passage, or the one at the top": "为打开的段落或页面顶部的段落添加书签", "Full screen on or off": "进入或退出全屏",
   "iveq is translating “{title}”. It translates one book at a time.": "iveq 正在翻译《{title}》。一次只能翻译一本书。", "Pause that book": "暂停那本书",
+  "Remove key": "移除密钥", "Remove the saved key from this computer? Books that use this service cannot be translated until you enter a key again.": "要从这台电脑上移除已保存的密钥吗？在你重新输入密钥之前，使用这项服务的书无法继续翻译。",
   "Skip to the text": "跳到正文", "Show chapters": "显示章节", "Chapter": "章节", "Parts of this chapter": "本章的各部分", "Glossary": "术语表", "Glossary ({n} to review)": "术语表（{n} 个待审阅）", "Summary": "摘要", "Approve clean parts": "批量通过",
   "A part is clean when it passed every automatic check and has no open problem, comment or outdated term. That is no proof that the translation is right.": "这里会通过所有自动检查均合格，且没有未解决的问题、批注或过期术语的部分。但这并不能证明译文正确。",
   "A model on this computer did the checks. Small models miss many mistakes.": "检查由这台电脑上的模型完成。小模型会漏掉很多错误。", "Approved {n} part.|Approved {n} parts.": "已通过 {n} 个部分。",

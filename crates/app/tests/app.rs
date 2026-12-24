@@ -259,12 +259,16 @@ async fn pausing_waits_until_everything_is_saved() {
     t.call("project_open", json!({"projectId": id})).await;
     t.start().await;
     assert_eq!(t.fails("job_resume", json!({})).await, ErrorCode::JobActive);
+    let service = t.call("provider_list", json!({})).await[0]["id"].clone();
+    assert_eq!(t.fails("provider_delete_key", json!({"id": service})).await, ErrorCode::JobActive);
     let id_now = t.call("job_list", json!({})).await[0]["id"].clone();
     t.call("job_pause", json!({"id": id_now})).await;
     assert_eq!(t.call("job_list", json!({})).await, json!([]));
     assert_eq!(t.until_stopped().await, (JobState::Paused, json!("user")));
     let book = t.call("project_open", json!({"projectId": id})).await;
     assert_eq!(book["resumableJob"]["pauseReason"], "user");
+    t.call("provider_delete_key", json!({"id": service})).await;
+    assert_eq!(t.call("provider_list", json!({})).await[0]["hasKey"], false);
     // An upgrade leaves a copy of the whole book.
     std::fs::write(t.dir.path().join(format!("data/books/{id}.v6.bak")), "copy").unwrap();
     t.call("project_delete", json!({"projectId": id})).await;

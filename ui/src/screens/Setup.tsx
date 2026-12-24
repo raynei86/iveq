@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ModelInfo, ProviderConfig, ProviderKind } from "../bindings";
 import { call } from "../ipc/client";
-import { client, explain, useProviders, useStages } from "../lib/state";
+import { client, explain, useLive, useProviders, useStages } from "../lib/state";
 import { Problem, useAction } from "../parts/basics";
 import { LocalModels } from "../parts/LocalModels";
 
@@ -43,6 +43,8 @@ function Form({ providers, current, back }: { providers: ProviderConfig[]; curre
   const [model, setModel] = useState(used?.model ?? "");
   const [careful, setCareful] = useState(critic?.thinking ?? true);
   const [done, setDone] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const { job } = useLive();
   const connect = useAction();
   const finish = useAction();
   const ollama = kind === "ollama";
@@ -53,7 +55,7 @@ function Form({ providers, current, back }: { providers: ProviderConfig[]; curre
   });
 
   const choose = (k: ProviderKind) => {
-    setKind(k); setKey(""); setDone(false); setModel(""); connect.setError(null); finish.setError(null);
+    setKind(k); setRemoving(false); setKey(""); setDone(false); setModel(""); connect.setError(null); finish.setError(null);
     setUrl(providers.find((p) => p.kind === k)?.baseUrl ?? "");
   };
   const save = () => connect.run(async () => {
@@ -75,6 +77,13 @@ function Form({ providers, current, back }: { providers: ProviderConfig[]; curre
       void client.invalidateQueries({ queryKey: ["models"] });
     }
   });
+  const remove = () => connect.run(async () => {
+    await call("provider_delete_key", { id: saved!.id });
+    setRemoving(false); setDone(false);
+    await client.invalidateQueries({ queryKey: ["providers"] });
+    client.removeQueries({ queryKey: ["models"] });
+  });
+  const translating = !!job && current.some((s) => s.providerId === saved?.id);
   const list = models.data?.filter((m) => m.usable) ?? [];
   const picked = list.find((m) => m.id === model) ?? list.find((m) => m.recommended) ?? list[0];
   const test = () => finish.run(async () => {
@@ -120,7 +129,12 @@ function Form({ providers, current, back }: { providers: ProviderConfig[]; curre
           <div className="row">
             <button className={ready && !key ? "" : "main"} disabled={connect.busy}>{connect.busy ? tr("Saving…") : ollama ? tr("Connect") : tr("Save key")}</button>
             {service.link && <button type="button" className="link" onClick={() => void call("link_open", { link: service.link! })}>{tr(service.linkText!)}</button>}
+            {saved?.hasKey && !removing && <button type="button" className="quiet" disabled={connect.busy || translating} title={translating ? tr("Pause the translation first") : undefined} onClick={() => setRemoving(true)}>{tr("Remove key")}</button>}
           </div>
+          {saved?.hasKey && removing && <div className="note stack">
+            <p>{tr("Remove the saved key from this computer? Books that use this service cannot be translated until you enter a key again.")}</p>
+            <div className="row"><button type="button" autoFocus onClick={() => setRemoving(false)}>{tr("Keep it")}</button><button type="button" disabled={connect.busy || translating} onClick={() => void remove()}>{tr("Remove key")}</button></div>
+          </div>}
         </form>
       )}
       {ready && (

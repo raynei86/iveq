@@ -116,6 +116,8 @@ struct Running {
     /// Need not be the open book.
     book: Arc<Open>,
     cancel: CancellationToken,
+    /// The services it uses.
+    providers: Vec<String>,
     view: JobView,
 }
 

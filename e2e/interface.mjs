@@ -12,7 +12,7 @@ const close = () => page.locator(".drawer").getByRole("button", { name: "关闭"
 
 /** Names of products, file types and keys are the same in Chinese. The last ones
  *  belong to the stand-ins for the AI service and local models. */
-const SAME = /\b(iveq|EPUB|TXT|HTML|API|AI|OpenCode|DeepSeek|Ollama|OpenAI|llama\.cpp|MB|GB|gguf|English|Enter|Esc|Ctrl|Mac|Command|TA|DRM|https?:\S+|mock-model|NVIDIA GeForce RTX|Test (Small|Medium|Large)|Damaged|For tests|Name\d+)\b/g;
+const SAME = /\b(iveq|EPUB|TXT|HTML|API|AI|OpenCode|DeepSeek|Ollama|OpenAI|llama\.cpp|MB|GB|gguf|English|Enter|Esc|Ctrl|Mac|Command|TA|DRM|https?:\S+|(mock|other)-model|deepseek-flash|NVIDIA GeForce RTX|Test (Small|Medium|Large)|Damaged|For tests|Name\d+)\b/g;
 const forgotten = [];
 async function chinese(title) {
   await shot(title);
@@ -48,6 +48,10 @@ await run(async () => {
   await call("provider_set_key", { id: p.id, key: "good", storage: "session" });
   for (const stage of ["translator", "extractor", "critic"]) await call("stage_settings_set", { settings: { stage, providerId: p.id, model: "mock-model", temperature: null, thinking: false } });
   await page.reload();
+  await button("翻译服务").click();
+  await button("移除密钥").click();
+  await chinese("remove-key");
+  await button("返回").click();
   await button("添加书籍").click();
   // Someone who uses iveq in Chinese most likely wants to read in Chinese.
   if (await page.getByLabel(/^译成/).inputValue() !== "zh-Hans") throw new Error("Chinese is not suggested");

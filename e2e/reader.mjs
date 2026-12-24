@@ -43,6 +43,20 @@ await run(async () => {
   await button("Test and use this").click();
   await see("It works.");
   await shot("service-ready");
+
+  // A key can be taken away again, but not by a slip.
+  await button("Remove key").click();
+  await button("Keep it").click();
+  if (!(await call("provider_list"))[0].hasKey) throw new Error("the key is gone");
+  await button("Remove key").click();
+  await shot("remove-key");
+  await page.locator(".note").getByRole("button", { name: "Remove key" }).click();
+  await button("Remove key").waitFor({ state: "detached" });
+  if ((await call("provider_list"))[0].hasKey) throw new Error("the key is still there");
+  await page.getByLabel("API key").fill("good");
+  await button("Save key").click();
+  await button("Test and use this").click();
+  await see("It works.");
   await button("Continue").click();
 
   await shot("start");
