@@ -62,6 +62,16 @@ await run(async () => {
   await page.locator(".picture img").waitFor();
   if (await page.locator(".content").evaluate((e) => e.scrollTop) !== 0) throw new Error("the chapter did not open at its top");
 
+  // The keys that turn pages work at once, without a click into the text.
+  const pageDown = async (when) => {
+    const scrolled = () => page.locator(".content").evaluate((e) => e.scrollTop);
+    const start = await scrolled();
+    await page.keyboard.press("PageDown");
+    await page.waitForTimeout(500);
+    if (await scrolled() <= start) throw new Error(`Page Down did nothing ${when}`);
+  };
+  await pageDown("in the next chapter");
+
   // Below the picture, so the place depends on the picture's size.
   const id = await page.locator(".passage").nth(14).getAttribute("id");
   await page.locator(`#${id}`).evaluate((e) => e.scrollIntoView({ block: "start", behavior: "instant" }));
@@ -74,6 +84,9 @@ await run(async () => {
   await page.reload();
   await page.locator(".book").click();
   await at(id, "after a restart");
+  await pageDown("in a book just opened");
+  await page.locator(`#${id}`).evaluate((e) => e.scrollIntoView({ block: "start", behavior: "instant" }));
+  await at(id, "after going back");
   await button("Editor").click();
   await page.locator(`#${id}.active`).waitFor();
   await button("Reader").click();

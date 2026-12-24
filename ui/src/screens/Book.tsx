@@ -79,7 +79,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
           <Tools b={b} setPanel={setPanel} started={started} />
           <StatusBar book={b} started={started} openQuestions={() => setPanel("questions")} openSeries={() => setPanel("series")} setup={setup} />
         </div>
-        <div className="content">
+        <div className="content" tabIndex={-1}>
           {shown && started && isFar(b, shown) ? <FarAhead key={shown.id} book={b} chapter={shown} /> : open ? <Chapter book={id} chapter={open} target={target} start={place} show={show} /> : job ? <p className="start">{reading ? tr("Reading the earlier volumes first. After that, you can check the names iveq found.") : tr("Translating the first chapter. It will appear here.")}</p>
             : b.resumableJob?.pauseReason === "series_review" ? <p className="start">{tr("Nothing has been translated yet. The first chapter comes next.")}</p> : <StartPanel book={b} setup={setup} />}
         </div>
@@ -122,6 +122,9 @@ function Chapter({ book, chapter, target, start, show }: { book: string; chapter
   useEffect(() => {
     if (!loaded) return;
     setSelected(target);
+    // Page Down and the arrow keys move the text only if it has the focus. An open panel
+    // keeps it, for example while questions are answered and the first chapter arrives.
+    if (!document.querySelector("dialog[open]")) top.current?.closest<HTMLElement>(".content")?.focus({ preventScroll: true });
     const spot = target && document.getElementById(target);
     if (spot) spot.scrollIntoView({ block: "center" });
     else {

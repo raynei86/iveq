@@ -96,6 +96,7 @@ progress { width: 100%; height: 6px; accent-color: var(--indigo); }
 .reader > nav .waiting span { color: var(--soft); }
 .reader > nav [aria-current] { background: var(--wash); font-weight: 600; }
 .content { overflow: auto; background: var(--sheet); scroll-behavior: smooth; }
+.content:focus-visible { outline-offset: -2px; }
 .tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: .75rem 1.25rem; }
 .status { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; padding: .7rem 1.25rem; background: var(--wash); }
 .status p { flex: 1 1 18rem; }
