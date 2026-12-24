@@ -134,6 +134,7 @@ dto! {
     ExportProblem { chunk_id: Option<String>, message: String, allows_draft: bool }
     ExportOptions { allow_draft: bool, accept_as_reader: bool, layout_override: bool, chinese_quotes: Option<ChineseQuotes> }
     UpdateInfo { version: String }
+    About { version: String, system: String }
     Snapshot { seq: u32, open_project: Option<ProjectOverview>, jobs: Vec<JobView>, running_project: Option<String>, update: Option<UpdateInfo> }
     EventEnvelope { seq: u32, project_id: Option<String>, event: AppEvent }
 }
@@ -326,6 +327,9 @@ pub const COMMANDS: &[&str] = &[
     "export_check",
     "export_run",
     "update_check",
+    "about",
+    "log_read",
+    "log_page",
     "update_install",
     "export_reveal",
     "link_open",

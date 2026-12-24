@@ -85,7 +85,7 @@ impl Host for Desk {
         let dialog = self.dialog().add_filter(ending.to_uppercase(), &[&ending]).set_file_name(suggested);
         chosen(|done| dialog.save_file(done))
     }
-    fn open_link(&self, url: &'static str) {
+    fn open_link(&self, url: &str) {
         let _ = tauri_plugin_opener::open_url(url, None::<&str>);
     }
     fn reveal(&self, file: &Path) {
@@ -195,7 +195,10 @@ fn main() {
                 None => app.path().app_data_dir()?,
             };
             match App::new(folder, Keys::system(), Desk(app.handle().clone(), stay_awake())) {
-                Ok(core) => app.manage(core),
+                Ok(core) => {
+                    core.log_panics();
+                    app.manage(core)
+                }
                 // Only if the plugin did not notice the other copy. The window stays hidden.
                 Err(e @ StoreError::InUse) => {
                     eprintln!("{e}");

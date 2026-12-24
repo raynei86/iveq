@@ -12,7 +12,7 @@ const close = () => page.locator(".drawer").getByRole("button", { name: "关闭"
 
 /** Names of products, file types and keys are the same in Chinese. The last ones
  *  belong to the stand-ins for the AI service and local models. */
-const SAME = /\b(iveq|EPUB|TXT|HTML|API|AI|OpenCode|DeepSeek|Ollama|OpenAI|llama\.cpp|MB|GB|gguf|English|Enter|Esc|Ctrl|Mac|Command|TA|DRM|https?:\S+|(mock|other)-model|deepseek-flash|NVIDIA GeForce RTX|Test (Small|Medium|Large)|Damaged|For tests|Name\d+)\b/g;
+const SAME = /\b(iveq|EPUB|TXT|HTML|API|AI|OpenCode|DeepSeek|Ollama|OpenAI|llama\.cpp|MB|GB|gguf|English|Enter|Esc|Ctrl|Mac|Command|TA|DRM|https?:\S+|(mock|other)-model|deepseek-flash|NVIDIA GeForce RTX|Shift|Space|MIT|GitHub|Linux x86_64|Test (Small|Medium|Large)|Damaged|For tests|Name\d+)\b/g;
 const forgotten = [];
 async function chinese(title) {
   await shot(title);
@@ -139,6 +139,12 @@ await run(async () => {
   await button("我的书架").click();
   await see("日文译简体中文");
   await chinese("shelf");
+  await button("帮助").click();
+  await page.locator(".answers details").evaluateAll((all) => all.forEach((d) => { d.open = true; }));
+  await button("显示错误日志").click();
+  await page.waitForTimeout(300);
+  await chinese("help");
+  await close();
   await button(/的更多操作$/).click();
   await chinese("card-menu");
   await page.getByRole("menuitem", { name: "重命名" }).click();

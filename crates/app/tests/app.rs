@@ -17,6 +17,7 @@ struct Desk {
     save: Arc<Mutex<Option<PathBuf>>>,
     volumes: Arc<Mutex<Vec<PathBuf>>>,
     suggested: Arc<Mutex<Option<String>>>,
+    link: Arc<Mutex<String>>,
 }
 
 impl Host for Desk {
@@ -33,7 +34,9 @@ impl Host for Desk {
         let p = self.save.lock().unwrap().clone();
         Box::pin(async { p })
     }
-    fn open_link(&self, _: &'static str) {}
+    fn open_link(&self, url: &str) {
+        *self.link.lock().unwrap() = url.into();
+    }
     fn reveal(&self, _: &Path) {}
 }
 
@@ -368,6 +371,49 @@ async fn one_book_is_read_while_another_is_translated() {
     t.call("project_close", json!({})).await;
     t.app.shutdown().await;
     assert_eq!(t.call("project_open", open(&b)).await["resumableJob"]["pauseReason"], "user");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_and_reports_tell_nothing_private() {
+    let mut t = Test::new();
+    t.provider("bad", 0).await;
+    let id = t.import(&[]).await;
+    t.call("project_rename", json!({"projectId": id, "title": "PRIVATETITLE"})).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    // A refused key. A lost file and a strange one.
+    t.start().await;
+    assert_eq!(t.until_stopped().await.1, json!("key_problem"));
+    let copy = t.dir.path().join("PRIVATEFILE.iveq");
+    std::fs::write(&copy, "PRIVATETEXT").unwrap();
+    *t.desk.open.lock().unwrap() = Some(copy.clone());
+    t.fails("project_open_copy", json!({})).await;
+    std::fs::remove_file(&copy).unwrap();
+    t.fails("project_open_copy", json!({})).await;
+    t.fails("PRIVATECOMMAND", json!({})).await;
+    t.fails("reader_chapter", json!({"chapterId": "PRIVATEID"})).await;
+    for (kind, at) in
+        [("TypeError", "PRIVATE 黒崎.js:1:2"), ("PRIVATE words Error", "a.js:1:2"), ("TypeError", "index-a1.js:10:20")]
+    {
+        t.call("log_page", json!({"kind": kind, "places": [at]})).await;
+    }
+    let log = t.call("log_read", json!({})).await;
+    let log = log.as_str().unwrap();
+    for known in [
+        "run Some(KeyProblem) KeyInvalid",
+        "project_open_copy Storage",
+        "io NotFound",
+        "page TypeError index-a1.js:10:20",
+    ] {
+        assert!(log.contains(known), "{known} is missing in\n{log}");
+    }
+    let folder = t.dir.path().to_str().unwrap();
+    for private in ["PRIVATE", "bad", "Rain", "黒", "雨", folder] {
+        assert!(!log.contains(private), "{private} is in\n{log}");
+    }
+    t.call("link_open", json!({"link": "report"})).await;
+    let link = t.desk.link.lock().unwrap().clone();
+    assert!(link.starts_with("https://github.com/raynei86/iveq/issues/new?body=What+happened"), "{link}");
+    assert!(link.contains(&format!("iveq+{}", env!("CARGO_PKG_VERSION"))) && !link.contains("PRIVATE"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

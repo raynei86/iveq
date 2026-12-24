@@ -15,6 +15,7 @@ import { SeriesNames } from "../parts/Series";
 import { Translated } from "../parts/Note";
 import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
+import { Help } from "../parts/Help";
 import { Menu } from "../parts/Menu";
 import { Shortcuts } from "../parts/Shortcuts";
 import { ViewSwitch } from "../parts/ViewSwitch";
@@ -25,7 +26,7 @@ import { Glossary, type NewTerm } from "./Glossary";
 import { type Filter, hasProblem, marked, matches, partState, summary } from "./logic";
 
 const FILTERS: Record<Filter, Key> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
-type Panel = "term" | "bookmarks" | "find" | "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
+type Panel = "help" | "term" | "bookmarks" | "find" | "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
 const name = (c: ChapterNode) => (c.ordinal === 0 ? tr("Titles and contents") : c.translatedTitle ?? c.title ?? tr("Section {n}", { n: c.ordinal }));
 
 export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
@@ -113,6 +114,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
               started && { text: tr("Save as EPUB"), run: () => setPanel("export") },
               bookmarks > 0 && { text: tr("Bookmarks ({n})", { n: bookmarks }), run: () => setPanel("bookmarks") },
               { text: tr("Keyboard shortcuts"), run: () => setPanel("keys"), keys: "?" },
+              { text: tr("Help"), run: () => setPanel("help") },
             ]} />
           </div>
           {(started || job || b.resumableJob) && <StatusBar book={b} started={started} setup={setup} openQuestions={() => setPanel("glossary")} openSeries={() => setPanel("series")} editor={{ chunks, retry, retrying: retrying.length }} />}
@@ -131,6 +133,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
       {panel === "summary" && chapter && <Summary chapter={chapter} title={name(all.find((c) => c.id === chapter)!)} close={() => setPanel(null)} />}
       {panel === "approve" && chapter && <ApproveClean tree={all} chapter={chapter} close={() => setPanel(null)} />}
       {panel === "export" && <Export source={b.sourceLang} editor={show} close={() => setPanel(null)} />}
+      {panel === "help" && <Help view="editor" close={() => setPanel(null)} />}
       {panel === "keys" && <Shortcuts view="editor" close={() => setPanel(null)} />}
     </div>
   );

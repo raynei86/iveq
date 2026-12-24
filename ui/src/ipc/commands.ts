@@ -119,8 +119,11 @@ export interface Commands {
   export_check: { args: {}; result: T.ExportCheck };
   export_run: { args: { options: T.ExportOptions }; result: string | null };
   export_reveal: { args: {}; result: null };
-  link_open: { args: { link: "opencode_keys" | "deepseek_keys" | "ollama_download" | "latest_release" }; result: null };
-  update_check: { args: {}; result: T.UpdateInfo | null };
+  link_open: { args: { link: "opencode_keys" | "deepseek_keys" | "ollama_download" | "latest_release" | "source" | "report" }; result: null };
+  update_check: { args: { asked: boolean }; result: T.UpdateInfo | null };
+  about: { args: {}; result: T.About };
+  log_read: { args: {}; result: string };
+  log_page: { args: { kind: string; places: string[] }; result: null };
   update_install: { args: {}; result: null };
   app_subscribe: { args: { channel: unknown }; result: T.Snapshot };
 }

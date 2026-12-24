@@ -18,6 +18,7 @@ import { FarAhead, isFar, useReading } from "../parts/Ahead";
 import { AddChapters } from "../parts/AddChapters";
 import { Appearance } from "../parts/Appearance";
 import { Export } from "../parts/Export";
+import { Help } from "../parts/Help";
 import { Menu } from "../parts/Menu";
 import { Picture } from "../parts/Picture";
 import { Passage } from "../parts/Passage";
@@ -29,7 +30,7 @@ import { StatusBar } from "../parts/StatusBar";
 import { Uncertain } from "../parts/Uncertain";
 import { ViewSwitch } from "../parts/ViewSwitch";
 
-export type Panel = "questions" | "uncertain" | "export" | "series" | "look" | "find" | "bookmarks" | "keys" | null;
+export type Panel = "questions" | "uncertain" | "export" | "series" | "look" | "find" | "bookmarks" | "keys" | "help" | null;
 /** Where to go in a chapter. `open` also shows the original. */
 interface Target { id: string; open: boolean }
 
@@ -134,6 +135,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
       {panel === "uncertain" && <Uncertain book={id} close={() => setPanel(null)} show={(c, p) => show(c, p, true)} />}
       {panel === "find" && <Find reading book={id} query={query} setQuery={setQuery} title={title} close={() => setPanel(null)} show={show} />}
       {panel === "bookmarks" && <Bookmarks reading book={id} title={title} close={() => setPanel(null)} show={show} />}
+      {panel === "help" && <Help view="reader" close={() => setPanel(null)} />}
       {panel === "keys" && <Shortcuts view="reader" close={() => setPanel(null)} />}
       {panel === "look" && <Appearance close={() => setPanel(null)} />}
       {panel === "export" && <Export source={b.sourceLang} close={() => setPanel(null)} />}
@@ -164,6 +166,7 @@ function Tools({ b, setPanel, started, bookmarks, full, hide, children }: { b: P
     started && { text: tr("Save a copy"), run: () => void copy(), disabled: act.busy },
     { text: tr("Full screen"), run: full, keys: "F11" },
     { text: tr("Keyboard shortcuts"), run: () => setPanel("keys"), keys: "?" },
+    { text: tr("Help"), run: () => setPanel("help") },
   ]} />;
   if (!started) return <div className="tools">{view}{more}</div>;
   return (

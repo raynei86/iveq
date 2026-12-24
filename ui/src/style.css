@@ -67,6 +67,11 @@ fieldset { gap: .35rem; }
 .shelf { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 1.5rem; }
 .shelf li { display: grid; gap: .25rem; justify-items: start; }
 .shelf li { align-content: start; }
+.answers { display: grid; gap: .5rem; }
+.answers details { border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); padding: .6rem .9rem; }
+.answers summary { cursor: pointer; font-weight: 600; }
+.answers details > * + * { margin-top: .7rem; }
+.log { font: .8rem/1.5 ui-monospace, monospace; white-space: pre; }
 .under { width: 100%; display: flex; align-items: center; min-height: 2.4rem; }
 .under .menu > button { padding: .2rem .7rem; font-size: 1.2rem; line-height: 1.2; }
 .sorting { width: 100%; }

@@ -8,6 +8,7 @@ mod editor;
 mod find;
 mod keys;
 mod local;
+mod log;
 mod notes;
 mod providers;
 mod reader;
@@ -53,19 +54,20 @@ pub trait Host: Send + Sync {
     /// Several novels at once; empty if the person changed their mind.
     fn pick_volumes(&self) -> Asked<Vec<PathBuf>>;
     fn pick_save(&self, suggested: String) -> Asked;
-    fn open_link(&self, url: &'static str);
+    fn open_link(&self, url: &str);
     fn reveal(&self, file: &Path);
     /// A run has started or ended. Meanwhile the computer should not fall asleep.
     fn working(&self, _on: bool) {}
 }
 
 #[derive(Debug, Clone)]
-pub struct Fail(pub AppError);
+/// The second part is for the log: like the message, but it never quotes anything.
+pub struct Fail(pub AppError, String);
 
 impl Fail {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         let retryable = matches!(code, ErrorCode::RateLimited | ErrorCode::ProviderUnreachable);
-        Self(AppError { code, message: message.into(), retryable, details: None })
+        Self(AppError { code, message: message.into(), retryable, details: None }, String::new())
     }
 }
 
@@ -73,7 +75,8 @@ impl From<StoreError> for Fail {
     fn from(e: StoreError) -> Self {
         // SQLite's own words, such as "file is not a database", help nobody.
         let raw = matches!(e, StoreError::Sqlite(_)) && e.damaged();
-        Self::new(e.code(), if raw { "This book's file is damaged.".into() } else { e.to_string() })
+        let fail = Self::new(e.code(), if raw { "This book's file is damaged.".into() } else { e.to_string() });
+        Self(fail.0, log::sqlite(&e))
     }
 }
 impl From<IngestError> for Fail {
@@ -98,8 +101,19 @@ impl From<BookError> for Fail {
 impl From<std::io::Error> for Fail {
     fn from(e: std::io::Error) -> Self {
         let full = e.kind() == std::io::ErrorKind::StorageFull;
-        Self::new(if full { ErrorCode::DiskFull } else { ErrorCode::Storage }, e.to_string())
+        let fail = Self::new(if full { ErrorCode::DiskFull } else { ErrorCode::Storage }, e.to_string());
+        Self(fail.0, log::io(&e))
     }
+}
+
+fn about() -> About {
+    let system = match std::env::consts::OS {
+        "windows" => "Windows",
+        "macos" => "macOS",
+        "linux" => "Linux",
+        other => other,
+    };
+    About { version: env!("CARGO_PKG_VERSION").into(), system: format!("{system} {}", std::env::consts::ARCH) }
 }
 
 type Events = Box<dyn Fn(EventEnvelope) + Send + Sync>;
@@ -171,6 +185,7 @@ struct State {
     releases: Option<String>,
     setup: Mutex<local::Setup>,
     exported: Mutex<Option<PathBuf>>,
+    log: log::Log,
     events: Mutex<Option<Events>>,
     seq: AtomicU32,
 }
@@ -214,6 +229,7 @@ impl App {
             local: iveq_local::Local::new(folder.join("local"), outside.catalog),
             clock: outside.clock,
             releases: outside.releases,
+            log: log::Log::new(&folder),
             setup: Mutex::default(),
             folder,
             keys,
@@ -370,7 +386,10 @@ impl App {
                     Value::Null
                 }
                 "link_open" => json!(self.link_open(arg(a, "link")?)?),
-                "update_check" => json!(self.update_check().await),
+                "update_check" => json!(self.update_check(arg(a, "asked")?).await?),
+                "about" => json!(about()),
+                "log_read" => json!(self.log_read()),
+                "log_page" => json!(self.log_page(arg(a, "kind")?, arg(a, "places")?)),
                 n if COMMANDS.contains(&n) => {
                     return Err(Fail::new(ErrorCode::InvalidInput, "This is not available in this version."));
                 }
@@ -378,7 +397,15 @@ impl App {
             })
         }
         .await;
-        result.map_err(|f| f.0)
+        result.map_err(|Fail(e, detail)| {
+            use ErrorCode::*;
+            // These are answers to a person rather than faults.
+            if !matches!(e.code, InvalidInput | JobActive | RevisionConflict) {
+                let name = COMMANDS.iter().find(|c| **c == name).unwrap_or(&"unknown");
+                self.s.log.add(&format!("{name} {:?} {detail}", e.code));
+            }
+            e
+        })
     }
 
     /// Connects the window. Earlier connections stop receiving events.
@@ -423,6 +450,16 @@ impl App {
             "deepseek_keys" => "https://platform.deepseek.com/api_keys",
             "latest_release" => "https://github.com/raynei86/iveq/releases/latest",
             "ollama_download" => "https://ollama.com/download",
+            "source" => "https://github.com/raynei86/iveq",
+            // The form in the browser is sent by the person, or not at all.
+            "report" => {
+                let About { version, system } = about();
+                let body = format!("What happened?\n\n\nWhat did you expect?\n\n\niveq {version}, {system}\n");
+                let url =
+                    reqwest::Url::parse_with_params("https://github.com/raynei86/iveq/issues/new", [("body", body)]);
+                self.s.host.open_link(url.expect("a valid address").as_str());
+                return Ok(());
+            }
             _ => return Err(Fail::new(ErrorCode::InvalidInput, "Unknown link.")),
         };
         self.s.host.open_link(url);

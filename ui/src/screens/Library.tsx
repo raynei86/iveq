@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Appearance } from "../parts/Appearance";
 import { Problem, useAction } from "../parts/basics";
 import { BookCard } from "../parts/BookCard";
+import { Help } from "../parts/Help";
 import { Menu } from "../parts/Menu";
 import { Update } from "../parts/Update";
 
@@ -27,6 +28,7 @@ export function Library({ go }: { go: (p: Place) => void }) {
   const [query, setQuery] = useState("");
   const act = useAction();
   const [looking, setLooking] = useState(false);
+  const [helping, setHelping] = useState(false);
   const add = () => act.run(async () => {
     const preview = await call("ingest_pick_file", {});
     if (preview) go({ at: "import", preview });
@@ -55,6 +57,7 @@ export function Library({ go }: { go: (p: Place) => void }) {
           {list.length > 0 && <button className="main" onClick={add} disabled={act.busy}>{tr("Add a book")}</button>}
           <button onClick={() => setLooking(true)}>{tr("Appearance")}</button>
           <button onClick={() => go({ at: "setup", back: { at: "library" } })}>{tr("Translation service")}</button>
+          <button onClick={() => setHelping(true)}>{tr("Help")}</button>
         </div>
       </header>
       <Problem>{act.error}</Problem>
@@ -108,6 +111,7 @@ export function Library({ go }: { go: (p: Place) => void }) {
         {/* Named in its own language, for someone who cannot read this one. */}
         {currentLang() === "en" ? <button className="link" lang="zh-Hans" onClick={() => setLang("zh-Hans")}>中文</button> : <button className="link" lang="en" onClick={() => setLang("en")}>English</button>}
       </footer>
+      {helping && <Help close={() => setHelping(false)} />}
       {looking && <Appearance close={() => setLooking(false)} />}
     </main>
   );

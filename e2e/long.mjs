@@ -6,7 +6,7 @@ import { session } from "./session.mjs";
 const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 90;
 const chapter = (c) => `<h1>第${c}章</h1>` + Array.from({ length: 8 }, (_, p) => `<p>黒崎は第${c}の門の下で${p}度目の雨やみを待っていた。</p>`).join("");
 // It is a busy hour for the app all along.
-const { page, shot, see, run, call, url } = await session({ port: PORT, name: "novel.html", delay: 150, env: { IVEQ_BUSY: "1", IVEQ_UPDATE: "1" }, content: `<html><body>${[1, 2, 3].map(chapter).join("")}</body></html>` });
+const { page, problems, shot, see, run, call, url } = await session({ port: PORT, name: "novel.html", delay: 150, env: { IVEQ_BUSY: "1", IVEQ_UPDATE: "1" }, content: `<html><body>${[1, 2, 3].map(chapter).join("")}</body></html>` });
 const button = (name, exact = true) => page.getByRole("button", { name, exact });
 const jobs = () => call("job_list");
 const done = async () => (await call("chapter_tree")).flatMap((c) => c.chunks).filter((k) => !["pending", "translating"].includes(k.status)).length;
@@ -27,6 +27,25 @@ await run(async () => {
   await button("Add a book").waitFor();
   await page.waitForTimeout(500);
   if (await page.getByText("99.0.1").count()) throw new Error("the skipped version is offered again");
+
+  // Someone who asks is told all the same. The log holds an error of the page, without its words.
+  await page.evaluate(() => { addEventListener("fault", () => { throw new TypeError("private words"); }); dispatchEvent(new Event("fault")); });
+  await page.waitForTimeout(300);
+  problems.length = 0;
+  await button("Help").click();
+  await see("Version ");
+  await button("Check for updates").click();
+  await see("iveq 99.0.1 is available.");
+  await page.getByText("What does a translation cost?").click();
+  await see("iveq is free.");
+  await button("Show the error log").click();
+  const log = page.getByLabel("Error log");
+  await log.waitFor();
+  if (!/page TypeError/.test(await log.inputValue()) || /private/.test(await log.inputValue())) throw new Error(await log.inputValue());
+  await button("Copy").click();
+  await see("It is copied.");
+  await shot("help");
+  await page.keyboard.press("Escape");
   await button("Add a book").click();
   await button("Add to my books").click();
 

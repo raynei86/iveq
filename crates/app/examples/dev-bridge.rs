@@ -44,7 +44,7 @@ impl Host for Desk {
         let p = self.save.join(name);
         Box::pin(async { Some(p) })
     }
-    fn open_link(&self, url: &'static str) {
+    fn open_link(&self, url: &str) {
         println!("link {url}");
     }
     fn reveal(&self, file: &Path) {

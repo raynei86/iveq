@@ -147,6 +147,7 @@ await run(async () => {
   await button("More").click();
   await shot("menu");
   await page.keyboard.press("End");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await see("Previous or next chapter");
   await shot("shortcuts");

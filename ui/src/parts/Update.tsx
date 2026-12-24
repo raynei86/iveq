@@ -8,7 +8,7 @@ const skipped = () => { try { return localStorage.getItem(KEY); } catch { return
 
 /** Says once per version that there is a newer one. */
 export function Update() {
-  const found = useQuery({ queryKey: ["update"], queryFn: () => call("update_check", {}), refetchInterval: 24 * 60 * 60 * 1000, refetchIntervalInBackground: true });
+  const found = useQuery({ queryKey: ["update"], queryFn: () => call("update_check", { asked: false }), refetchInterval: 24 * 60 * 60 * 1000, refetchIntervalInBackground: true });
   const [hidden, setHidden] = useState(skipped);
   const version = found.data?.version;
   if (!version || version === hidden) return null;

@@ -1,3 +1,4 @@
+export type * from "./About";
 export type * from "./AddPreview";
 export type * from "./AddedChapter";
 export type * from "./AddedState";

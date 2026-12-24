@@ -385,6 +385,9 @@ impl App {
                     Ok(Outcome::Cancelled) => (JobState::Paused, Some(PauseReason::User), None),
                     Err(e) => (JobState::Paused, Some(PauseReason::Storage), Some(e.code())),
                 };
+                if let Some(code) = view.error_code {
+                    app.s.log.add(&format!("run {:?} {code:?}", view.pause_reason));
+                }
                 app.emit(&book.id, AppEvent::JobState { job: view });
             }
         });

@@ -13,7 +13,7 @@ export const client = new QueryClient({
 
 /** After leaving a book its data must go: reading it again is what opens the book. */
 export function forgetBook() {
-  client.removeQueries({ predicate: (q) => !["books", "providers", "stages", "local", "update"].includes(String(q.queryKey[0])) });
+  client.removeQueries({ predicate: (q) => !["books", "providers", "stages", "local", "update", "about"].includes(String(q.queryKey[0])) });
   forgetNotes();
 }
 

@@ -1,8 +1,8 @@
 //! Looks for a newer version on the release page. Nothing about the person or their
 //! books is sent, and nothing is downloaded: the window only offers a link.
 
-use crate::App;
-use iveq_types::UpdateInfo;
+use crate::{App, Fail};
+use iveq_types::{ErrorCode, UpdateInfo};
 use std::time::Duration;
 
 pub const RELEASES: &str = "https://api.github.com/repos/raynei86/iveq/releases/latest";
@@ -23,13 +23,23 @@ fn newer(offered: &str, mine: &str) -> Option<UpdateInfo> {
 }
 
 impl App {
-    /// `None` also if the page cannot be reached: that is no reason to bother anyone.
-    pub(crate) async fn update_check(&self) -> Option<UpdateInfo> {
+    /// If the page cannot be reached, only someone who asked hears about it.
+    pub(crate) async fn update_check(&self, asked: bool) -> Result<Option<UpdateInfo>, Fail> {
+        match self.latest().await {
+            Some(tag) => Ok(newer(&tag, env!("CARGO_PKG_VERSION"))),
+            None if asked => {
+                Err(Fail::new(ErrorCode::ProviderUnreachable, "The list of versions could not be reached."))
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn latest(&self) -> Option<String> {
         let url = self.s.releases.as_deref()?;
         let client = reqwest::Client::builder().timeout(Duration::from_secs(15)).user_agent("iveq").build().ok()?;
         let r = client.get(url).header("accept", "application/vnd.github+json").send().await.ok()?;
         let found: Release = r.error_for_status().ok()?.json().await.ok()?;
-        newer(&found.tag_name, env!("CARGO_PKG_VERSION"))
+        Some(found.tag_name)
     }
 }
 
