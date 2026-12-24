@@ -18,6 +18,9 @@ export const ZH = {
   "set that up": "进行设置", "Continue reading": "继续阅读", "{from} to {to}": "{from}译{to}",
   "Not started": "尚未开始", "Finished": "已完成", "{n}% translated": "已翻译 {n}%", "Delete {title}": "删除《{title}》",
   "Open a book copied from another computer": "打开从其他电脑复制来的书",
+  "This book's file is missing.": "找不到这本书的文件。", "This book's file is damaged.": "这本书的文件已损坏。", "This book could not be read just now. Try again later.": "暂时无法读取这本书，请稍后再试。",
+  "Use iveq's backup": "使用 iveq 的备份", "Choose a saved copy": "选择保存过的副本",
+  "Go back to the backup from {date}? iveq made it before an update. Anything you did in this book after that is not in it.": "要恢复到 {date} 的备份吗？这是 iveq 在更新前保存的，之后你对这本书所做的更改不在其中。",
   // Adding a book
   "Check the book": "确认书籍信息", "Title": "书名", "as you want it on your shelf": "显示在书架上的名称",
   "Original language": "原文语言", "Choose a language": "选择语言", "Translate into": "译成", "cannot be changed later": "之后无法更改",

@@ -45,6 +45,20 @@ pub enum StoreError {
 }
 
 impl StoreError {
+    /// The file is not, or no longer, a book that SQLite can read.
+    pub fn damaged(&self) -> bool {
+        use rusqlite::ErrorCode as Sql;
+        match self {
+            Self::Corrupt(_) => true,
+            Self::Sqlite(e) => matches!(e.sqlite_error_code(), Some(Sql::NotADatabase | Sql::DatabaseCorrupt)),
+            _ => false,
+        }
+    }
+
+    pub fn found_nothing(&self) -> bool {
+        matches!(self, Self::Sqlite(rusqlite::Error::QueryReturnedNoRows))
+    }
+
     pub fn code(&self) -> ErrorCode {
         use rusqlite::ErrorCode as Sql;
         match self {

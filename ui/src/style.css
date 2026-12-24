@@ -69,6 +69,8 @@ fieldset { gap: .35rem; }
 .book { width: 100%; min-height: 15rem; display: flex; flex-direction: column; gap: .4rem; align-items: stretch; text-align: left; padding: 1.25rem 1.1rem 1rem 1.5rem; border-left: 8px solid var(--indigo); border-radius: 3px 8px 8px 3px; }
 .book strong { font: 600 1.25rem/1.25 var(--title, var(--book)); margin-bottom: auto; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .book span { font-size: .875rem; color: var(--soft); }
+.book.lost { background: var(--sheet); border: 1px solid var(--line); border-left: 8px solid var(--amber); }
+.book.lost .stack { gap: .4rem; }
 .meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--indigo); }
 .choices { display: grid; gap: .5rem; width: 100%; }

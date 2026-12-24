@@ -28,7 +28,8 @@ impl Host for Desk {
         let p = match what {
             Pick::Model => self.open.with_extension("gguf"),
             Pick::Glossary => self.open.with_extension("json"),
-            Pick::Novel | Pick::Project => self.open.clone(),
+            Pick::Project => self.open.with_extension("iveq"),
+            Pick::Novel => self.open.clone(),
         };
         Box::pin(async { Some(p) })
     }

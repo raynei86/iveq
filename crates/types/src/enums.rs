@@ -25,6 +25,10 @@ text_enum!(SourceLang { Ja = "ja", Zh = "zh", Ko = "ko" });
 text_enum!(TargetLang { En = "en", ZhHans = "zh-Hans" });
 text_enum!(ChineseQuotes { Corner = "corner", Curly = "curly" });
 text_enum!(SourceFormat { Epub = "epub", Html = "html", Txt = "txt" });
+text_enum!(
+    /// Why a book on the shelf cannot be opened. `Unreadable` may pass, such as a file in use.
+    ShelfProblem { Missing = "missing", Damaged = "damaged", TooNew = "too_new", Unreadable = "unreadable" }
+);
 text_enum!(ViewMode { Reader = "reader", Editor = "editor" });
 text_enum!(ChunkStatus {
     Pending = "pending", Translating = "translating", Translated = "translated",

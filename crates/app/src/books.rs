@@ -60,6 +60,38 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
+type Counts = ((SourceLang, TargetLang), (u32, u32), Option<String>);
+
+/// What the shelf shows about a book.
+fn counts(store: &Store) -> Result<Counts, StoreError> {
+    store.read(|db| {
+        let b = repo::book(db)?;
+        Ok(((b.source_lang, b.target_lang), repo::progress(db)?, repo::reading(db)?))
+    })
+}
+
+fn look(path: &Path) -> Result<Counts, StoreError> {
+    // Opening would make a new, empty file.
+    if !path.exists() {
+        return Err(StoreError::NotFound(path.display().to_string()));
+    }
+    counts(&Store::open(path)?)
+}
+
+fn problem(path: &Path, e: &StoreError) -> ShelfProblem {
+    match e {
+        StoreError::TooNew => ShelfProblem::TooNew,
+        _ if !path.exists() => ShelfProblem::Missing,
+        // An emptied file opens, but there is no book in it.
+        e if e.damaged() || e.found_nothing() => ShelfProblem::Damaged,
+        _ => ShelfProblem::Unreadable,
+    }
+}
+
+fn can_restore(p: ShelfProblem) -> bool {
+    matches!(p, ShelfProblem::Missing | ShelfProblem::Damaged)
+}
+
 impl App {
     fn book_path(&self, file: &str) -> PathBuf {
         self.s.folder.join("books").join(file)
@@ -70,20 +102,14 @@ impl App {
         let mut out = Vec::new();
         for b in self.s.library.books()? {
             let path = self.book_path(&b.file);
-            let counts = |store: &Store| {
-                store.read(|db| {
-                    let b = repo::book(db)?;
-                    Ok(((b.source_lang, b.target_lang), repo::progress(db)?, repo::reading(db)?))
-                })
-            };
             let read = match &open {
                 Some(o) if o.id == b.id => counts(&o.store),
-                _ if path.exists() => Store::open(&path).and_then(|s| counts(&s)),
-                _ => Err(StoreError::NotFound(b.file.clone())),
+                _ => look(&path),
             };
+            let problem = read.as_ref().err().map(|e| problem(&path, e));
             // One damaged book must not hide the others.
-            let missing = ((SourceLang::Ja, TargetLang::En), (0, 0), None);
-            let ((source_lang, target_lang), (done_chunks, total_chunks), reading) = read.unwrap_or(missing);
+            let unknown = ((SourceLang::Ja, TargetLang::En), (0, 0), None);
+            let ((source_lang, target_lang), (done_chunks, total_chunks), reading) = read.unwrap_or(unknown);
             out.push(ProjectCard {
                 id: b.id,
                 title: b.title,
@@ -93,6 +119,8 @@ impl App {
                 total_chunks,
                 last_opened_at: b.last_opened_at,
                 reading,
+                problem,
+                backup_from: problem.filter(|p| can_restore(*p)).and_then(|_| Some(files::newest_backup(&path)?.1)),
             });
         }
         Ok(out)
@@ -229,6 +257,33 @@ impl App {
         .await?;
         self.s.library.add_book(&id, &file, &title)?;
         Ok(Some(id))
+    }
+
+    /// Replaces a lost or damaged book with a copy: the one kept before an upgrade, or
+    /// a file the person chooses. False if they changed their mind.
+    pub(crate) async fn project_restore(&self, id: String, from_backup: bool) -> Result<bool, Fail> {
+        let shelved = self.s.library.books()?.into_iter().find(|b| b.id == id);
+        let shelved = shelved.ok_or_else(|| Fail::new(ErrorCode::NotFound, "This book is no longer on the shelf."))?;
+        let path = self.book_path(&shelved.file);
+        let copy = if from_backup {
+            let gone = || Fail::new(ErrorCode::NotFound, "There is no backup of this book.");
+            files::newest_backup(&path).ok_or_else(gone)?.0
+        } else {
+            let Some(p) = self.s.host.pick_open(Pick::Project).await else { return Ok(false) };
+            p
+        };
+        // Looked at only now: the dialog may have been open for a while.
+        let lost =
+            !self.current().is_ok_and(|o| o.id == id) && look(&path).is_err_and(|e| can_restore(problem(&path, &e)));
+        if !lost {
+            return Err(Fail::new(ErrorCode::InvalidInput, "This book does not need to be restored."));
+        }
+        match blocking(move || files::restore_book(&path, &copy, &shelved.title)).await? {
+            None => Ok(true),
+            Some(other) => {
+                Err(Fail::new(ErrorCode::InvalidInput, format!("This is a copy of another book, “{other}”.")))
+            }
+        }
     }
 
     pub(crate) async fn ingest_pick_file(&self) -> Result<Option<IngestPreview>, Fail> {

@@ -19,7 +19,9 @@ dto! {
     AppError { code: ErrorCode, message: String, retryable: bool, details: Option<serde_json::Value> }
 
     // Library and ingest
-    ProjectCard { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String>, reading: Option<String> }
+    // With a `problem`, languages and progress are not known. `backup_from` is the time of
+    // the copy iveq kept before an upgrade, given when the book can be restored.
+    ProjectCard { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String>, reading: Option<String>, problem: Option<ShelfProblem>, backup_from: Option<String> }
     ProjectOverview { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, translate_through: Option<u32>, place: Option<String> }
     ChapterNode { id: String, ordinal: u32, title: Option<String>, translated_title: Option<String>, chunks: Vec<ChunkNode> }
     ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool, clean: bool }
@@ -223,6 +225,7 @@ pub const COMMANDS: &[&str] = &[
     "project_delete",
     "project_save_copy",
     "project_open_copy",
+    "project_restore",
     "ingest_pick_file",
     "ingest_commit",
     "provider_list",

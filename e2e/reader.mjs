@@ -1,11 +1,11 @@
 // Drives the real UI and the real app core in Chromium, from an empty shelf to an
 // EPUB. Usage: node e2e/reader.mjs [SCREENSHOT_DIR]
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { session } from "./session.mjs";
 
 const PORT = Number(process.env.IVEQ_PORT ?? 18950);
-const { dir, page, shot, see, run } = await session({
+const { dir, page, shot, see, call, run } = await session({
   port: PORT, name: "novel.txt",
   content: [1, 2, 3, 4, 5, 6].map((c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 24 }, (_, p) =>
     `　黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n`).join("")).join(""),
@@ -140,6 +140,22 @@ await run(async () => {
   await page.locator(".book").getByText("Rain Gate").waitFor();
   await see("Finished");
   await shot("shelf");
+
+  // A damaged book says so, and comes back from a saved copy.
+  await page.locator(".book").click();
+  const books = join(dir, "data", "books");
+  const [book] = readdirSync(books).filter((f) => f.endsWith(".iveq"));
+  await call("project_save_copy");
+  copyFileSync(join(dir, "saved", "Rain Gate.iveq"), join(dir, "novel.iveq"));
+  await button("Your books").click();
+  await page.locator(".shelf").waitFor();
+  await call("project_close");
+  writeFileSync(join(books, book), "broken");
+  await page.reload();
+  await see("This book's file is damaged.");
+  await shot("damaged");
+  await button("Choose a saved copy").click();
+  await see("Finished");
   // A model on this computer: recommended, stopped, continued, then an own file.
   await button("Translation service").click();
   await page.getByText("On this computer", { exact: true }).click();

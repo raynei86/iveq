@@ -9,6 +9,8 @@ export interface Commands {
   project_delete: { args: { projectId: string }; result: null };
   project_save_copy: { args: {}; result: string | null };
   project_open_copy: { args: {}; result: string | null };
+  /** For a missing or damaged book. False if the person chose no file. */
+  project_restore: { args: { projectId: string; fromBackup: boolean }; result: boolean };
   ingest_pick_file: { args: {}; result: T.IngestPreview | null };
   ingest_commit: { args: { previewId: string; options: T.IngestOptions }; result: string };
 

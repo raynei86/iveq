@@ -68,7 +68,9 @@ impl Fail {
 
 impl From<StoreError> for Fail {
     fn from(e: StoreError) -> Self {
-        Self::new(e.code(), e.to_string())
+        // SQLite's own words, such as "file is not a database", help nobody.
+        let raw = matches!(e, StoreError::Sqlite(_)) && e.damaged();
+        Self::new(e.code(), if raw { "This book's file is damaged.".into() } else { e.to_string() })
     }
 }
 impl From<IngestError> for Fail {
@@ -218,6 +220,9 @@ impl App {
                 "project_delete" => json!(self.project_delete(arg(a, "projectId")?).await?),
                 "project_save_copy" => json!(self.project_save_copy().await?),
                 "project_open_copy" => json!(self.project_open_copy().await?),
+                "project_restore" => {
+                    json!(self.project_restore(arg(a, "projectId")?, arg(a, "fromBackup")?).await?)
+                }
                 "ingest_pick_file" => json!(self.ingest_pick_file().await?),
                 "ingest_commit" => json!(self.ingest_commit(arg(a, "previewId")?, arg(a, "options")?).await?),
 

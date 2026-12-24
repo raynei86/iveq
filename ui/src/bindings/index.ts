@@ -80,6 +80,7 @@ export type * from "./SeriesOption";
 export type * from "./SeriesView";
 export type * from "./SeriesVolume";
 export type * from "./Severity";
+export type * from "./ShelfProblem";
 export type * from "./Snapshot";
 export type * from "./SourceFormat";
 export type * from "./SourceLang";

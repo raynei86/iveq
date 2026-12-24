@@ -299,6 +299,64 @@ async fn copies_travel_and_strange_files_are_refused() {
     assert_eq!(t.call("library_list", json!({})).await.as_array().unwrap().len(), 2);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn lost_and_damaged_books_are_named_and_restored() {
+    let t = Test::new();
+    let id = t.import(&[]).await;
+    let open = json!({"projectId": id});
+    let card = async || t.call("library_list", json!({})).await[0].clone();
+    assert_eq!(card().await["problem"], Value::Null);
+    let restore = |backup: bool| json!({"projectId": id, "fromBackup": backup});
+    t.call("project_open", open.clone()).await;
+    let copy = t.dir.path().join("copy.iveq");
+    *t.desk.save.lock().unwrap() = Some(copy.clone());
+    t.call("project_save_copy", json!({})).await;
+    t.call("project_close", json!({})).await;
+
+    // A book in good order is never replaced.
+    *t.desk.open.lock().unwrap() = Some(copy.clone());
+    assert_eq!(t.fails("project_restore", restore(false)).await, ErrorCode::InvalidInput);
+
+    let books = t.dir.path().join("data/books");
+    let file = books.join(format!("{id}.iveq"));
+    for (bytes, name) in [(Some("not a database"), "damaged"), (Some(""), "damaged"), (None, "missing")] {
+        match bytes {
+            Some(b) => std::fs::write(&file, b).unwrap(),
+            None => std::fs::remove_file(&file).unwrap(),
+        }
+        let c = card().await;
+        assert_eq!((&c["problem"], &c["backupFrom"], &c["title"]), (&json!(name), &Value::Null, &json!("Rain")));
+        assert_eq!(t.fails("project_restore", restore(true)).await, ErrorCode::NotFound);
+        assert_eq!(t.call("project_restore", restore(false)).await, json!(true));
+        assert_eq!(card().await["problem"], Value::Null);
+        assert_eq!(t.call("project_open", open.clone()).await["title"], "Rain");
+        t.call("project_close", json!({})).await;
+    }
+
+    // The copy kept before an upgrade works too. Neither it nor the damaged file is lost.
+    std::fs::copy(&copy, books.join(format!("{id}.v6.bak"))).unwrap();
+    std::fs::write(&file, "broken").unwrap();
+    let e = t.app.call("project_open", open.clone()).await.unwrap_err();
+    assert_eq!(e.message, "This book's file is damaged.");
+    assert!(card().await["backupFrom"].is_string());
+    t.call("project_restore", restore(true)).await;
+    assert_eq!(card().await["problem"], Value::Null);
+    assert_eq!(std::fs::read(books.join(format!("{id}.damaged"))).unwrap(), b"broken");
+    assert!(books.join(format!("{id}.v6.bak")).exists());
+
+    // A copy of another book, or no book at all, changes nothing.
+    let db = iveq_store::open_project(&copy).unwrap();
+    db.execute("UPDATE projects SET title='Snow'", []).unwrap();
+    drop(db);
+    std::fs::write(&file, "broken").unwrap();
+    assert_eq!(t.fails("project_restore", restore(false)).await, ErrorCode::InvalidInput);
+    std::fs::write(&copy, "no book").unwrap();
+    assert_eq!(t.fails("project_restore", restore(false)).await, ErrorCode::Storage);
+    assert_eq!(std::fs::read(&file).unwrap(), b"broken");
+    t.call("project_delete", open).await;
+    assert_eq!(std::fs::read_dir(&books).unwrap().count(), 0);
+}
+
 #[tokio::test]
 async fn keys_never_come_back_and_stay_with_their_address() {
     let t = Test::new();

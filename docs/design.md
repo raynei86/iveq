@@ -420,6 +420,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `library_list() -> ProjectCard[]`
 - `project_open(projectId) -> ProjectOverview`, `project_close()`, `project_delete(projectId)`
 - `project_save_copy() -> path?`, `project_open_copy() -> projectId?` (native dialogs)
+- `project_restore(projectId, fromBackup) -> bool` for a missing or damaged book, from the copy kept before an upgrade or a file the person chooses
 - `ingest_pick_file() -> IngestPreview?` (detected chapters, encoding, warnings)
 - `ingest_commit(previewId, {title, sourceLang: 'ja'|'zh'|'ko', chapterRules}) -> projectId`
 
