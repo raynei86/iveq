@@ -17,8 +17,11 @@ export function forgetBook() {
   forgetNotes();
 }
 
+/** The update that was asked for. Kept here, so that it is seen on every screen. */
+export interface Updating { phase: "downloading" | "installing" | "failed"; done: number; total: number | null; error: string | null }
+
 /** What is running right now. Everything else is read from the backend on demand. */
-interface Live { book: string | null; job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null; closing: boolean; file: WaitingFile | null; over: boolean; update: { done: number; total: number | null } | null }
+interface Live { book: string | null; job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null; closing: boolean; file: WaitingFile | null; over: boolean; update: Updating | null }
 let live: Live = { book: null, job: null, retryAt: null, reading: null, closing: false, file: null, over: false, update: null };
 const listeners = new Set<() => void>();
 function setLive(next: Partial<Live>) {
@@ -58,6 +61,20 @@ function announce(book: string | null, job: JobView) {
   desktop("notify", { title, body: job.pauseReason ? tr(whyPaused(job.pauseReason)) : tr("The translation is finished.") });
 }
 
+/** Downloads and installs the newer version. It stays "installing" until iveq restarts. */
+export async function startUpdate() {
+  if (live.update && live.update.phase !== "failed") return;
+  setLive({ update: { phase: "downloading", done: 0, total: null, error: null } });
+  try {
+    await call("update_install", {});
+    setLive({ update: { ...live.update!, phase: "installing" } });
+  } catch (e) {
+    // The app's own words: those for the error code are about translation services.
+    setLive({ update: { phase: "failed", done: 0, total: null, error: fromApp((e as AppError).message) } });
+  }
+}
+export const forgetUpdate = () => setLive({ update: null });
+
 export function answerClose(close: boolean) {
   setLive({ closing: false });
   desktop("close_answer", { close });
@@ -95,7 +112,12 @@ export function handle({ seq, projectId, event: e }: EventEnvelope) {
       client.setQueryData<LocalState>(["local"], (s) => s && { ...s, setup: e.setup });
       if (["ready", "stopped", "failed"].includes(e.setup.step)) refresh("local", "providers", "stages", "estimate");
       break;
-    case "update.progress": setLive({ update: { done: e.done, total: e.total } }); break;
+    case "update.progress":
+      if (live.update) setLive({ update: { ...live.update, done: e.done, total: e.total } });
+      break;
+    case "update.installing":
+      if (live.update) setLive({ update: { ...live.update, phase: "installing" } });
+      break;
     case "app.close_asked": setLive({ closing: true }); break;
     case "app.file_waiting": setLive({ file: e.file, over: false }); break;
     case "app.file_over": setLive({ over: e.over }); break;

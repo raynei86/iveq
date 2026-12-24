@@ -497,6 +497,7 @@ Each is `{seq, projectId?, type, payload}`:
 - `app.file_waiting`: `{file: {name, problem?}}`; `app.file_over`: `{over}` while files are held over the window
 - `update.available`: `{version}`, not sent yet
 - `update.progress`: `{done, total}` in bytes
+- `update.installing`: the books close and the new version is being installed
 
 ---
 

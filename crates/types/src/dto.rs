@@ -246,6 +246,8 @@ pub enum AppEvent {
     UpdateAvailable { update: UpdateInfo },
     #[serde(rename = "update.progress")]
     UpdateProgress { done: f64, total: Option<f64> },
+    #[serde(rename = "update.installing")]
+    UpdateInstalling,
 }
 
 /// Every IPC command. `ui/src/ipc/commands.ts` declares the argument and result

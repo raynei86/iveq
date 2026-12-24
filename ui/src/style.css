@@ -287,3 +287,8 @@ kbd { font: inherit; font-size: .875rem; padding: .1rem .45rem; border: 1px soli
 del, ins { text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 2px; }
 del { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
 ins { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+
+/* An update, followed to other screens. */
+.update-status { position: fixed; right: 1rem; bottom: 1rem; z-index: 5; display: flex; gap: .75rem; align-items: center; padding: .6rem 1rem; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+.update-status .problem { margin: 0; }
+dialog.installing { padding: 1.5rem 3rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: inherit; }

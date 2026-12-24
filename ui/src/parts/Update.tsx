@@ -1,43 +1,61 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import type { AppError } from "../bindings";
+import { useEffect, useRef, useState } from "react";
 import { call } from "../ipc/client";
-import { fromApp, tr } from "../lib/i18n";
-import { useLive } from "../lib/state";
-import { Problem, useAction } from "./basics";
+import { tr } from "../lib/i18n";
+import { forgetUpdate, startUpdate, type Updating, useLive } from "../lib/state";
+import { Problem } from "./basics";
 
 const KEY = "skipped-update";
 const skipped = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const releasePage = () => void call("link_open", { link: "latest_release" });
 
-/** Downloads and installs the newer version. `children` go in the same row. */
+function progress({ phase, done, total }: Updating) {
+  const percent = total ? Math.floor((100 * done) / total) : null;
+  return phase === "installing" ? tr("Installing…") : percent === null ? tr("Downloading…") : tr("Downloading… {percent}%", { percent });
+}
+
+/** The button that installs the newer version, or how far that is. `children` go in the same row. */
 export function UpdateButton({ children }: { children?: React.ReactNode }) {
-  const act = useAction();
   const { update } = useLive();
-  // Stays busy once it has worked, until iveq starts again.
-  const [done, setDone] = useState(false);
-  // The app's own words: those for the error code are about translation services.
-  const [failed, setFailed] = useState<string | null>(null);
-  const install = () => act.run(async () => {
-    setFailed(null);
-    try {
-      await call("update_install", {});
-      setDone(true);
-    } catch (e) { setFailed(fromApp((e as AppError).message)); }
-  });
-  const percent = update?.total ? Math.floor((100 * update.done) / update.total) : null;
+  const failed = update?.phase === "failed";
   return (
     <>
-      <Problem>{failed}</Problem>
+      <Problem>{update?.error}</Problem>
       <div className="row">
         {children}
         {failed && <button className="quiet" onClick={releasePage}>{tr("Download it yourself")}</button>}
-        {act.busy || done
-          ? <span role="status">{done || percent === 100 ? tr("Installing…") : percent === null ? tr("Downloading…") : tr("Downloading… {percent}%", { percent })}</span>
-          : <button onClick={() => void install()}>{tr("Update and restart")}</button>}
+        {update && !failed
+          ? <span role="status">{progress(update)}</span>
+          : <button onClick={() => void startUpdate()}>{tr("Update and restart")}</button>}
       </div>
     </>
   );
+}
+
+/** Follows an update to the other screens, and covers the window while it installs. */
+export function UpdateStatus({ shelf }: { shelf: boolean }) {
+  const { update } = useLive();
+  if (!update) return null;
+  if (update.phase === "installing") return <Installing />;
+  // The shelf shows it beside the button.
+  if (shelf) return null;
+  return (
+    <section className="update-status" role="status">
+      {update.phase === "failed" ? <>
+        <Problem>{update.error}</Problem>
+        <button className="quiet" onClick={releasePage}>{tr("Download it yourself")}</button>
+        <button className="quiet" onClick={forgetUpdate}>{tr("Close")}</button>
+      </> : progress(update)}
+    </section>
+  );
+}
+
+/** The books are closed, so there is nothing to do but wait. */
+function Installing() {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { box.current!.showModal(); }, []);
+  // A browser closes a dialog on the second Escape, whatever the page says.
+  return <dialog ref={box} className="installing" aria-label={tr("Installing…")} onCancel={(e) => e.preventDefault()} onClose={() => box.current?.showModal()}><p>{tr("Installing…")}</p></dialog>;
 }
 
 /** Says once per version that there is a newer one. */

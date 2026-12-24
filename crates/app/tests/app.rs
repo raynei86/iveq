@@ -1465,6 +1465,7 @@ async fn an_update_downloads_installs_and_restarts() {
     assert_eq!(t.desk.updates.done(), ["download", "install", "restart"]);
     let e = t.events.try_recv().unwrap();
     assert!(matches!(e.event, AppEvent::UpdateProgress { done, total: Some(total) } if done == 5.0 && total == 10.0));
+    assert_eq!(t.events.try_recv().unwrap().event, AppEvent::UpdateInstalling);
 }
 
 #[tokio::test(flavor = "multi_thread")]

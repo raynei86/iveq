@@ -19,7 +19,14 @@ await good.run(async () => {
   await see("Downloading… 50%");
   await shot("downloading");
   if (await button(page, "Update and restart").count()) throw new Error("the button can be pressed twice");
-  await see("Installing…");
+  // It stays in sight on other screens, and covers the window once it installs.
+  await button(page, "Add a book").click();
+  await see("Downloading… ");
+  await shot("elsewhere");
+  await page.getByRole("dialog", { name: "Installing…" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Installing…" }).waitFor();
+  await shot("installing");
   for (let i = 0; !printed().includes("install\nrestart"); i++) {
     if (i > 50) throw new Error(`not restarted: ${printed()}`);
     await page.waitForTimeout(100);
@@ -40,6 +47,24 @@ await bad.run(async () => {
   await button(page, "Help").click();
   await button(page, "Check for updates").click();
   await page.locator("dialog").getByRole("button", { name: "Update and restart", exact: true }).waitFor();
+});
+
+const broken = await open(PORT + 30, "broken");
+await broken.run(async () => {
+  const { page, see, shot, url } = broken;
+  await page.goto(url);
+  await button(page, "Update and restart").click();
+  await button(page, "Add a book").click();
+  // The person has left the shelf, and still hears of it.
+  await see("The new version could not be installed.");
+  await button(page, "Download it yourself").waitFor();
+  await shot("failed-elsewhere");
+  await page.goto(url);
+  await button(page, "Update and restart").click();
+  await see("The new version could not be installed.");
+  await button(page, "Update and restart").click();
+  // A new try starts from the beginning.
+  await see("Downloading… 50%");
 });
 
 const chinese = await open(PORT + 20, "fail", "zh-CN");

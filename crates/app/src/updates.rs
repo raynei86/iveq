@@ -56,6 +56,7 @@ impl App {
         // whatever was started during the download shows.
         let _closed = self.s.gate.write().await;
         self.nothing_to_cut_off()?;
+        self.send(None, AppEvent::UpdateInstalling);
         let open = self.current().ok().map(|o| o.id.clone());
         self.shutdown().await;
         // It may wait for a password.

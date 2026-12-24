@@ -50,7 +50,7 @@ impl Host for Desk {
     fn reveal(&self, file: &Path) {
         println!("reveal {}", file.display());
     }
-    /// IVEQ_INSTALL=ok or fail: a stand-in updater.
+    /// IVEQ_INSTALL=ok, fail (to download) or broken (to install): a stand-in updater.
     fn can_update(&self) -> bool {
         std::env::var_os("IVEQ_INSTALL").is_some()
     }
@@ -65,6 +65,11 @@ impl Host for Desk {
                 tokio::time::sleep(Duration::from_millis(1500)).await;
             }
             Ok(Box::new(|| {
+                // As long as it takes to type a password.
+                std::thread::sleep(Duration::from_millis(1500));
+                if std::env::var("IVEQ_INSTALL").is_ok_and(|v| v == "broken") {
+                    return Err("a stand-in failure".to_string());
+                }
                 println!("install");
                 Ok(())
             }) as Install)

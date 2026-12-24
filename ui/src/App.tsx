@@ -3,6 +3,7 @@ import type { IngestPreview } from "./bindings";
 import { useLang } from "./lib/i18n";
 import { Closing } from "./parts/Closing";
 import { Incoming } from "./parts/Incoming";
+import { UpdateStatus } from "./parts/Update";
 import { Book } from "./screens/Book";
 import { Import } from "./screens/Import";
 import { Library } from "./screens/Library";
@@ -17,7 +18,7 @@ export type Place =
 export function App() {
   useLang();
   const [place, go] = useState<Place>({ at: "library" });
-  return <><Screen place={place} go={go} /><Incoming go={go} /><Closing /></>;
+  return <><Screen place={place} go={go} /><Incoming go={go} /><Closing /><UpdateStatus shelf={place.at === "library"} /></>;
 }
 
 function Screen({ place, go }: { place: Place; go: (p: Place) => void }) {
