@@ -366,23 +366,29 @@ impl App {
         tokio::spawn(async move {
             let (listener, name) = (app.clone(), book.id.clone());
             let engine = Engine::new(book.store.clone(), settings, cancel, move |e| listener.engine_event(&name, e));
+            let last;
             let mut result = match book.store.write(move |tx| if retry { repo::reset_failed(tx) } else { Ok(0) }).await
             {
                 Ok(_) => engine.run().await,
                 Err(e) => Err(e),
             };
-            let last = loop {
+            let name = book.id.clone();
+            loop {
                 {
                     // Holding the lock, so a chapter opened just now is not missed.
                     let mut running = app.s.running.lock().unwrap();
                     let waits = matches!(result, Ok(Outcome::Paused(PauseReason::ReadAhead, _)));
                     if !(waits && book.store.read(repo::pending_ahead).unwrap_or(false)) {
                         app.s.host.working(false);
-                        break running.take().map(|r| r.view);
+                        last = running.take().map(|r| r.view);
+                        // Closed before anyone hears that the run is over: Windows cannot
+                        // delete a book whose file is still open.
+                        drop((engine, book));
+                        break;
                     }
                 }
                 result = engine.run().await;
-            };
+            }
             app.s.ended.notify_waiters();
             // Sent after the slot is free, so the page can start again at once.
             if let Some(mut view) = last {
@@ -396,7 +402,7 @@ impl App {
                 if let Some(code) = view.error_code {
                     app.s.log.add(&format!("run {:?} {code:?}", view.pause_reason));
                 }
-                app.emit(&book.id, AppEvent::JobState { job: view });
+                app.emit(&name, AppEvent::JobState { job: view });
             }
         });
         Ok(id)

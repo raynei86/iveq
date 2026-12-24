@@ -203,7 +203,15 @@ impl App {
         if let Some(b) = self.s.library.books()?.into_iter().find(|b| b.id == id) {
             // A cover being made now would be written after its book is gone.
             let _still = self.s.covers.lock().await;
-            files::remove_book(&self.book_path(&b.file))?;
+            // On Windows a file cannot be deleted while a last read, or a virus scanner, has it open.
+            let mut tries = 0;
+            while let Err(e) = files::remove_book(&self.book_path(&b.file)) {
+                tries += 1;
+                if tries > 20 {
+                    return Err(e.into());
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
             self.s.library.remove_book(&id)?;
         }
         Ok(())

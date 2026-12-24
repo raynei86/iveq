@@ -367,6 +367,12 @@ async fn one_book_is_read_while_another_is_translated() {
     // Deleting the running book stops the run and leaves the open one alone.
     t.call("project_open", open(&b)).await;
     t.call("project_delete", open(&a)).await;
+    // Windows cannot delete a file that is still open.
+    #[cfg(target_os = "linux")]
+    for f in std::fs::read_dir("/proc/self/fd").unwrap().flatten() {
+        let to = std::fs::read_link(f.path()).unwrap_or_default();
+        assert!(!to.to_string_lossy().contains(&a), "still open: {}", to.display());
+    }
     assert_eq!(snapshot(&t).running_project, None);
     assert_eq!(t.call("bookmark_list", json!({})).await.as_array().unwrap().len(), 1);
     t.start().await;
