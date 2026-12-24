@@ -23,7 +23,7 @@ test("numbers choose the English form, and Chinese has one", () => {
   expect(tr(key, { n: 1200 })).toBe("1,200 passages are still uncertain.");
   expect(joined([tr("Saved."), false, tr("Finished.")])).toBe("Saved. Finished.");
   setLang("zh-Hans");
-  expect(tr(key, { n: 1 })).toBe("还有 1 个段落不确定。");
+  expect(tr(key, { n: 1 })).toBe("还有 1 个段落存疑。");
   expect(joined([tr("Saved."), false, tr("Finished.")])).toBe("已保存。已完成。");
   expect(document.documentElement.lang).toBe("zh-Hans");
 });
@@ -31,11 +31,11 @@ test("numbers choose the English form, and Chinese has one", () => {
 test("texts from the app are recognised with their names and numbers", () => {
   expect(fromApp("Section 3")).toBe("Section 3");
   setLang("zh-Hans");
-  expect(fromApp("Is “Section 3” how this name should be written?")).toBe("这个名字应该写作“Section 3”吗？");
+  expect(fromApp("Is “Section 3” how this name should be written?")).toBe("这个译名用“Section 3”合适吗？");
   expect(fromApp("Should this be called “怪异” in Chinese?")).toContain("中文");
   expect(fromApp("This file looks Korean, but the book is Japanese. Is it the right one?")).toMatch(/韩文.*日文/);
   expect(fromApp("Formatting markers are wrong: marker 01 is missing; marker 02 appears more than once.")).toBe("格式标记有误：缺少标记 01；标记 02 重复出现。");
-  expect(fromApp("\"第3卷\" is in Traditional Chinese. This book needs a volume in Simplified Chinese.")).toContain("“第3卷”是繁体");
+  expect(fromApp("\"第3卷\" is in Traditional Chinese. This book needs a volume in Simplified Chinese.")).toContain("《第3卷》是繁体");
   expect(fromApp("雨が降っていた。")).toBe("雨が降っていた。");
 });
 

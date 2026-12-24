@@ -76,7 +76,7 @@ fn opencode(m: &Value) -> Option<ModelInfo> {
     let reason = if output == Some(0.0) {
         Some("Free models only work inside the OpenCode app.")
     } else if context.is_some_and(|c| c < 32_000) {
-        Some("This model cannot read enough text at once.")
+        Some("This model's context length is too short.")
     } else {
         None
     };

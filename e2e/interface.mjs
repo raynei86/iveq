@@ -35,7 +35,7 @@ await run(async () => {
   await see("我的书架");
   await chinese("welcome");
   await button("翻译服务").click();
-  for (const name of ["OpenCode", "DeepSeek", "Ollama", "其他服务", "在这台电脑上"]) {
+  for (const name of ["OpenCode", "DeepSeek", "Ollama", "其他服务", "本地运行"]) {
     await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
     await chinese(`service-${name}`);
   }
@@ -63,32 +63,32 @@ await run(async () => {
   await button(/^回答 \d+ 个问题/).click();
   await chinese("questions");
   await close();
-  await button("不回答，直接继续").click();
-  await see("接下来的章节已译好");
+  await button("跳过问题，继续").click();
+  await see("后面的章节已提前译好");
   await chinese("reader");
 
   const passage = page.locator(".passage.body").nth(1);
   await passage.hover();
   await passage.getByRole("button", { name: "原文与修改" }).click();
-  await button("这里不对劲").click();
-  await page.getByRole("radio", { name: "读起来生硬" }).click();
+  await button("译文有问题").click();
+  await page.getByRole("radio", { name: "译文生硬" }).click();
   await chinese("note");
   await button("取消").click();
   await button("外观").click();
   await chinese("appearance");
   await close();
-  if (await button("不确定的段落").count()) { await button("不确定的段落").click(); await chinese("uncertain"); await close(); }
+  if (await button("存疑段落").count()) { await button("存疑段落").click(); await chinese("uncertain"); await close(); }
   await button("保存为 EPUB").click();
   await see("保存草稿");
   await chinese("draft");
   await close();
   await page.locator(".reader > nav ol button").last().click();
-  await see(/翻译到这里为止|翻译本章/);
+  await see(/译到本章|翻译本章/);
   await chinese("far-ahead");
   await button("翻译整本书").click();
   await see("已完成。");
   await button("添加章节").click();
-  await see("这个文件没有可以接在书末的新章节。");
+  await see("这个文件里没有可以接在书末的新章节。");
   await chinese("add-chapters");
   await close();
 
@@ -116,7 +116,7 @@ await run(async () => {
   await close();
   await button("全书查找").click();
   await page.getByLabel("要查找的文字").fill("雨やみを静かに");
-  await see(/^出现在 \d+ 个段落中/);
+  await see(/^在 \d+ 个段落中找到/);
   await chinese("find");
   await close();
   await button(/^术语表/).click();
@@ -141,7 +141,7 @@ await run(async () => {
   await chinese("shelf");
   await button("帮助").click();
   await page.locator(".answers details").evaluateAll((all) => all.forEach((d) => { d.open = true; }));
-  await button("显示错误日志").click();
+  await button("查看错误日志").click();
   await page.waitForTimeout(300);
   await chinese("help");
   await close();

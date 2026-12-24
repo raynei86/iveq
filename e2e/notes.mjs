@@ -22,13 +22,13 @@ await run(async () => {
   await page.getByLabel(/^译成/).selectOption("en");
   await button("加入书架").click();
   await button("开始翻译").click();
-  await button("不回答，直接继续").click();
+  await button("跳过问题，继续").click();
   await see("已完成。");
 
-  await button("不确定的段落").click();
+  await button("存疑段落").click();
   await drawer.locator(".card small", { hasText: /^译文第\d+号。$/ }).first().waitFor();
   await shot("uncertain");
-  await button("显示说明原文").click();
+  await button("显示批注原文").click();
   await drawer.getByText("The meaning is reversed.").first().waitFor();
   await close();
 

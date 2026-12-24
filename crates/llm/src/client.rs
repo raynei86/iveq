@@ -48,7 +48,7 @@ pub enum LlmError {
     Unreachable(String),
     #[error("the model declined this text")]
     Refused,
-    #[error("the prompt did not fit the model's context")]
+    #[error("the text did not fit the model's context length")]
     ContextTruncated,
     #[error("the provider rejected the request: {0}")]
     BadRequest(String),
