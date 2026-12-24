@@ -570,6 +570,8 @@ fn front_pages_are_recognised() {
         ("翻译信息 / 作者：伏见司 / 仅供个人学习。", LeftOut::Credits),
         ("制作者 / Solar518", LeftOut::Credits),
         ("目次 / 幸福な街 / 「愛の指輪」", LeftOut::Contents),
+        ("未经许可，不得转载。", LeftOut::Copyright),
+        ("本作品は著作権法で保護されています。複製はできません。", LeftOut::Copyright),
     ] {
         assert_eq!(why(text, ""), Some(kind), "{text}");
     }
@@ -602,6 +604,20 @@ fn story_is_never_left_out() {
         "橘 公司의 비는 그치지 않았다.",
         "雨の本 / 橘 公司 / 简介 / 我的女王妹妹居然是妹控",
         &long,
+        // Such words are also ordinary prose.
+        "他停下了脚步。 / 未经许可，任何人不得踏入这片森林。",
+        "屏幕上显示有未经授权的访问。",
+        "父は著作権法を専門とする弁護士だった。",
+        "그는 저작권법을 공부했다.",
+        "第一章 / 版权所有，这四个字让他愣住了。",
+        // Not every book has corner brackets around speech.
+        "\"版权所有是什么意思？\" / 她问。",
+        "―― 無断転載だ、と彼は言った。",
+        "‘版权所有’ / 她念道。",
+        // The title page of a chapter, also when the book has the same name.
+        "第三章 / 雨の本",
+        "第三章 / グランドデザイン",
+        "Chapter 3 / 雨の本 / 橘 公司",
     ] {
         assert_eq!(why(text, ""), None, "{text}");
     }

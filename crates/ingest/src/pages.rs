@@ -2,7 +2,7 @@
 //! credits and author bios. Losing a page of story is worse than translating a
 //! notice, so a page is only marked when its name or wording is clear.
 
-use crate::book::Chapter;
+use crate::book::{Chapter, HEADING};
 use iveq_types::{LeftOut, plain_text};
 use regex::Regex;
 use std::{collections::BTreeMap, sync::LazyLock};
@@ -12,6 +12,7 @@ const LONGEST: usize = 1500;
 const LONGEST_BIO: usize = 400;
 const LONGEST_TITLE_PAGE: usize = 120;
 const LONGEST_CREDIT: usize = 60;
+const LONGEST_HEADING: usize = 60;
 /// A shorter book title is too likely to be an ordinary word.
 const TELLING_TITLE: usize = 4;
 
@@ -87,10 +88,18 @@ const NAMES: &[(&[&str], LeftOut)] = &[
 
 static NOTICE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"無断(で)?(複製|複写)|無断転載|著作権(法|および|及び)|(©|\(c\))\d{4}|サムネイルなどのイメージ画像|isbn[:-]?\d|allrightsreserved|版[权權]所有|未[经經][许許]可|未[经經]授[权權]|저작권법|무단(전재|복제)",
+        r"無断(で)?(複製|複写)|無断転載|著作権(および|及び)|(©|\(c\))\d{4}|サムネイルなどのイメージ画像|isbn[:-]?\d|allrightsreserved|版[权權]所有|무단(전재|복제)",
     )
     .unwrap()
 });
+/// Words that a story uses too. They make a notice only in a line about copying.
+static RIGHTS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new("著作権法|未[经經][许許]可|未[经經]授[权權]|저작권법").unwrap());
+static COPYING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new("転載|複製|複写|转载|轉載|复制|複製|翻印|복제|전재").unwrap());
+/// How speech starts, where it stands in a line of its own.
+const SPEECH: [char; 9] = ['「', '『', '“', '‘', '〝', '"', '—', '―', '─'];
+static CHAPTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(HEADING).unwrap());
 static ROLE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"^(作者|原作|著者|插[画畫图圖]|[译譯]者|翻[译譯]|[图圖]源|[扫掃][图圖]|[录錄]入|校[对對]|修图|制作|製作|イラスト|装[丁幀]|編集|지은이|옮긴이|일러스트)[:/]",
@@ -117,8 +126,8 @@ fn ends_a_sentence(line: &str) -> bool {
     }
 }
 
-/// `label` is the page's line in the contents.
-fn kind(lines: &[String], label: Option<&str>, title: &str, creators: &[String]) -> Option<LeftOut> {
+/// `label` is the page's line in the contents, and `chapter` says that a chapter begins here.
+fn kind(lines: &[String], label: Option<&str>, chapter: bool, title: &str, creators: &[String]) -> Option<LeftOut> {
     let first = lines.first()?;
     let length: usize = lines.iter().map(|l| l.chars().count()).sum();
     if length > LONGEST {
@@ -131,14 +140,15 @@ fn kind(lines: &[String], label: Option<&str>, title: &str, creators: &[String])
     }
     let label = label.map(squeeze).filter(|l| !l.is_empty());
     let kept = |l: &String| KEPT.contains(&l.as_str());
-    if kept(first) || label.as_ref().is_some_and(kept) || lines.iter().any(|l| l.starts_with(['「', '『', '“'])) {
+    let speech = || lines.iter().any(|l| l.starts_with(SPEECH));
+    if chapter || kept(first) || label.as_ref().is_some_and(kept) || speech() {
         return None;
     }
     if let Some(kind) = label.as_deref().and_then(names) {
         return Some(kind);
     }
     let whole = lines.concat();
-    if NOTICE.is_match(&whole) {
+    if NOTICE.is_match(&whole) || lines.iter().any(|l| RIGHTS.is_match(l) && COPYING.is_match(l)) {
         return Some(LeftOut::Copyright);
     }
     let starts_with_author = !ends_a_sentence(first) && creators.iter().any(|c| first.starts_with(c));
@@ -169,10 +179,13 @@ pub(crate) fn mark(chapters: &mut [Chapter], title: &str, creators: &[String], l
     let title = squeeze(title);
     let creators: Vec<String> = creators.iter().map(|c| squeeze(c)).filter(|c| c.chars().count() > 1).collect();
     for c in chapters.iter_mut().skip(1) {
-        let lines: Vec<String> =
-            c.paragraphs.iter().map(|p| squeeze(&plain_text(&p.block.source_text))).filter(|l| !l.is_empty()).collect();
-        let label = c.paragraphs.first().and_then(|p| labels.get(&p.doc_path));
-        c.left_out = kind(&lines, label.map(String::as_str), &title, &creators);
+        let mut lines: Vec<String> = c.paragraphs.iter().map(|p| plain_text(&p.block.source_text)).collect();
+        lines.retain(|l| !l.trim().is_empty());
+        let label = c.paragraphs.first().and_then(|p| labels.get(&p.doc_path)).map(String::as_str);
+        let heading = |l: &str| l.chars().count() <= LONGEST_HEADING && CHAPTER.is_match(l);
+        let chapter = lines.first().is_some_and(|l| heading(l)) || label.is_some_and(heading);
+        let lines: Vec<String> = lines.iter().map(|l| squeeze(l)).collect();
+        c.left_out = kind(&lines, label, chapter, &title, &creators);
     }
     keep_something(chapters);
 }
