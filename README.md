@@ -6,6 +6,8 @@
 
 **Read Japanese, Chinese and Korean novels in your own language.**
 
+English · [简体中文](README.zh-CN.md)
+
 [Website](https://www.raynei.dev/iveq/) · [Download](#install) · [How it works](#how-it-works) · [Changelog](CHANGELOG.md)
 
 </div>

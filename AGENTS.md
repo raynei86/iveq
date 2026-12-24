@@ -1,6 +1,6 @@
 # Notes for agents
 
-Setup and everyday commands are in [README.md](README.md).
+Setup and everyday commands are in [README.md](README.md). [README.zh-CN.md](README.zh-CN.md) is its Chinese version; keep the two saying the same.
 
 ## Commits
 
