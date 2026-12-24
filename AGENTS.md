@@ -16,10 +16,12 @@ Setup and everyday commands are in [README.md](README.md). [README.zh-CN.md](REA
 Push a `v1.2.3` tag and wait for CI, which signs the packages with the key in the repository's secrets. Then:
 
 ```sh
-mkdir -p target/publish && cd target/publish
-gh run download RUN_ID                      # one folder for each system
-cat */SHA256SUMS.txt > SHA256SUMS.txt
-mv iveq-*/*[!t] . && rm -r iveq-*           # everything but each folder's checksums
+rm -rf target/publish && mkdir -p target/publish && cd target/publish
+gh run download RUN_ID                      # iveq-windows, iveq-linux, iveq-mac
+cat iveq-*/SHA256SUMS.txt > SHA256SUMS.txt
+rm iveq-*/SHA256SUMS.txt
+mv iveq-windows/* iveq-linux/* iveq-mac/* .
+rmdir iveq-windows iveq-linux iveq-mac
 node ../../scripts/latest-json.mjs . 1.2.3
 gh release create v1.2.3 --draft --verify-tag *
 ```
