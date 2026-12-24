@@ -28,6 +28,7 @@ async function reach(name, by = "Tab") {
   throw new Error(`cannot reach "${name}" with the keyboard`);
 }
 const press = async (name) => { await reach(name); await key("Enter"); };
+const more = async (name) => { await press("More"); await page.getByRole("menuitem", { name }).press("Enter"); };
 const parts = async () => (await call("chapter_tree")).flatMap((c) => c.chunks);
 const until = async (what, test) => {
   for (let i = 0; i < 100; i++) { if (await test()) return; await page.waitForTimeout(100); }
@@ -40,7 +41,9 @@ const still = () => until("the page to stop scrolling", async () => {
   return await at() === before;
 });
 const approveClean = async () => {
-  await press("Approve clean parts");
+  const lines = await page.locator(".tools").evaluate((e) => new Set([...e.children].filter((c) => c.offsetWidth).map((c) => Math.round(c.getBoundingClientRect().top))).size);
+  if (lines > 1) throw new Error("the bar with the buttons wraps");
+  await more("Approve clean parts");
   await see("That is no proof");
   await press(/in the whole book/);
   await see(/^Approved \d+ part/);
@@ -284,7 +287,7 @@ await run(async () => {
   await until("the row to keep the focus", async () => (await focused()).id === asked);
   await key("]");
   await until("the next chapter", async () => (await focused()).id.startsWith("ch02"));
-  await page.getByRole("button", { name: "Bookmarks (1)" }).click();
+  await more("Bookmarks (1)");
   await shot("bookmarks");
   await page.locator(".found").getByRole("button", { name: "See in the text" }).click();
   await until("the bookmarked passage", async () => (await focused()).id === asked);
@@ -376,7 +379,7 @@ await run(async () => {
 
   // Everything clean at once, the rest one problem after another.
   await approveClean();
-  await press("Save as EPUB");
+  await more("Save as EPUB");
   await see("not ready");
   await shot("export-blocked");
   await key("Escape");
@@ -404,7 +407,7 @@ await run(async () => {
   await shot("approve-at-the-end");
   await end.getByRole("button", { name: "Approve", exact: true }).click();
   await see("Every part is approved.");
-  await press("Save as EPUB");
+  await more("Save as EPUB");
   await press("Save the book");
   await see("Saved to");
   const file = (await page.getByText("Saved to").innerText()).replace("Saved to ", "");

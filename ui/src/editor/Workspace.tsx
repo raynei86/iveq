@@ -15,6 +15,7 @@ import { SeriesNames } from "../parts/Series";
 import { Translated } from "../parts/Note";
 import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
+import { Menu } from "../parts/Menu";
 import { Shortcuts } from "../parts/Shortcuts";
 import { ViewSwitch } from "../parts/ViewSwitch";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
@@ -89,7 +90,6 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         <button className="quiet" onClick={back}>{tr("Your books")}</button>
         <h1>{b.title}</h1>
         <AddChapters />
-        {bookmarks > 0 && <button className="add" onClick={() => setPanel("bookmarks")}>{tr("Bookmarks ({n})", { n: bookmarks })}</button>}
         <select aria-label={tr("Show chapters")} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
           {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{tr(FILTERS[f])} ({all.filter((c) => matches(c, f)).length.toLocaleString("en")})</option>)}
         </select>
@@ -108,9 +108,12 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
             <button onMouseDown={(e) => e.preventDefault()} onClick={() => find(marked())}>{tr("Find")}</button>
             <button onClick={() => setPanel("glossary")}>{b.pendingLore > 0 ? tr("Glossary ({n} to review)", { n: b.pendingLore }) : tr("Glossary")}</button>
             <button onClick={() => setPanel("summary")}>{tr("Summary")}</button>
-            {started && <button onClick={() => setPanel("approve")}>{tr("Approve clean parts")}</button>}
-            {started && <button onClick={() => setPanel("export")}>{tr("Save as EPUB")}</button>}
-            <button onClick={() => setPanel("keys")}>{tr("Shortcuts")}</button>
+            <Menu label={tr("More")} items={[
+              started && { text: tr("Approve clean parts"), run: () => setPanel("approve") },
+              started && { text: tr("Save as EPUB"), run: () => setPanel("export") },
+              bookmarks > 0 && { text: tr("Bookmarks ({n})", { n: bookmarks }), run: () => setPanel("bookmarks") },
+              { text: tr("Keyboard shortcuts"), run: () => setPanel("keys"), keys: "?" },
+            ]} />
           </div>
           {(started || job || b.resumableJob) && <StatusBar book={b} started={started} setup={setup} openQuestions={() => setPanel("glossary")} openSeries={() => setPanel("series")} editor={{ chunks, retry, retrying: retrying.length }} />}
           <Problem>{again.error}</Problem>

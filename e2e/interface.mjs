@@ -7,6 +7,7 @@ const chapter = (c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 12 },
   `　黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。\n\n`).join("");
 const { page, shot, see, run, call, url } = await session({ port: PORT, name: "雨の夜.txt", delay: 5, locale: "zh-CN", content: [1, 2, 3, 4].map(chapter).join("") });
 const button = (name, exact = true) => page.getByRole("button", { name, exact });
+const more = async (name) => { await button("更多").click(); await page.getByRole("menuitem", { name }).click(); };
 const close = () => page.locator(".drawer").getByRole("button", { name: "关闭" }).first().click();
 
 /** Names of products, file types and keys are the same in Chinese. The last ones
@@ -105,7 +106,7 @@ await run(async () => {
   await chinese("marked-term");
   await close();
   await button("加书签").click();
-  await button(/^书签（1）/).click();
+  await more("书签（1）");
   await see("移除书签");
   await chinese("bookmarks");
   await close();
@@ -119,8 +120,8 @@ await run(async () => {
   await button("添加术语").click();
   await chinese("term");
   await close();
-  for (const [name, title] of [["摘要", "summary"], ["批量通过", "approve"], ["快捷键", "shortcuts"], ["保存为 EPUB", "waiting"]]) {
-    await button(name).click();
+  for (const [name, title] of [["摘要", "summary"], ["批量通过", "approve"], ["键盘快捷键", "shortcuts"], ["保存为 EPUB", "waiting"]]) {
+    await (title === "summary" ? button(name).click() : more(name));
     await page.locator(".drawer-body > :nth-child(2)").waitFor();
     await chinese(title);
     await close();
