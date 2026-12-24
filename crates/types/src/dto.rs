@@ -220,6 +220,9 @@ pub enum AppEvent {
     SummaryChanged { chapter_id: String },
     #[serde(rename = "local.changed")]
     LocalChanged { setup: LocalSetup },
+    /// The window should ask whether to stop the run and close.
+    #[serde(rename = "app.close_asked")]
+    CloseAsked,
     #[serde(rename = "update.available")]
     UpdateAvailable { update: UpdateInfo },
 }

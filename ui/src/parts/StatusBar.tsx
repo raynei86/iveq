@@ -1,26 +1,13 @@
-import { type Key, joined, tr } from "../lib/i18n";
+import { joined, tr } from "../lib/i18n";
 import { useEffect, useState } from "react";
-import type { ChunkNode, PauseReason, ProjectOverview } from "../bindings";
+import type { ChunkNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
+import { PAUSED } from "../lib/paused";
 import { busy, busyHours, clock } from "../lib/hours";
 import { money, useEstimate, useLive } from "../lib/state";
 import { Problem, useAction } from "./basics";
 import { behind, setWaiting, WholeBook } from "./Ahead";
 import { EMPTY_SCOPE } from "./StartPanel";
-
-const PAUSED: Record<PauseReason, Key> = {
-  user: "Paused. Everything finished so far is saved.",
-  series_review: "The earlier volumes have been read. Check the names that were found, then continue.",
-  questions_after_chapter_one: "The first chapter is ready to read. Answer the questions so names stay right, then continue.",
-  term_review_after_chapter_one: "The first chapter is ready. Review the new terms, then continue.",
-  read_ahead: "The next chapters are ready. iveq translates more as you read on.",
-  key_problem: "Your API key was not accepted.",
-  provider_unreachable: "The translation service stopped answering. Check your internet connection, or your local model, then continue.",
-  no_credit: "Your account is out of credit, or it reached a spending limit you set with the service.",
-  spending_limit: "Your spending limit for this book was reached.",
-  repeated_failures: "The model keeps making mistakes it cannot fix. Another model may do better.",
-  storage: "iveq could not save to your disk. Free some space, then continue.",
-};
 
 function Countdown({ until }: { until: string }) {
   const left = () => Math.max(0, Math.round((Date.parse(until) - Date.now()) / 1000));

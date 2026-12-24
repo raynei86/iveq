@@ -13,10 +13,12 @@ tauri-build = { version = "2.8", features = [] }
 iveq-app.workspace = true
 iveq-store.workspace = true
 iveq-types.workspace = true
+keepawake = "0.6.1"
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2.9"
+tauri-plugin-notification = "2.8.1"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2.5"
 tokio.workspace = true

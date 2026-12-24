@@ -55,6 +55,8 @@ pub trait Host: Send + Sync {
     fn pick_save(&self, suggested: String) -> Asked;
     fn open_link(&self, url: &'static str);
     fn reveal(&self, file: &Path);
+    /// A run has started or ended. Meanwhile the computer should not fall asleep.
+    fn working(&self, _on: bool) {}
 }
 
 #[derive(Debug, Clone)]
@@ -417,6 +419,16 @@ impl App {
             })
             .await?;
         Ok(())
+    }
+
+    /// The person wants to close the window. Returns whether a run is going on. Then the
+    /// window asks what to do.
+    pub fn ask_close(&self) -> bool {
+        let busy = self.s.running.lock().unwrap().is_some() && self.s.events.lock().unwrap().is_some();
+        if busy {
+            self.send(None, AppEvent::CloseAsked);
+        }
+        busy
     }
 
     /// Stops a run and waits until everything is saved. Call before exiting.

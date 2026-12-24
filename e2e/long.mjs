@@ -1,4 +1,5 @@
-// What makes long runs easier: waiting for cheaper hours. Also the notice about updates.
+// What makes long runs easier: waiting for cheaper hours, notifications
+// and a question before closing. Also the notice about updates.
 // Usage: node e2e/long.mjs [SCREENSHOT_DIR]
 import { session } from "./session.mjs";
 
@@ -54,8 +55,25 @@ await run(async () => {
   await see(/^Paused\./);
   await button("Continue").click();
   await see(/^Waiting until /);
+
+  // Closing the window in the middle of a run asks first, and Escape goes on.
+  const desktop = () => page.evaluate(() => window.desktopCalls ?? []);
+  const close = async () => { if (await (await fetch(`${url}close`)).text() !== "true") throw new Error("closing did not ask"); await see("iveq is still translating"); };
+  await close();
+  await shot("closing");
+  await page.keyboard.press("Escape");
+  await page.getByText("iveq is still translating").waitFor({ state: "detached" });
+  await close();
+  await button("Close iveq").click();
+  if (JSON.stringify((await desktop()).map((d) => d.close)) !== "[false,true]") throw new Error(JSON.stringify(await desktop()));
+
+  // Someone in another window hears that iveq needs an answer.
+  await page.evaluate(() => { document.hasFocus = () => false; });
   await button("Don't wait").click();
   await button(/^Continue without/).click({ timeout: 20000 });
   await see("The next chapters are ready.").catch(() => see("Finished."));
+  const told = (await desktop()).filter((d) => d.name === "notify");
+  if (told[0]?.title !== "novel" || !told[0].body.startsWith("The first chapter is ready to read.") || told.length !== 2) throw new Error(JSON.stringify(told));
+  if (await (await fetch(`${url}close`)).text() !== "false") throw new Error("closing asks without a run");
   console.log("long journey passed");
 });

@@ -125,6 +125,8 @@ export const ZH = {
   "You can save an unfinished draft. Those parts stay in the original language.": "你可以先保存未完成的草稿，这些部分会保留原文。", "Save a draft": "保存草稿",
   "The higher amount applies when the provider charges more at busy hours.": "如果服务商在高峰时段加价，则以较高的金额为准。",
   "iveq {version} is available.": "iveq {version} 已发布。", "Skip this version": "跳过此版本", "See what's new and download": "查看更新内容并下载",
+  "The translation is finished.": "翻译已完成。", "iveq is still translating": "iveq 正在翻译", "Keep translating": "继续翻译", "Close iveq": "关闭 iveq",
+  "If you close it, the translation stops. Everything finished so far is saved, and you can continue later.": "关闭后翻译会停止。已完成的内容都已保存，以后可以继续。",
   "Wait for cheaper hours": "等便宜的时段再翻译", "Don't wait": "不等了", "Waiting until {time}, when DeepSeek is cheaper.": "正在等待，{time} 起 DeepSeek 价格更低。",
   "DeepSeek charges double during working hours in China. In your time, that is {a}–{b} and {c}–{d}.": "DeepSeek 在中国的工作时段收取双倍价格，按你的时间是 {a}–{b} 和 {c}–{d}。",
   "Footnote {n}": "译注 {n}", "Add footnote": "添加译注", "Footnote for readers": "给读者的译注", "Edit footnote": "编辑译注", "Delete footnote": "删除译注", "Save footnote": "保存译注", "Draft with AI": "让 AI 起草", "Drafting…": "正在起草…",

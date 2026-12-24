@@ -343,6 +343,7 @@ impl App {
                 waiting_until: None,
             };
             *running = Some(Running { book: book.id.clone(), cancel: cancel.clone(), view });
+            self.s.host.working(true);
         }
         let app = self.clone();
         tokio::spawn(async move {
@@ -359,6 +360,7 @@ impl App {
                     let mut running = app.s.running.lock().unwrap();
                     let waits = matches!(result, Ok(Outcome::Paused(PauseReason::ReadAhead, _)));
                     if !(waits && book.store.read(repo::pending_ahead).unwrap_or(false)) {
+                        app.s.host.working(false);
                         break running.take().map(|r| r.view);
                     }
                 }

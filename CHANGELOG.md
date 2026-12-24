@@ -5,6 +5,12 @@
 - **Approve a part where you finish reading it.** In the Editor view, the "Approve" button is now also at the end of each part.
 - **Footnotes in the Reader view.** Press a number to read the note below the passage. Readings above words in Chinese translations are shown too. Before, both appeared only in the saved book.
 - **Wait for cheaper hours.** DeepSeek charges double during working hours in China. iveq can now wait until they are over, which can halve what a book costs. You can choose this when you start a book, or while it is being translated in those hours.
+
+### Known limits
+
+- Staying awake, notifications and the question before closing were tested on Linux, not yet on Windows. Some Linux desktops may fall asleep anyway.
+- iveq does not know Chinese public holidays, when DeepSeek is cheaper all day. It waits on those days too.
+- **Long translations look after themselves.** While it translates, iveq keeps your computer from falling asleep; the screen can still turn off. If you are doing something else, a notification says when the translation is finished or needs you. Closing the window in the middle of a run asks first.
 - **iveq tells you about new versions.** "Your books" shows when there is one, with a link to it. For this, iveq asks GitHub for the latest version when it starts and once a day. Nothing about you or your books is sent.
 
 ## 0.8.2 - 2026-12-23

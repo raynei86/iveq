@@ -97,6 +97,8 @@ async fn main() {
                     };
                     respond(&mut s, status, "content-type: application/json\r\n", body.as_bytes()).await;
                 }
+                // What the close button of the window does.
+                "/close" => respond(&mut s, 200, "", app.ask_close().to_string().as_bytes()).await,
                 "/events" => {
                     let mut listen = events.subscribe();
                     let first = {

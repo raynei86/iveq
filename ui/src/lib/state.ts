@@ -1,9 +1,10 @@
 import { fromApp, type Key, tr } from "./i18n";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState } from "../bindings";
+import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState, ProjectOverview } from "../bindings";
 import { forgetNotes } from "./notes";
-import { call, connect } from "../ipc/client";
+import { PAUSED } from "./paused";
+import { call, connect, desktop } from "../ipc/client";
 
 export const client = new QueryClient({
   // The backend says when something changes, so nothing is refetched on a timer.
@@ -17,8 +18,8 @@ export function forgetBook() {
 }
 
 /** What is running right now. Everything else is read from the backend on demand. */
-interface Live { job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null }
-let live: Live = { job: null, retryAt: null, reading: null };
+interface Live { job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null; closing: boolean }
+let live: Live = { job: null, retryAt: null, reading: null, closing: false };
 const listeners = new Set<() => void>();
 function setLive(next: Partial<Live>) {
   live = { ...live, ...next };
@@ -40,12 +41,25 @@ function refresh(...keys: string[]) {
 }
 
 let last = 0;
-export function handle({ seq, event: e }: EventEnvelope) {
+/** Tells a person who is doing something else that a run has ended. */
+function announce(book: string | null, job: JobView) {
+  if (job.state === "running" || job.pauseReason === "user" || document.hasFocus()) return;
+  const title = client.getQueryData<ProjectOverview>(["book", book])?.title ?? "iveq";
+  desktop("notify", { title, body: job.pauseReason ? tr(PAUSED[job.pauseReason]) : tr("The translation is finished.") });
+}
+
+export function answerClose(close: boolean) {
+  setLive({ closing: false });
+  desktop("close_answer", { close });
+}
+
+export function handle({ seq, projectId, event: e }: EventEnvelope) {
   // A gap means something was missed, so read everything again.
   if (last && seq !== last + 1) void client.invalidateQueries();
   last = seq;
   switch (e.type) {
     case "job.state":
+      announce(projectId, e.job);
       setLive({ job: e.job.state === "running" ? e.job : null, retryAt: null, reading: null });
       refresh("series", "book", "books", "chapter", "estimate", "uncertain", "questions", "tree", "rows");
       break;
@@ -64,6 +78,7 @@ export function handle({ seq, event: e }: EventEnvelope) {
       client.setQueryData<LocalState>(["local"], (s) => s && { ...s, setup: e.setup });
       if (["ready", "stopped", "failed"].includes(e.setup.step)) refresh("local", "providers", "stages", "estimate");
       break;
+    case "app.close_asked": setLive({ closing: true }); break;
     case "questions.changed": refresh("questions", "book"); break;
   }
 }

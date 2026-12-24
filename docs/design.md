@@ -487,6 +487,7 @@ Each is `{seq, projectId?, type, payload}`:
 - `paragraph.changed`: `{paragraphId, revision}`
 - `questions.changed`: `{openCount}`
 - `lore.changed`: `{pendingCount}`; `summary.changed`: `{chapterId}`
+- `app.close_asked`: the window should ask whether to stop the run and close
 - `update.available`: `{version}`, not sent yet
 
 ---
@@ -641,6 +642,7 @@ Output schema:
 - An optional spending limit pauses the job.
 - **Staying ahead:** by default only the chapter being read and the next two are translated. The job then pauses with `read_ahead`, and `reading_at(chapterId, jump)` continues it when a later chapter is opened. This is the one pause that ends without a button, because the person chose it at the start; every other pause still waits. The furthest chapter counts, so going back changes nothing.
 - A chapter past the prepared ones is not started by opening it, because everything before it has to be translated first. The page says how many chapters that is and roughly what they cost. Titles and contents are translated with the last chapter. "Translate the whole book" switches this off.
+- **Long runs:** while a run is active, the desktop shell holds the system's "do not sleep when idle" request (`Host::working`), also while it waits for cheaper hours. The page sends a notification when a run ends and the window does not have the focus. Closing the window in the middle of a run asks first; closing it again always works, even if the page hangs.
 - Reader view estimates include a margin for automatic fixes.
 
 ---

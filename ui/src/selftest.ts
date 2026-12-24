@@ -22,6 +22,7 @@ export async function selfTest() {
   check("the page cannot reach the internet", blocked === "connect-src");
   check("the page cannot open file dialogs itself", await refused("plugin:dialog|open", { options: {} }));
   check("the page cannot open links itself", await refused("plugin:opener|open_url", { url: "https://example.com" }));
+  check("the page cannot send notifications itself", await refused("plugin:notification|notify", { options: { title: "x" } }));
   // Every system's window handles editable text in its own way.
   const box = document.body.appendChild(document.createElement("div"));
   const field = new EditorView({ parent: box, doc: "a[[TAG_01]]b[[/TAG_01]]", selection: { anchor: 1 }, extensions: tokenBadges() });

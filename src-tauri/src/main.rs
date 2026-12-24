@@ -6,11 +6,42 @@
 use iveq_app::{App, Asked, Host, Keys, Pick};
 use iveq_store::StoreError;
 use iveq_types::{AppError, EventEnvelope, Snapshot};
-use std::path::{Path, PathBuf};
-use tauri::{Manager, RunEvent, ipc::Channel};
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Sender, channel},
+    },
+};
+use tauri::{Manager, RunEvent, WindowEvent, ipc::Channel};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
+use tauri_plugin_notification::NotificationExt;
 
-struct Desk(tauri::AppHandle);
+struct Desk(tauri::AppHandle, Sender<bool>);
+
+/// Keeps the computer from falling asleep while told to. The screen may still turn off.
+/// Windows ties the request to a thread, so one thread makes and ends all of them.
+fn stay_awake() -> Sender<bool> {
+    let (send, receive) = channel::<bool>();
+    std::thread::spawn(move || {
+        let mut held = None;
+        for on in receive {
+            if !on {
+                held = None;
+            } else if held.is_none() {
+                let mut awake = keepawake::Builder::default();
+                awake.idle(true).reason("Translating a book").app_name("iveq").app_reverse_domain("io.iveq.desktop");
+                held = awake.create().inspect_err(|e| eprintln!("the computer may fall asleep: {e}")).ok();
+            }
+        }
+    });
+    send
+}
+
+/// Set while the page asks whether to close. Closing once more does not ask again, so
+/// a page that does not answer cannot keep the window open.
+#[derive(Default)]
+struct Closing(AtomicBool);
 
 impl Desk {
     fn dialog(&self) -> FileDialogBuilder<tauri::Wry> {
@@ -60,6 +91,9 @@ impl Host for Desk {
     fn reveal(&self, file: &Path) {
         let _ = tauri_plugin_opener::reveal_item_in_dir(file);
     }
+    fn working(&self, on: bool) {
+        let _ = self.1.send(on);
+    }
 }
 
 #[tauri::command]
@@ -74,6 +108,23 @@ async fn call(
 #[tauri::command]
 fn subscribe(app: tauri::State<'_, App>, channel: Channel<EventEnvelope>) -> Result<Snapshot, AppError> {
     app.subscribe(move |e| drop(channel.send(e)))
+}
+
+#[tauri::command]
+fn close_answer(app: tauri::AppHandle, closing: tauri::State<'_, Closing>, close: bool) {
+    if close {
+        app.exit(0);
+    } else {
+        closing.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// The page writes the text, because it knows the language and what happened.
+#[tauri::command]
+fn notify(app: tauri::AppHandle, title: String, body: String) {
+    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+        eprintln!("no notification: {e}");
+    }
 }
 
 /// `IVEQ_SELFTEST=1` runs the page's own checks, prints them and exits.
@@ -109,13 +160,28 @@ fn main() {
     }
     let app = builder
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![call, subscribe, selftest, selftest_report])
+        .plugin(tauri_plugin_notification::init())
+        .manage(Closing::default())
+        .on_window_event(|window, event| {
+            let app = window.app_handle();
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && !app.state::<Closing>().0.load(Ordering::SeqCst)
+                && app.try_state::<App>().is_some_and(|core| core.ask_close())
+            {
+                app.state::<Closing>().0.store(true, Ordering::SeqCst);
+                api.prevent_close();
+                come_forward(app);
+            }
+        })
+        .invoke_handler(tauri::generate_handler![call, subscribe, close_answer, notify, selftest, selftest_report])
         .setup(|app| {
+            let handle = app.handle().clone();
+            app.notification().on_action(move |_| come_forward(&handle))?;
             let folder = match own_folder {
                 Some(f) => f,
                 None => app.path().app_data_dir()?,
             };
-            match App::new(folder, Keys::system(), Desk(app.handle().clone())) {
+            match App::new(folder, Keys::system(), Desk(app.handle().clone(), stay_awake())) {
                 Ok(core) => app.manage(core),
                 // Only if the plugin did not notice the other copy. The window stays hidden.
                 Err(e @ StoreError::InUse) => {

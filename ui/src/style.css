@@ -139,6 +139,9 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 
 .drawer { margin: 0 0 0 auto; width: min(30rem, 100vw); height: 100vh; max-height: none; border: 0; padding: 0; color: inherit; background: var(--paper); border-left: 1px solid var(--line); }
 .drawer::backdrop { background: rgb(10 16 24 / .35); }
+.question-box { max-width: 28rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: 10px; color: inherit; background: var(--sheet); }
+.question-box[open] { display: grid; gap: 1rem; }
+.question-box::backdrop { background: rgb(10 16 24 / .35); }
 .drawer-body { padding: 1.5rem; align-content: start; min-height: 100%; }
 .drawer header { width: 100%; display: flex; justify-content: space-between; align-items: center; }
 .question { width: 100%; padding-top: 1rem; border-top: 1px solid var(--line); gap: .7rem; }
