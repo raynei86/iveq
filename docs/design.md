@@ -16,7 +16,7 @@ Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Window
 6. **Decided: Japanese, Chinese and Korean into English, and Japanese and Korean into Simplified Chinese (3.16).** English input and Chinese into Chinese are not planned.
 7. **Decided: the app is named `iveq`, under the MIT license.** Dependencies must be MIT-compatible, so GPL crates are ruled out and `cargo deny` enforces this in CI. Bundle identifier: `io.iveq.desktop` unless you prefer another; it is hard to change after the first release.
 8. **Decided: one workflow, two views, with Reader view as the default.** Reader view is for someone who knows the story but may not read the source language. They read the English like a book, answer simple questions and point out problems; the LLM does the rest. Editor view is the detailed chunk-by-chunk workspace. Both use the same data and can be switched at any time.
-9. **Decided: users bring their own API key, with OpenCode as the main provider.** Setup offers OpenCode first, then DeepSeek, any other OpenAI-compatible service, or a local model. iveq uses OpenCode's pay-as-you-go credits. Its free models only work inside OpenCode, and its Go subscription is meant for coding-agent traffic, so neither is offered.
+9. **Decided: users bring their own API key, with OpenCode as the main provider.** Setup offers OpenCode first, then DeepSeek, any other OpenAI-compatible service, or a local model. OpenCode's pay-as-you-go balance is the default. Its free models only work inside OpenCode, so they are not offered. Its Go subscription is a separate choice since 0.9.2 (its own address, model list and limits). OpenCode says Go is meant for coding agents, so setup tells people to ask if unsure. iveq sends its own name and a random session ID, as OpenCode asks of other apps.
 
 **Places where I extended or adjusted your brief:**
 - Added a void token form, `[[TAG_03/]]`, for images, line breaks and footnote markers.
@@ -359,7 +359,7 @@ CREATE INDEX ix_calls_job ON llm_calls(job_id);
 CREATE TABLE provider_configs (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('opencode','deepseek','openai_compatible','ollama','hosted_proxy')),
+  kind TEXT NOT NULL CHECK (kind IN ('opencode','deepseek','openai_compatible','ollama','hosted_proxy','local','opencode_go')),
   base_url TEXT NOT NULL,
   key_ref TEXT,                              -- keyring lookup name, never the key
   capabilities TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(capabilities)),

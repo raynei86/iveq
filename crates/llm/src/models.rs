@@ -10,16 +10,19 @@ use std::time::Duration;
 
 /// Public, and needs no key.
 const OPENCODE_LIST: &str = "https://opencode.ai/zen/v1/models";
+const OPENCODE_GO_LIST: &str = "https://opencode.ai/inference/go/openai/v1/models";
 
 pub async fn list(kind: ProviderKind, base_url: &str, key: Option<&str>) -> Result<Vec<ModelInfo>, LlmError> {
     let (http, base) = connection(base_url)?;
+    let public = matches!(kind, ProviderKind::Opencode | ProviderKind::OpencodeGo);
     let url = match kind {
         ProviderKind::Opencode => OPENCODE_LIST.into(),
+        ProviderKind::OpencodeGo => OPENCODE_GO_LIST.into(),
         ProviderKind::Ollama => format!("{base}/api/tags"),
         _ => format!("{base}/models"),
     };
     let mut get = http.get(url).timeout(Duration::from_secs(30));
-    if let Some(k) = key.filter(|_| kind != ProviderKind::Opencode) {
+    if let Some(k) = key.filter(|_| !public) {
         get = get.bearer_auth(k);
     }
     let gone = |e: reqwest::Error| LlmError::Unreachable(e.without_url().to_string());
@@ -37,7 +40,10 @@ fn parse(kind: ProviderKind, v: &Value) -> Vec<ModelInfo> {
     let items = v["data"].as_array().or(v["models"].as_array()).cloned().unwrap_or_default();
     let mut out: Vec<ModelInfo> = items
         .iter()
-        .filter_map(|m| if kind == ProviderKind::Opencode { opencode(m) } else { plain(kind, m) })
+        .filter_map(|m| match kind {
+            ProviderKind::Opencode | ProviderKind::OpencodeGo => opencode(m),
+            _ => plain(kind, m),
+        })
         .collect();
     // Recommended first, then the cheapest; unusable ones last.
     out.sort_by(|a, b| {
@@ -118,6 +124,7 @@ mod tests {
         );
         assert!(!list[3].usable && list[3].unusable_reason.is_some());
         assert_eq!(list[1].peak_factor, Some(2.0));
+        assert_eq!(parse(ProviderKind::OpencodeGo, &v), list);
     }
 
     #[test]

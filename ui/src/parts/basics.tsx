@@ -1,16 +1,17 @@
 import { tr } from "../lib/i18n";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { ProviderKind } from "../bindings";
 import { explain } from "../lib/state";
 
 /** Runs one action at a time and shows what went wrong, if anything. */
-export function useAction() {
+export function useAction(kind?: ProviderKind) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true);
     setError(null);
-    try { await action(); } catch (e) { setError(explain(e)); } finally { setBusy(false); }
+    try { await action(); } catch (e) { setError(explain(e, kind)); } finally { setBusy(false); }
   }
   return { busy, error, run, setError };
 }

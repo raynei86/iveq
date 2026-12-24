@@ -46,6 +46,11 @@ export const ZH = {
   "Add to my books": "加入书架",
   // Translation service
   "OpenCode": "OpenCode", "DeepSeek": "DeepSeek", "Ollama": "Ollama",
+  "OpenCode Go": "OpenCode Go", "For people who already have this monthly subscription.": "适合已订阅此包月套餐的用户。",
+  "This uses the balance of your OpenCode account, so add some there first. It does not use a Go subscription.": "使用 OpenCode 账户余额付费，请先充值。OpenCode Go 订阅的额度在这里不能用。",
+  "Translations use up the allowance of your plan. The prices iveq shows are estimates of that. You only pay extra if you let Go use your balance after its limit. OpenCode made Go for coding agents and watches for unusual use. If you are not sure that translating books is fine, ask OpenCode first.": "翻译会消耗套餐额度。iveq 显示的费用是对额度用量的估算。只有在 OpenCode 中允许额度用完后使用余额，才会另外收费。OpenCode Go 是为编程工具设计的，OpenCode 会留意异常使用。如果不确定能否用来翻译书籍，请先咨询 OpenCode。",
+  "Your OpenCode balance is empty, or it reached a spending limit you set there. iveq uses this balance, not a Go subscription. Add balance, or choose OpenCode Go as the service.": "OpenCode 余额不足，或已达到你在那里设置的消费上限。iveq 目前使用的是账户余额，而不是 OpenCode Go 订阅。请充值，或将翻译服务改为 OpenCode Go。",
+  "OpenCode Go refused this. Either you reached a usage limit of your plan, or this account has no Go subscription. Limits reset by themselves; the OpenCode website shows when.": "OpenCode Go 拒绝了请求。可能是套餐额度已用完，也可能是此账户没有订阅 OpenCode Go。额度会自动恢复，具体时间可在 OpenCode 网站查看。",
   "One account for many models. Pay only for what you use.": "一个账号即可使用多种模型，按用量付费。", "Get a key from OpenCode": "前往 OpenCode 获取密钥",
   "Low prices. Costs double during Chinese office hours.": "价格低廉，但北京时间的工作时段价格翻倍。", "Get a key from DeepSeek": "前往 DeepSeek 获取密钥",
   "On this computer": "本地运行", "Free and private. Works best with a good graphics card.": "免费，内容不外传。建议配备性能较好的显卡。",

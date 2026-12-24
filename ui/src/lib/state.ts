@@ -1,9 +1,9 @@
 import { fromApp, type Key, tr } from "./i18n";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState, ProjectCard, ProjectOverview, WaitingFile } from "../bindings";
+import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState, PauseReason, ProjectCard, ProjectOverview, ProviderConfig, ProviderKind, StageSettings, WaitingFile } from "../bindings";
 import { forgetNotes } from "./notes";
-import { PAUSED } from "./paused";
+import { NO_CREDIT, PAUSED } from "./paused";
 import { call, connect, desktop } from "../ipc/client";
 
 export const client = new QueryClient({
@@ -55,7 +55,7 @@ let last = 0;
 function announce(book: string | null, job: JobView) {
   if (job.state === "running" || job.pauseReason === "user" || document.hasFocus()) return;
   const title = client.getQueryData<ProjectCard[]>(["books"])?.find((b) => b.id === book)?.title ?? client.getQueryData<ProjectOverview>(["book", book])?.title ?? "iveq";
-  desktop("notify", { title, body: job.pauseReason ? tr(PAUSED[job.pauseReason]) : tr("The translation is finished.") });
+  desktop("notify", { title, body: job.pauseReason ? tr(whyPaused(job.pauseReason)) : tr("The translation is finished.") });
 }
 
 export function answerClose(close: boolean) {
@@ -141,9 +141,17 @@ const MESSAGES: Partial<Record<ErrorCode, Key>> = {
   tokens_invalid: "Some formatting is missing or damaged.",
   disk_full: "Your disk is full. Free some space, then try again.",
 };
-export function explain(error: unknown): string {
+/** The kind of service that translates now, if that is known already. */
+function usedKind(): ProviderKind | undefined {
+  const id = client.getQueryData<StageSettings[]>(["stages"])?.find((s) => s.stage === "translator")?.providerId;
+  return client.getQueryData<ProviderConfig[]>(["providers"])?.find((p) => p.id === id)?.kind;
+}
+const noCredit = (kind = usedKind()) => kind && NO_CREDIT[kind];
+export const whyPaused = (why: PauseReason): Key => (why === "no_credit" && noCredit()) || PAUSED[why];
+/** `kind` is the service that was asked, if it is not the one that translates. */
+export function explain(error: unknown, kind?: ProviderKind): string {
   const e = error as Partial<AppError> | undefined;
-  const known = e?.code && MESSAGES[e.code];
+  const known = e?.code && ((e.code === "no_credit" && noCredit(kind)) || MESSAGES[e.code]);
   return known ? tr(known) : e?.message ? fromApp(e.message) : tr("Something went wrong. Please try again.");
 }
 

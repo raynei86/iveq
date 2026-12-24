@@ -7,9 +7,12 @@ import { client, explain, useLive, useProviders, useStages } from "../lib/state"
 import { Problem, useAction } from "../parts/basics";
 import { LocalModels } from "../parts/LocalModels";
 
-interface Service { kind: ProviderKind; name: Key; about: Key; url: string; link?: "opencode_keys" | "deepseek_keys" | "ollama_download"; linkText?: Key }
+interface Service { kind: ProviderKind; name: Key; about: Key; note?: Key; url: string; link?: "opencode_keys" | "deepseek_keys" | "ollama_download"; linkText?: Key }
 const SERVICES: Service[] = [
-  { kind: "opencode", name: "OpenCode", about: "One account for many models. Pay only for what you use.", url: "https://opencode.ai/inference/openai/v1", link: "opencode_keys", linkText: "Get a key from OpenCode" },
+  { kind: "opencode", name: "OpenCode", about: "One account for many models. Pay only for what you use.", url: "https://opencode.ai/inference/openai/v1", link: "opencode_keys", linkText: "Get a key from OpenCode",
+    note: "This uses the balance of your OpenCode account, so add some there first. It does not use a Go subscription." },
+  { kind: "opencode_go", name: "OpenCode Go", about: "For people who already have this monthly subscription.", url: "https://opencode.ai/inference/go/openai/v1", link: "opencode_keys", linkText: "Get a key from OpenCode",
+    note: "Translations use up the allowance of your plan. The prices iveq shows are estimates of that. You only pay extra if you let Go use your balance after its limit. OpenCode made Go for coding agents and watches for unusual use. If you are not sure that translating books is fine, ask OpenCode first." },
   { kind: "deepseek", name: "DeepSeek", about: "Low prices. Costs double during Chinese office hours.", url: "https://api.deepseek.com", link: "deepseek_keys", linkText: "Get a key from DeepSeek" },
   { kind: "local", name: "On this computer", about: "Free and private. Works best with a good graphics card.", url: "local" },
   { kind: "ollama", name: "Ollama", about: "For people who already use it.", url: "http://localhost:11434", link: "ollama_download", linkText: "Download Ollama" },
@@ -46,7 +49,7 @@ function Form({ providers, current, back }: { providers: ProviderConfig[]; curre
   const [removing, setRemoving] = useState(false);
   const { job } = useLive();
   const connect = useAction();
-  const finish = useAction();
+  const finish = useAction(kind ?? undefined);
   const ollama = kind === "ollama";
   const ready = !!saved && kind !== "local" && (saved.hasKey || ollama || kind === "openai_compatible");
   const models = useQuery({
@@ -115,6 +118,7 @@ function Form({ providers, current, back }: { providers: ProviderConfig[]; curre
       {kind === "local" && <LocalModels back={back} />}
       {service && kind !== "local" && (
         <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          {service.note && <p className="note">{tr(service.note)}</p>}
           {kind === "openai_compatible" && (
             <label>{tr("Address")}<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/v1" required /></label>
           )}

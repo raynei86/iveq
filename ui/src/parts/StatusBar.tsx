@@ -4,7 +4,7 @@ import type { ChunkNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { PAUSED } from "../lib/paused";
 import { busy, busyHours, clock } from "../lib/hours";
-import { money, useEstimate, useRun } from "../lib/state";
+import { money, useEstimate, useProviders, useRun, useStages, whyPaused } from "../lib/state";
 import { Problem, useAction } from "./basics";
 import { Other } from "./Other";
 import { behind, setWaiting, WholeBook } from "./Ahead";
@@ -25,6 +25,8 @@ export function StatusBar({ book: b, started, openQuestions, openSeries, setup, 
   const { job, retryAt, reading, other } = useRun(b.id);
   const act = useAction();
   const estimate = useEstimate(b.id);
+  // Read by whyPaused.
+  useProviders(); useStages();
   const [limit, setLimit] = useState("");
   const resume = () => act.run(() => call("job_resume", {}));
   const chunks = editor?.chunks ?? b.chapters.flatMap((c) => c.chunks);
@@ -65,7 +67,7 @@ export function StatusBar({ book: b, started, openQuestions, openSeries, setup, 
   let actions = go;
   if (paused) {
     const why = paused.pauseReason;
-    text = paused.state === "interrupted" || !why ? tr("The last run stopped unexpectedly. Everything finished so far is saved.") : tr(PAUSED[why]);
+    text = paused.state === "interrupted" || !why ? tr("The last run stopped unexpectedly. Everything finished so far is saved.") : tr(whyPaused(why));
     const names = why === "questions_after_chapter_one" || why === "term_review_after_chapter_one";
     if (why === "series_review" && b.pendingLore > 0) {
       actions = <><button className="main" onClick={openSeries}>{tr("Check the names")}</button><button disabled={act.busy} onClick={() => void resume()}>{tr("Continue without checking")}</button></>;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2 - unreleased
+
+- **OpenCode Go** is a service of its own in the settings, for people who have this subscription. OpenCode made it for coding agents, so ask them first if you are not sure that translating books is fine.
+- When OpenCode refuses because your balance is empty, iveq says so, and that this balance is separate from a Go subscription. The settings say it before you enter a key.
+
 ## 0.9.1 - 2026-12-24
 
 iveq for Linux, and an experimental version for Mac.

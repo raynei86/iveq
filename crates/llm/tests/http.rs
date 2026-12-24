@@ -112,3 +112,19 @@ async fn errors_are_sorted_and_never_contain_the_key() {
     assert_eq!(e, LlmError::KeyInvalid);
     assert!(!format!("{e} {e:?}").contains("secret"));
 }
+
+#[tokio::test]
+async fn opencode_go_gets_one_session_id_for_a_whole_run() {
+    let (url, seen) = serve(|_, _| (200, "", good()));
+    let c = HttpChat::new(ProviderKind::OpencodeGo, &url, Some("k".into())).unwrap();
+    c.chat(&ask()).await.unwrap();
+    c.chat(&ask()).await.unwrap();
+    HttpChat::new(ProviderKind::Opencode, &url, None).unwrap().chat(&ask()).await.unwrap();
+    let seen = seen.lock().unwrap();
+    let id = |n: usize| {
+        let head = seen[n].0.to_lowercase();
+        head.lines().find_map(|l| l.strip_prefix("x-opencode-session: ").map(str::to_string))
+    };
+    assert!(id(0).is_some_and(|s| s.len() == 16) && id(0) == id(1));
+    assert_eq!(id(2), None);
+}

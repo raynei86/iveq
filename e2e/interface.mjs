@@ -12,7 +12,7 @@ const close = () => page.locator(".drawer").getByRole("button", { name: "关闭"
 
 /** Names of products, file types and keys are the same in Chinese. The last ones
  *  belong to the stand-ins for the AI service and local models. */
-const SAME = /\b(iveq|EPUB|TXT|HTML|API|AI|OpenCode|DeepSeek|Ollama|OpenAI|llama\.cpp|MB|GB|gguf|English|Enter|Esc|Ctrl|Mac|Command|TA|DRM|https?:\S+|(mock|other)-model|deepseek-flash|NVIDIA GeForce RTX|Shift|Space|MIT|GitHub|Linux x86_64|Test (Small|Medium|Large)|Damaged|For tests|Name\d+)\b/g;
+const SAME = /\b(iveq|EPUB|TXT|HTML|API|AI|OpenCode Go|OpenCode|DeepSeek|Ollama|OpenAI|llama\.cpp|MB|GB|gguf|English|Enter|Esc|Ctrl|Mac|Command|TA|DRM|https?:\S+|(mock|other)-model|deepseek-flash|NVIDIA GeForce RTX|Shift|Space|MIT|GitHub|Linux x86_64|Test (Small|Medium|Large)|Damaged|For tests|Name\d+)\b/g;
 const forgotten = [];
 async function chinese(title) {
   await shot(title);
@@ -35,9 +35,9 @@ await run(async () => {
   await see("我的书架");
   await chinese("welcome");
   await button("翻译服务").click();
-  for (const name of ["OpenCode", "DeepSeek", "Ollama", "其他服务", "本地运行"]) {
+  for (const name of ["OpenCode(?! Go)", "OpenCode Go", "DeepSeek", "Ollama", "其他服务", "本地运行"]) {
     await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
-    await chinese(`service-${name}`);
+    await chinese(`service-${name.replace("(?! Go)", "")}`);
   }
   await button("检测这台电脑").click();
   await see("选择模型");

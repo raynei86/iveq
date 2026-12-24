@@ -82,14 +82,16 @@ async fn main() -> Result<(), AnyError> {
             let url = std::env::var("IVEQ_BASE_URL")?;
             let kind = match &url {
                 u if u.contains("deepseek.com") => ProviderKind::Deepseek,
+                u if u.contains("opencode.ai/inference/go") => ProviderKind::OpencodeGo,
                 u if u.contains("opencode.ai") => ProviderKind::Opencode,
                 u if u.contains(":11434") => ProviderKind::Ollama,
                 _ => ProviderKind::OpenaiCompatible,
             };
-            let default = if kind == ProviderKind::Opencode { "deepseek-v4.1-flash" } else { "deepseek-flash" };
+            let opencode = matches!(kind, ProviderKind::Opencode | ProviderKind::OpencodeGo);
+            let default = if opencode { "deepseek-v4.1-flash" } else { "deepseek-flash" };
             let model = std::env::var("IVEQ_MODEL").unwrap_or_else(|_| default.into());
             // OpenCode publishes its prices with its model list; `--limit` needs them.
-            let price = if kind == ProviderKind::Opencode {
+            let price = if opencode {
                 let listed = models::list(kind, &url, None).await?.into_iter().find(|m| m.id == model);
                 listed.and_then(|m| {
                     Some(Price {

@@ -23,8 +23,11 @@ const PROJECT: &[&str] = &[
     include_str!("../migrations/project/0006_annotations.sql"),
     include_str!("../migrations/project/0007_translator_notes.sql"),
 ];
-const APP: &[&str] =
-    &[include_str!("../migrations/app/0001_init.sql"), include_str!("../migrations/app/0002_local.sql")];
+const APP: &[&str] = &[
+    include_str!("../migrations/app/0001_init.sql"),
+    include_str!("../migrations/app/0002_local.sql"),
+    include_str!("../migrations/app/0003_opencode_go.sql"),
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {

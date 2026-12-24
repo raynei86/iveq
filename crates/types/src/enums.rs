@@ -84,7 +84,7 @@ text_enum!(JobState {
 });
 text_enum!(Stage { Translator = "translator", Extractor = "extractor", Critic = "critic" });
 text_enum!(ProviderKind {
-    Opencode = "opencode",
+    Opencode = "opencode", OpencodeGo = "opencode_go",
     Deepseek = "deepseek", OpenaiCompatible = "openai_compatible", Ollama = "ollama",
     Local = "local",
     HostedProxy = "hosted_proxy",

@@ -5,6 +5,7 @@ use iveq_types::{ErrorCode, ProviderKind, StructuredOutput};
 use serde_json::{Value, json};
 use std::{
     future::Future,
+    hash::{BuildHasher, Hasher, RandomState},
     pin::Pin,
     sync::{
         Mutex,
@@ -87,12 +88,16 @@ pub struct HttpChat {
     format: Mutex<StructuredOutput>,
     /// Whether optional settings such as thinking are accepted.
     extras: AtomicBool,
+    /// Random, and the same for all requests of one run.
+    session: String,
 }
 
 impl HttpChat {
     pub fn new(kind: ProviderKind, base_url: &str, key: Option<String>) -> Result<Self, LlmError> {
         let (http, base_url) = connection(base_url)?;
-        Ok(Self { kind, base_url, key, http, format: Mutex::new(StructuredOutput::JsonSchema), extras: true.into() })
+        let session = format!("{:016x}", RandomState::new().build_hasher().finish());
+        let format = Mutex::new(StructuredOutput::JsonSchema);
+        Ok(Self { kind, base_url, key, http, format, extras: true.into(), session })
     }
 
     async fn send(&self, r: &ChatRequest, format: StructuredOutput) -> Result<ChatReply, LlmError> {
@@ -122,7 +127,8 @@ impl HttpChat {
                     body["temperature"] = t.into();
                 }
                 let deepseek = self.kind == ProviderKind::Deepseek
-                    || self.kind == ProviderKind::Opencode && r.model.starts_with("deepseek");
+                    || matches!(self.kind, ProviderKind::Opencode | ProviderKind::OpencodeGo)
+                        && r.model.starts_with("deepseek");
                 if deepseek {
                     // Thinking is on unless told otherwise, and then ignores temperature.
                     body["thinking"] = json!({"type": if r.thinking { "enabled" } else { "disabled" }});
@@ -144,6 +150,10 @@ impl HttpChat {
         if self.kind == ProviderKind::Local {
             // Without a graphics card, one answer can take a very long time.
             post = post.timeout(Duration::from_secs(3600));
+        }
+        if self.kind == ProviderKind::OpencodeGo {
+            // OpenCode asks other apps for this. It is random and says nothing about the person.
+            post = post.header("x-opencode-session", &self.session);
         }
         if let Some(k) = &self.key {
             post = post.bearer_auth(k);
@@ -239,15 +249,18 @@ fn is_private(url: &reqwest::Url) -> bool {
 }
 
 pub(crate) fn classify(status: u16, body: &str, wait: Option<Duration>) -> LlmError {
-    let message = serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|v| v["error"]["message"].as_str().or(v["error"].as_str()).map(str::to_string))
+    let v = serde_json::from_str::<Value>(body).unwrap_or_default();
+    let kind = v["error"]["type"].as_str().unwrap_or_default();
+    let message = (v["error"]["message"].as_str().or(v["error"].as_str()).map(str::to_string))
         .unwrap_or_else(|| format!("status {status}"));
     let low = message.to_lowercase();
+    let used_up = ["quota", "balance", "credit", "usage limit"].iter().any(|w| low.contains(w));
     match status {
+        // The key is right, but the account has no OpenCode Go subscription.
+        403 if kind == "EntitlementError" => LlmError::NoCredit,
         401 | 403 => LlmError::KeyInvalid,
         402 => LlmError::NoCredit,
-        429 if low.contains("quota") || low.contains("balance") || low.contains("credit") => LlmError::NoCredit,
+        429 if used_up || kind.ends_with("UsageLimitError") => LlmError::NoCredit,
         429 => LlmError::RateLimited(wait),
         408 | 500..=599 => LlmError::Unreachable(format!("status {status}")),
         _ if low.contains("content") && (low.contains("filter") || low.contains("policy") || low.contains("risk")) => {
@@ -300,7 +313,12 @@ mod tests {
         assert_eq!(e(401, "x"), LlmError::KeyInvalid);
         assert_eq!(e(402, "Insufficient Balance"), LlmError::NoCredit);
         assert_eq!(e(429, "You exceeded your current quota"), LlmError::NoCredit);
+        assert_eq!(e(429, "Go usage limit exceeded"), LlmError::NoCredit);
         assert_eq!(e(429, "slow down"), LlmError::RateLimited(None));
+        assert_eq!(e(403, "x"), LlmError::KeyInvalid);
+        let typed = |s, t: &str| classify(s, &json!({"error": {"type": t, "message": "x"}}).to_string(), None);
+        assert_eq!(typed(403, "EntitlementError"), LlmError::NoCredit);
+        assert_eq!(typed(429, "GoUsageLimitError"), LlmError::NoCredit);
         assert_eq!(e(400, "Content Exists Risk"), LlmError::Refused);
         assert!(e(503, "x").is_temporary());
         assert!(!e(400, "bad model").is_temporary());

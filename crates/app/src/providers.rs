@@ -99,7 +99,8 @@ impl App {
             return Ok(HttpChat::new(p.kind, &at.url, Some(at.key))?);
         }
         let key = self.key(p).await;
-        if key.is_none() && matches!(p.kind, ProviderKind::Opencode | ProviderKind::Deepseek) {
+        if key.is_none() && matches!(p.kind, ProviderKind::Opencode | ProviderKind::OpencodeGo | ProviderKind::Deepseek)
+        {
             return Err(Fail::new(ErrorCode::KeyMissing, "Please enter your API key."));
         }
         Ok(HttpChat::new(p.kind, &p.base_url, key)?)
