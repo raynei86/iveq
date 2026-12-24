@@ -7,6 +7,7 @@ mod books;
 mod covers;
 mod editor;
 mod find;
+mod incoming;
 mod keys;
 mod local;
 mod log;
@@ -169,6 +170,8 @@ struct State {
     ended: tokio::sync::Notify,
     imports: Mutex<HashMap<String, books::Import>>,
     adding: Mutex<Option<adding::Adding>>,
+    /// A file from outside that the page has not opened yet.
+    waiting: Mutex<Option<incoming::Waiting>>,
     renames: Mutex<HashMap<String, PendingRename>>,
     /// Finished renames, with the entry and its earlier spelling for undo.
     renamed: Mutex<HashMap<String, Option<(String, String)>>>,
@@ -242,6 +245,7 @@ impl App {
             ended: tokio::sync::Notify::new(),
             imports: Mutex::default(),
             adding: Mutex::default(),
+            waiting: Mutex::default(),
             renames: Mutex::default(),
             renamed: Mutex::default(),
             terms: Mutex::default(),
@@ -273,6 +277,8 @@ impl App {
                     json!(self.project_restore(arg(a, "projectId")?, arg(a, "fromBackup")?).await?)
                 }
                 "cover_get" => json!(self.cover_get(arg(a, "projectId")?).await?),
+                "file_open" => json!(self.file_open().await?),
+                "file_decline" => json!(self.file_decline()),
                 "ingest_pick_file" => json!(self.ingest_pick_file().await?),
                 "ingest_commit" => json!(self.ingest_commit(arg(a, "previewId")?, arg(a, "options")?).await?),
 
@@ -419,7 +425,8 @@ impl App {
         let book = self.current().ok().map(|o| self.overview(&o)).transpose().map_err(|f| f.0)?;
         let jobs = self.jobs().map_err(|f| f.0)?;
         let running_project = self.running().map(|o| o.id.clone());
-        Ok(Snapshot { seq: self.s.seq.load(Ordering::SeqCst), open_project: book, jobs, running_project, update: None })
+        let (seq, waiting_file) = (self.s.seq.load(Ordering::SeqCst), self.waiting_file());
+        Ok(Snapshot { seq, open_project: book, jobs, running_project, update: None, waiting_file })
     }
 
     fn emit(&self, book: &str, event: AppEvent) {

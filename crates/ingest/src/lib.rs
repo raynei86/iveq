@@ -48,15 +48,13 @@ impl IngestError {
     pub fn code(&self) -> iveq_types::ErrorCode {
         use iveq_types::ErrorCode as C;
         match self {
-            Self::UnsafeArchive(_) => C::UnsafeArchive,
+            Self::UnsafeArchive(_) | Self::Zip(_) => C::UnsafeArchive,
             Self::Drm => C::DrmProtected,
             Self::Tokens(_) => C::TokensInvalid,
             Self::Rule(_) => C::InvalidInput,
             Self::BadSpans => C::Internal,
             Self::Io(_) => C::Storage,
-            Self::Malformed { .. } | Self::Encoding | Self::InvalidEpub(_) | Self::NoText | Self::Zip(_) => {
-                C::UnsupportedFile
-            }
+            Self::Malformed { .. } | Self::Encoding | Self::InvalidEpub(_) | Self::NoText => C::UnsupportedFile,
         }
     }
 }

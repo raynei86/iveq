@@ -169,6 +169,12 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .question-box { max-width: 28rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: 10px; color: inherit; background: var(--sheet); }
 .question-box[open] { display: grid; gap: 1rem; }
 .question-box::backdrop { background: rgb(10 16 24 / .35); }
+.question-box p { overflow-wrap: anywhere; }
+/* Most files open at once; the box shows only if one does not. */
+.question-box.brief, .question-box.brief::backdrop { animation: late .4s; }
+@keyframes late { 0%, 75% { opacity: 0; } }
+.drop-hint { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; padding: 1.5rem; pointer-events: none; background: rgb(10 16 24 / .35); }
+.drop-hint p { padding: 1.5rem 2rem; border: 2px dashed var(--indigo); border-radius: 10px; background: var(--sheet); font-weight: 600; }
 .drawer-body { padding: 1.5rem; align-content: start; min-height: 100%; }
 .drawer header { width: 100%; display: flex; justify-content: space-between; align-items: center; }
 .question { width: 100%; padding-top: 1rem; border-top: 1px solid var(--line); gap: .7rem; }

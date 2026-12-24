@@ -148,6 +148,8 @@ export const ZH = {
   "If you close it, the translation stops. Everything finished so far is saved, and you can continue later.": "关闭后翻译会停止。已译好的内容都已保存，以后可以继续。",
   "Wait for cheaper hours": "等低价时段再翻译", "Don't wait": "不等了，继续", "Waiting until {time}, when DeepSeek is cheaper.": "等待低价时段，{time} 继续翻译。",
   "DeepSeek charges double during working hours in China. In your time, that is {a}–{b} and {c}–{d}.": "DeepSeek 在北京时间的工作时段价格翻倍，对应你的时间是 {a}–{b} 和 {c}–{d}。",
+  "Drop it here to add it to your books": "拖放到此处即可加入书架", "This file could not be opened": "无法打开这个文件",
+  "Open “{name}” now?": "现在打开“{name}”吗？", "This closes the page you are on. Anything you have typed there and not saved is lost.": "当前页面会关闭，已输入但尚未保存的内容会丢失。", "Open the file": "打开文件", "Stay here": "留在当前页面",
   "Footnote {n}": "译注 {n}", "Add footnote": "添加译注", "Footnote for readers": "给读者的译注", "Edit footnote": "编辑译注", "Delete footnote": "删除译注", "Save footnote": "保存译注", "Draft with AI": "让 AI 起草", "Drafting…": "正在起草…",
   "Mark the words in the translation that the footnote is about.": "请在译文中选中要加译注的词语。", "The AI has nothing certain to say about these words.": "对于这些词语，AI 没有可靠的说明可写。",
   "Check facts before you save. Readers cannot tell when a note is wrong.": "保存前请核实内容，读者无从判断译注是否有误。", "These words are no longer in the text, so the book will not have this note.": "译文中已找不到这些文字，因此书中不会出现这条译注。",

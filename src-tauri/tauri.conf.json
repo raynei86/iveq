@@ -21,6 +21,20 @@
     "license": "MIT",
     "category": "Productivity",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "fileAssociations": [
+      { "ext": ["epub"], "name": "EPUB", "mimeType": "application/epub+zip", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["txt"], "name": "Text", "mimeType": "text/plain", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["html", "htm"], "name": "HTML", "mimeType": "text/html", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["xhtml"], "name": "XHTML", "mimeType": "application/xhtml+xml", "role": "Viewer", "rank": "Alternate" },
+      {
+        "ext": ["iveq"], "name": "iveq book", "description": "iveq book", "mimeType": "application/x-iveq", "rank": "Owner",
+        "exportedType": { "identifier": "io.iveq.desktop.book", "conformsTo": ["public.data"] }
+      }
+    ],
+    "linux": {
+      "deb": { "files": { "/usr/share/mime/packages/io.iveq.desktop.xml": "linux/mime.xml" } },
+      "rpm": { "files": { "/usr/share/mime/packages/io.iveq.desktop.xml": "linux/mime.xml" } }
+    },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "nsis": { "installMode": "currentUser", "languages": ["English", "SimpChinese"] }

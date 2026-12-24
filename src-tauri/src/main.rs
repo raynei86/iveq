@@ -7,13 +7,15 @@ use iveq_app::{App, Asked, Host, Keys, Pick};
 use iveq_store::StoreError;
 use iveq_types::{AppError, EventEnvelope, Snapshot};
 use std::{
+    ffi::OsString,
     path::{Path, PathBuf},
     sync::{
+        Mutex,
         atomic::{AtomicBool, Ordering},
         mpsc::{Sender, channel},
     },
 };
-use tauri::{Manager, RunEvent, WindowEvent, ipc::Channel};
+use tauri::{DragDropEvent, Manager, RunEvent, WindowEvent, ipc::Channel};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tauri_plugin_notification::NotificationExt;
 
@@ -155,18 +157,41 @@ fn come_forward(app: &tauri::AppHandle) {
     }
 }
 
+/// Files that came before the app was ready.
+#[derive(Default)]
+struct Early(Mutex<Vec<PathBuf>>);
+
+/// The files a copy of iveq was started with. Relative ones are in the folder it was started from.
+fn files(args: impl Iterator<Item = OsString>, folder: &Path) -> Vec<PathBuf> {
+    args.skip(1).filter(|a| !a.to_string_lossy().starts_with('-')).map(|a| folder.join(a)).collect()
+}
+
+/// The page asks for them when it is ready. It never sees where they are.
+fn files_came(app: &tauri::AppHandle, files: Vec<PathBuf>) {
+    match app.try_state::<App>() {
+        Some(core) => core.files_came(files),
+        None => app.state::<Early>().0.lock().unwrap().extend(files),
+    }
+}
+
 fn main() {
     let own_folder = std::env::var_os("IVEQ_DATA").map(PathBuf::from);
     let mut builder = tauri::Builder::default();
     // With a folder of its own, a second copy does no harm.
     if own_folder.is_none() && !selftest() {
         // Has to be the first plugin, so that a second copy ends before it does anything.
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| come_forward(app)));
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, folder| {
+            come_forward(app);
+            files_came(app, files(args.into_iter().map(OsString::from), Path::new(&folder)));
+        }));
     }
+    let started_with =
+        if selftest() { vec![] } else { files(std::env::args_os(), &std::env::current_dir().unwrap_or_default()) };
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(Closing::default())
+        .manage(Early(Mutex::new(started_with)))
         .on_window_event(|window, event| {
             let app = window.app_handle();
             if let WindowEvent::CloseRequested { api, .. } = event
@@ -176,6 +201,19 @@ fn main() {
                 app.state::<Closing>().0.store(true, Ordering::SeqCst);
                 api.prevent_close();
                 come_forward(app);
+            }
+            if let WindowEvent::DragDrop(drag) = event
+                && let Some(core) = app.try_state::<App>()
+            {
+                match drag {
+                    DragDropEvent::Enter { paths, .. } if !paths.is_empty() => core.files_over(true),
+                    DragDropEvent::Drop { paths, .. } => {
+                        core.files_over(false);
+                        core.files_came(paths.clone());
+                    }
+                    DragDropEvent::Leave => core.files_over(false),
+                    _ => {}
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -213,6 +251,8 @@ fn main() {
                 }
                 Err(e) => return Err(e.into()),
             };
+            let early = std::mem::take(&mut *app.state::<Early>().0.lock().unwrap());
+            files_came(app.handle(), early);
             if !selftest() {
                 app.get_webview_window("main").expect("main window").show()?;
             }
@@ -221,6 +261,12 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to start iveq");
     app.run(|app, event| {
+        // How a Mac hands over files, also those iveq was started with.
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Opened { urls } = &event {
+            come_forward(app);
+            files_came(app, urls.iter().filter_map(|u| u.to_file_path().ok()).collect());
+        }
         if let RunEvent::ExitRequested { .. } = event
             && let Some(core) = app.try_state::<App>()
         {
@@ -228,4 +274,18 @@ fn main() {
             tauri::async_runtime::block_on(core.shutdown());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arguments_name_files() {
+        let named = |args: &[&str]| files(args.iter().map(OsString::from), Path::new("/books"));
+        assert_eq!(named(&["iveq"]), Vec::<PathBuf>::new());
+        assert_eq!(named(&["iveq", "--flag", "a b.epub"]), [Path::new("/books").join("a b.epub")]);
+        #[cfg(unix)]
+        assert_eq!(named(&["iveq", "/elsewhere/雨.txt"]), [PathBuf::from("/elsewhere/雨.txt")]);
+    }
 }

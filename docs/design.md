@@ -86,6 +86,8 @@ Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Window
 ### ADR-07: Desktop hardening
 - Strict CSP with no remote content. No shell, filesystem or HTTP permission for the WebView; file dialogs open from Rust.
 - Book content is untrusted. It is rendered as text and badges, never as HTML.
+- Files that are dropped on the window or opened with iveq go from the shell to the core. The page hears only the name, and asks the core to open the file that is waiting.
+- iveq is listed under "Open with" for EPUB, TXT and HTML, but must not become their default app. On Windows, Tauri's file associations would do that, so they are used only for `.iveq`; `src-tauri/windows/hooks.nsh` registers the others.
 - ZIP import limits entry count, expanded size and compression ratio, and rejects unsafe paths. External XML entities are never resolved.
 - HTTPS is required except for loopback and private-network addresses. Redirects are not followed.
 - DRM-protected EPUBs are detected and refused with a clear message.

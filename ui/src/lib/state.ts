@@ -1,7 +1,7 @@
 import { fromApp, type Key, tr } from "./i18n";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState, ProjectCard, ProjectOverview } from "../bindings";
+import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState, ProjectCard, ProjectOverview, WaitingFile } from "../bindings";
 import { forgetNotes } from "./notes";
 import { PAUSED } from "./paused";
 import { call, connect, desktop } from "../ipc/client";
@@ -18,8 +18,8 @@ export function forgetBook() {
 }
 
 /** What is running right now. Everything else is read from the backend on demand. */
-interface Live { book: string | null; job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null; closing: boolean }
-let live: Live = { book: null, job: null, retryAt: null, reading: null, closing: false };
+interface Live { book: string | null; job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null; closing: boolean; file: WaitingFile | null; over: boolean }
+let live: Live = { book: null, job: null, retryAt: null, reading: null, closing: false, file: null, over: false };
 const listeners = new Set<() => void>();
 function setLive(next: Partial<Live>) {
   live = { ...live, ...next };
@@ -63,6 +63,9 @@ export function answerClose(close: boolean) {
   desktop("close_answer", { close });
 }
 
+/** The page has dealt with the waiting file. */
+export const fileTaken = () => setLive({ file: null });
+
 export function handle({ seq, projectId, event: e }: EventEnvelope) {
   // A gap means something was missed, so read everything again.
   if (last && seq !== last + 1) void client.invalidateQueries();
@@ -93,12 +96,14 @@ export function handle({ seq, projectId, event: e }: EventEnvelope) {
       if (["ready", "stopped", "failed"].includes(e.setup.step)) refresh("local", "providers", "stages", "estimate");
       break;
     case "app.close_asked": setLive({ closing: true }); break;
+    case "app.file_waiting": setLive({ file: e.file, over: false }); break;
+    case "app.file_over": setLive({ over: e.over }); break;
     case "questions.changed": refresh("questions", "book"); break;
   }
 }
 
 export function start() {
-  connect(handle, (s) => { last = s.seq; setLive({ book: s.runningProject, job: s.jobs[0] ?? null }); });
+  connect(handle, (s) => { last = s.seq; setLive({ book: s.runningProject, job: s.jobs[0] ?? null, file: s.waitingFile }); });
 }
 
 export const useBooks = () => useQuery({ queryKey: ["books"], queryFn: () => call("library_list", {}) });

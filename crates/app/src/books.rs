@@ -261,6 +261,11 @@ impl App {
 
     pub(crate) async fn project_open_copy(&self) -> Result<Option<String>, Fail> {
         let Some(path) = self.s.host.pick_open(Pick::Project).await else { return Ok(None) };
+        self.shelve_copy(path).await.map(Some)
+    }
+
+    /// Copies a saved book onto the shelf and returns its id.
+    pub(crate) async fn shelve_copy(&self, path: PathBuf) -> Result<String, Fail> {
         let id = new_id("book");
         let file = format!("{id}.iveq");
         let to = self.book_path(&file);
@@ -279,7 +284,7 @@ impl App {
         })
         .await?;
         self.s.library.add_book(&id, &file, &title)?;
-        Ok(Some(id))
+        Ok(id)
     }
 
     /// Replaces a lost or damaged book with a copy: the one kept before an upgrade, or
@@ -315,6 +320,10 @@ impl App {
 
     pub(crate) async fn ingest_pick_file(&self) -> Result<Option<IngestPreview>, Fail> {
         let Some(path) = self.s.host.pick_open(Pick::Novel).await else { return Ok(None) };
+        self.preview_file(path).await.map(Some)
+    }
+
+    pub(crate) async fn preview_file(&self, path: PathBuf) -> Result<IngestPreview, Fail> {
         let from = path.clone();
         let book = blocking(move || read_book(&from, &TextRules::default())).await?;
         let chapters = (book.chapters.iter().skip(1))
@@ -337,7 +346,7 @@ impl App {
         let mut imports = self.s.imports.lock().unwrap();
         imports.clear();
         imports.insert(preview.preview_id.clone(), Import { path, book: Some(book) });
-        Ok(Some(preview))
+        Ok(preview)
     }
 
     pub(crate) async fn ingest_commit(&self, preview: String, o: IngestOptions) -> Result<String, Fail> {

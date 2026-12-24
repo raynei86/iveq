@@ -135,7 +135,9 @@ dto! {
     ExportOptions { allow_draft: bool, accept_as_reader: bool, layout_override: bool, chinese_quotes: Option<ChineseQuotes> }
     UpdateInfo { version: String }
     About { version: String, system: String }
-    Snapshot { seq: u32, open_project: Option<ProjectOverview>, jobs: Vec<JobView>, running_project: Option<String>, update: Option<UpdateInfo> }
+    Snapshot { seq: u32, open_project: Option<ProjectOverview>, jobs: Vec<JobView>, running_project: Option<String>, update: Option<UpdateInfo>, waiting_file: Option<WaitingFile> }
+    /// A file dropped on the window or opened with iveq. One with a problem cannot be opened.
+    WaitingFile { name: String, problem: Option<String> }
     EventEnvelope { seq: u32, project_id: Option<String>, event: AppEvent }
 }
 
@@ -168,6 +170,17 @@ pub enum AddedState {
     Changed,
     /// Between chapters the book has, but not one of them.
     Unplaced,
+}
+
+/// What became of a file that was dropped on the window or opened with iveq.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum OpenedFile {
+    /// Not on the shelf until the person confirms the import.
+    Novel { preview: IngestPreview },
+    /// A copy of an iveq book, now on the shelf.
+    Book { id: String },
 }
 
 /// What the app will do about a "Something's off" note.
@@ -224,6 +237,11 @@ pub enum AppEvent {
     /// The window should ask whether to stop the run and close.
     #[serde(rename = "app.close_asked")]
     CloseAsked,
+    #[serde(rename = "app.file_waiting")]
+    FileWaiting { file: WaitingFile },
+    /// Files are being dragged over the window, or no longer.
+    #[serde(rename = "app.file_over")]
+    FileOver { over: bool },
     #[serde(rename = "update.available")]
     UpdateAvailable { update: UpdateInfo },
 }
@@ -240,6 +258,8 @@ pub const COMMANDS: &[&str] = &[
     "project_open_copy",
     "project_restore",
     "cover_get",
+    "file_open",
+    "file_decline",
     "ingest_pick_file",
     "ingest_commit",
     "provider_list",

@@ -99,6 +99,15 @@ async fn main() {
                 }
                 // What the close button of the window does.
                 "/close" => respond(&mut s, 200, "", app.ask_close().to_string().as_bytes()).await,
+                // What dropping files on the window does, or opening them with iveq.
+                "/files" => {
+                    app.files_came(serde_json::from_slice(&r.body).unwrap());
+                    respond(&mut s, 200, "", b"").await;
+                }
+                "/over" => {
+                    app.files_over(r.body == b"true");
+                    respond(&mut s, 200, "", b"").await;
+                }
                 "/events" => {
                     let mut listen = events.subscribe();
                     let first = {

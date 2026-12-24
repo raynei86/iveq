@@ -459,6 +459,52 @@ async fn copies_travel_and_strange_files_are_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn files_from_outside_are_opened_when_the_page_asks() {
+    let mut t = Test::new();
+    let id = t.import(&[]).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    let at = |name: &str| t.dir.path().join(name);
+    let waiting = |t: &Test| json!(t.app.subscribe(|_| ()).unwrap().waiting_file);
+    let (novel, copy, picture) = (at("novel.txt"), at("copy.IVEQ"), at("cover.png"));
+    *t.desk.save.lock().unwrap() = Some(copy.clone());
+    t.call("project_save_copy", json!({})).await;
+    std::fs::write(&picture, "").unwrap();
+    std::fs::create_dir(at("folder.epub")).unwrap();
+
+    // The page hears the name, never the place, and the open book stays open.
+    while t.events.try_recv().is_ok() {}
+    t.app.files_came(vec![novel.clone()]);
+    let AppEvent::FileWaiting { file } = t.events.recv().await.unwrap().event else { panic!("no news of the file") };
+    assert_eq!(json!(file), json!({"name": "novel.txt", "problem": null}));
+    assert_eq!(waiting(&t), json!(file), "a page that connects later hears of it too");
+    let opened = t.call("file_open", json!({})).await;
+    assert_eq!((&opened["kind"], &opened["preview"]["title"]), (&json!("novel"), &json!("novel")));
+    assert_eq!(t.call("export_check", json!({})).await["warnings"], json!([]));
+    assert_eq!(t.fails("file_open", json!({})).await, ErrorCode::NotFound, "it is opened once");
+
+    t.app.files_came(vec![copy.clone()]);
+    let opened = t.call("file_open", json!({})).await;
+    assert_eq!(opened["kind"], "book");
+    assert_eq!(t.call("project_open", json!({"projectId": opened["id"]})).await["title"], "Rain");
+    assert!(copy.exists());
+
+    for (files, words) in [
+        (vec![picture], "EPUB, TXT and HTML"),
+        (vec![at("folder.epub")], "EPUB, TXT and HTML"),
+        (vec![at("gone.epub")], "not found"),
+        (vec![novel, copy], "one file at a time"),
+    ] {
+        t.app.files_came(files);
+        assert!(waiting(&t)["problem"].as_str().unwrap().contains(words), "{words}");
+    }
+    t.call("file_decline", json!({})).await;
+    assert_eq!(waiting(&t), Value::Null);
+    t.app.files_came(vec![]);
+    assert_eq!(waiting(&t), Value::Null);
+    assert_eq!(t.call("library_list", json!({})).await.as_array().unwrap().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn lost_and_damaged_books_are_named_and_restored() {
     let t = Test::new();
     let id = t.import(&[]).await;

@@ -2,5 +2,6 @@
 import type { JobView } from "./JobView";
 import type { ProjectOverview } from "./ProjectOverview";
 import type { UpdateInfo } from "./UpdateInfo";
+import type { WaitingFile } from "./WaitingFile";
 
-export type Snapshot = { seq: number, openProject: ProjectOverview | null, jobs: Array<JobView>, runningProject: string | null, update: UpdateInfo | null, };
+export type Snapshot = { seq: number, openProject: ProjectOverview | null, jobs: Array<JobView>, runningProject: string | null, update: UpdateInfo | null, waitingFile: WaitingFile | null, };

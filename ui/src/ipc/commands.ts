@@ -14,6 +14,9 @@ export interface Commands {
   project_restore: { args: { projectId: string; fromBackup: boolean }; result: boolean };
   /** A small picture of the cover as a data URL. Made on first use, then kept. */
   cover_get: { args: { projectId: string }; result: string | null };
+  /** The file that was dropped on the window or opened with iveq. */
+  file_open: { args: {}; result: T.OpenedFile };
+  file_decline: { args: {}; result: null };
   ingest_pick_file: { args: {}; result: T.IngestPreview | null };
   ingest_commit: { args: { previewId: string; options: T.IngestOptions }; result: string };
 
