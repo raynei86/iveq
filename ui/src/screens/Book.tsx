@@ -8,6 +8,7 @@ import { command, elsewhere, plain } from "../lib/keys";
 import { client, explain, forgetBook, useBook, useChapter, useRun } from "../lib/state";
 import { Target, useTarget } from "../lib/target";
 import { useLook } from "../lib/look";
+import { chapterName } from "../lib/leftOut";
 import { chapterOf, lastPlace, placeIn, remember } from "../lib/place";
 import { Bookmarks, useBookmarks } from "../editor/Bookmarks";
 import { Find } from "../editor/Find";
@@ -19,6 +20,7 @@ import { AddChapters } from "../parts/AddChapters";
 import { Appearance } from "../parts/Appearance";
 import { Export } from "../parts/Export";
 import { Help } from "../parts/Help";
+import { LeftOutPage } from "../parts/LeftOutPage";
 import { Menu } from "../parts/Menu";
 import { Picture } from "../parts/Picture";
 import { Passage } from "../parts/Passage";
@@ -93,8 +95,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
   const b = book.data;
   if (b.view === "editor") return <Target value={b.targetLang}><Workspace book={b} back={back} setup={setup} /></Target>;
   const shown = b.chapters.find((c) => c.id === open);
-  const nameOf = (c: ChapterNode) => c.translatedTitle ?? c.title ?? tr("Section {n}", { n: c.ordinal });
-  const title = (c: string) => { const x = b.chapters.find((y) => y.id === c); return x ? nameOf(x) : ""; };
+  const title = (c: string) => { const x = b.chapters.find((y) => y.id === c); return x ? chapterName(x) : ""; };
   const alone = hidden || full;
 
   return (
@@ -106,12 +107,12 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
         <AddChapters />
         <ol>
           {b.chapters.map((c) => {
-            const state = finished(c) ? "ready" : c.chunks.some((k) => k.status !== "pending") ? "working" : "waiting";
+            const state = c.leftOut ? "left" : finished(c) ? "ready" : c.chunks.some((k) => k.status !== "pending") ? "working" : "waiting";
             return (
               <li key={c.id}>
                 <button ref={c.id === open ? here : undefined} aria-current={c.id === open ? "page" : undefined} className={state} onClick={() => show(c.id)}>
-                  <span lang={c.translatedTitle ? b.targetLang : "und"}>{nameOf(c)}</span>
-                  {state !== "ready" && <small>{state === "working" ? tr("in progress") : tr("not yet")}</small>}
+                  <span lang={c.translatedTitle ? b.targetLang : c.title || !c.leftOut ? "und" : undefined}>{chapterName(c)}</span>
+                  {state !== "ready" && <small>{state === "left" ? tr("left out") : state === "working" ? tr("in progress") : tr("not yet")}</small>}
                 </button>
               </li>
             );
@@ -126,7 +127,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
           <StatusBar book={b} started={started} openQuestions={() => setPanel("questions")} openSeries={() => setPanel("series")} setup={setup} />
         </div>}
         <div className="content" tabIndex={-1}>
-          {shown && started && isFar(b, shown) ? <FarAhead key={shown.id} book={b} chapter={shown} /> : open ? <Chapter book={id} chapter={open} target={target} start={place} show={show} marks={marks ?? []} alone={alone} /> : job ? <p className="start">{reading ? tr("Reading the earlier volumes first. After that, you can check the names iveq found.") : tr("Translating the first chapter. It will appear here.")}</p>
+          {shown?.leftOut ? <LeftOutPage key={shown.id} book={id} chapter={shown} lang={b.sourceLang} started={started} target={target?.id ?? null} show={show} /> : shown && started && isFar(b, shown) ? <FarAhead key={shown.id} book={b} chapter={shown} /> : open ? <Chapter book={id} chapter={open} target={target} start={place} show={show} marks={marks ?? []} alone={alone} /> : job ? <p className="start">{reading ? tr("Reading the earlier volumes first. After that, you can check the names iveq found.") : tr("Translating the first chapter. It will appear here.")}</p>
             : b.resumableJob?.pauseReason === "series_review" ? <p className="start">{tr("Nothing has been translated yet. The first chapter comes next.")}</p> : <StartPanel book={b} setup={setup} />}
         </div>
       </div>

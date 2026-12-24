@@ -6,6 +6,7 @@ import { call } from "../ipc/client";
 import { useNote } from "../lib/notes";
 import { command } from "../lib/keys";
 import { client, explain,  useProviders, useRows, useRun, useStages, useTree } from "../lib/state";
+import { chapterName } from "../lib/leftOut";
 import { chapterOf, placeIn } from "../lib/place";
 import { Drawer, Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
@@ -16,6 +17,7 @@ import { Translated } from "../parts/Note";
 import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
 import { Help } from "../parts/Help";
+import { LeftOutPage } from "../parts/LeftOutPage";
 import { Menu } from "../parts/Menu";
 import { Shortcuts } from "../parts/Shortcuts";
 import { ViewSwitch } from "../parts/ViewSwitch";
@@ -27,7 +29,7 @@ import { type Filter, hasProblem, marked, matches, partState, summary } from "./
 
 const FILTERS: Record<Filter, Key> = { all: "All chapters", problems: "To check", unapproved: "Not approved" };
 type Panel = "help" | "term" | "bookmarks" | "find" | "glossary" | "series" | "summary" | "approve" | "export" | "keys" | null;
-const name = (c: ChapterNode) => (c.ordinal === 0 ? tr("Titles and contents") : c.translatedTitle ?? c.title ?? tr("Section {n}", { n: c.ordinal }));
+const name = (c: ChapterNode) => (c.ordinal === 0 ? tr("Titles and contents") : chapterName(c));
 
 export function Workspace({ book: b, back, setup }: { book: ProjectOverview; back: () => void; setup: () => void }) {
   const tree = useTree(b.id);
@@ -73,7 +75,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
 
   const started = (tree.data ?? []).some((c) => c.chunks.some((k) => k.status !== "pending"));
   const last = tree.data?.find((c) => start && c.id === chapterOf(start))?.id;
-  const chapter = place?.chapter ?? last ?? (tree.data?.find((c) => c.ordinal > 0) ?? tree.data?.[0])?.id;
+  const chapter = place?.chapter ?? last ?? (tree.data?.find((c) => c.ordinal > 0 && !c.leftOut) ?? tree.data?.[0])?.id;
   const far = b.chapters.find((c) => c.id === chapter);
   useReading(chapter, started);
 
@@ -96,10 +98,10 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         </select>
         <select aria-label={tr("Chapter")} value={chapter ?? ""} onChange={(e) => show(e.target.value)}>
           {shown.map((c) => (
-            <option key={c.id} value={c.id} lang={c.ordinal === 0 ? undefined : c.translatedTitle ? b.targetLang : "und"}>{[name(c), summary(c)].filter(Boolean).join(" · ")}</option>
+            <option key={c.id} value={c.id} lang={c.ordinal === 0 || c.leftOut && !c.title ? undefined : c.translatedTitle ? b.targetLang : "und"}>{[name(c), summary(c)].filter(Boolean).join(" · ")}</option>
           ))}
         </select>
-        {chapter && !ahead && <Parts key={chapter} book={b.id} chapter={chapter} tree={all} current={part} retrying={retrying} show={show} />}
+        {chapter && !ahead && !far?.leftOut && <Parts key={chapter} book={b.id} chapter={chapter} tree={all} current={part} retrying={retrying} show={show} />}
       </nav>
       <div className="desk">
         <div className="bars">
@@ -122,6 +124,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
         </div>
         <div className="content">
           {!started && !job && !b.resumableJob && place === null ? <StartPanel book={b} setup={setup} />
+            : far?.leftOut ? <LeftOutPage key={far.id} book={b.id} chapter={far} lang={b.sourceLang} started={started} target={place?.target ?? null} show={show} />
             : far && ahead ? <FarAhead key={far.id} book={b} chapter={far} />
             : chapter && <Chapter key={chapter} book={b.id} chapter={chapter} target={place ? place.target : last ? start : null} visit={place?.n ?? 0} tree={all} retrying={retrying} onPart={setPart} show={show} retry={retry} find={find} addTerm={(t) => { setTerm(t); setPanel("term"); }} help={() => setPanel("keys")} />}
         </div>

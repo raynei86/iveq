@@ -71,6 +71,14 @@ impl Book {
     async fn run(&self) -> Outcome {
         Engine::new(self.store.clone(), self.settings.clone(), CancellationToken::new(), |_| {}).run().await.unwrap()
     }
+    fn engine(&self) -> Engine {
+        Engine::new(self.store.clone(), self.settings.clone(), CancellationToken::new(), |_| {})
+    }
+    /// How often the translator was given text of this chapter.
+    fn asked(&self, chapter: &str) -> usize {
+        let of = |r: &serde_json::Value| r["translate"][0]["id"].as_str().is_some_and(|id| id.starts_with(chapter));
+        self.mock.requests("translation").iter().filter(|r| of(r)).count()
+    }
     fn count(&self, sql: &str) -> u32 {
         self.store.read(|db| Ok(db.query_row(sql, [], |r| r.get(0))?)).unwrap()
     }
@@ -232,6 +240,105 @@ async fn reading_a_left_out_page_translates_nothing_more() {
     // The last chapter of the story ends the translation, not the page after it.
     assert!(b.store.write(|tx| repo::read_to(tx, "ch05", true)).await.unwrap());
     assert_eq!(through(), None);
+}
+
+#[tokio::test]
+async fn a_left_out_page_is_translated_on_request() {
+    let mut b = book_without(&[1], 3, 20, false, None).await;
+    b.settings.pause_after_first_chapter = true;
+    b.store.write(|tx| Ok(tx.execute("UPDATE chapters SET left_out='copyright' WHERE id='ch01'", [])?)).await.unwrap();
+    assert_eq!(b.engine().translate_page("ch01").await.unwrap(), Ok(()));
+    let page: Vec<_> = b.paragraphs().into_iter().filter(|p| p.id.starts_with("ch01")).collect();
+    assert_eq!(page.len(), 22);
+    assert!(page.iter().all(|p| p.translated.is_some()));
+    assert_eq!(b.count("SELECT count(*) FROM chapters WHERE left_out IS NOT NULL"), 0);
+    assert!(!b.mock.requests("review").is_empty(), "it is checked like any other text");
+
+    // It brings no names, so the first chapter of the story is still the one to ask about.
+    let asked = b.asked("ch01");
+    assert_eq!(b.run().await, Outcome::Paused(PauseReason::QuestionsAfterChapterOne, None));
+    assert_eq!(b.count("SELECT count(*) FROM chapters WHERE id='ch02' AND extract_state='done'"), 1);
+    assert_eq!(b.count("SELECT count(*) FROM chapters WHERE extract_state='done'"), 1);
+    assert_eq!(b.run().await, DONE);
+    assert_eq!(b.asked("ch01"), asked, "nothing is translated twice");
+}
+
+#[tokio::test]
+async fn a_chapter_that_a_person_left_out_brings_its_names_later() {
+    let b = book_without(&[2], 3, 20, false, None).await;
+    assert_eq!(b.run().await, DONE);
+    assert_eq!(b.engine().translate_page("ch02").await.unwrap(), Ok(()));
+    assert_eq!(b.run().await, DONE);
+    assert_eq!(b.count("SELECT count(*) FROM chapters WHERE extract_state='done'"), 3);
+}
+
+#[tokio::test]
+async fn a_page_that_cannot_be_translated_stays_left_out() {
+    fn no_key(_: &ChatRequest, _: usize) -> Option<Result<ChatReply, LlmError>> {
+        Some(Err(LlmError::KeyInvalid))
+    }
+    fn nonsense(_: &ChatRequest, _: usize) -> Option<Result<ChatReply, LlmError>> {
+        Some(Ok(reply("no".into())))
+    }
+    let stopped = CancellationToken::new();
+    stopped.cancel();
+    let going = CancellationToken::new();
+    let key = Outcome::Paused(PauseReason::KeyProblem, Some(ErrorCode::KeyInvalid));
+    let nothing = Outcome::Finished { failed: 1 };
+    let cases: [(Option<Hook>, _, _); 3] =
+        [(Some(no_key), &going, key), (Some(nonsense), &going, nothing), (None, &stopped, Outcome::Cancelled)];
+    for (hook, stop, outcome) in cases {
+        let b = book_without(&[1], 2, 3, false, hook).await;
+        let engine = Engine::new(b.store.clone(), b.settings.clone(), stop.clone(), |_| {});
+        assert_eq!(engine.translate_page("ch01").await.unwrap(), Err(outcome));
+        assert_eq!(b.count("SELECT count(*) FROM chapters WHERE id='ch01' AND left_out='chosen'"), 1);
+        assert_eq!(b.count("SELECT count(*) FROM chunks"), 0);
+        assert_eq!(b.count("SELECT count(*) FROM paragraphs WHERE translated_text IS NOT NULL"), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_run_leaves_a_page_alone_while_it_is_translated() {
+    let mut b = book_without(&[1], 2, 20, false, None).await;
+    assert_eq!(b.run().await, DONE);
+    // With nothing left to do, a run starts and ends during the first request.
+    b.mock = Arc::new(Mock { delay: Duration::from_millis(60), ..Mock::default() });
+    b.settings.translator.chat = b.mock.clone();
+    let engine = b.engine();
+    let (page, run) = tokio::join!(engine.translate_page("ch01"), async {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        b.run().await
+    });
+    assert_eq!((page.unwrap(), run), (Ok(()), DONE));
+    let sent = b.mock.requests("translation");
+    let mut ids: Vec<_> = sent.iter().flat_map(|r| r["translate"].as_array().unwrap()).map(|p| &p["id"]).collect();
+    let all = ids.len();
+    ids.sort_by_key(|id| id.to_string());
+    ids.dedup();
+    assert!(all > 0 && ids.len() == all, "nothing is asked for twice");
+    assert_eq!(b.count("SELECT count(*) FROM chunks WHERE status<>'translated'"), 0);
+}
+
+#[tokio::test]
+async fn an_interrupted_page_is_in_nobodys_way() {
+    let mut b = book_without(&[1], 2, 20, false, None).await;
+    assert_eq!(b.run().await, DONE);
+    let all = b.store.read(repo::progress).unwrap();
+    // The app goes away during the first request.
+    let quick = b.settings.translator.chat.clone();
+    b.settings.translator.chat = Arc::new(Mock { delay: Duration::from_secs(60), ..Mock::default() });
+    let cut = tokio::time::timeout(Duration::from_millis(50), b.engine().translate_page("ch01")).await;
+    assert!(cut.is_err());
+    assert!(b.count("SELECT count(*) FROM chunks WHERE chapter_id='ch01'") > 0, "it had begun");
+    assert_eq!(b.store.read(repo::progress).unwrap(), all);
+    let nodes = b.store.read(repo::chapter_nodes).unwrap();
+    assert_eq!((nodes[0].left_out, nodes[0].chunks.len()), (Some(LeftOut::Chosen), 0));
+    assert_eq!(b.run().await, DONE);
+    export_book(&b.store, ExportMode::AcceptAsReader, false, None).await.unwrap();
+
+    b.settings.translator.chat = quick;
+    assert_eq!(b.engine().translate_page("ch01").await.unwrap(), Ok(()));
+    assert!(b.paragraphs().iter().all(|p| p.translated.is_some()));
 }
 
 #[tokio::test]

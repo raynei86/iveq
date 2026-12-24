@@ -7,7 +7,10 @@ use iveq_llm::{
     cost::{self, Price},
     wire::Wire,
 };
-use iveq_store::{Store, StoreError, repo};
+use iveq_store::{
+    Store, StoreError,
+    repo::{self, ChapterRow},
+};
 use iveq_types::*;
 use jiff::Timestamp;
 use serde_json::Value;
@@ -183,7 +186,7 @@ impl Engine {
     }
 
     async fn work(&self, job: &str, reviews: &mut JoinSet<Result<(), Stop>>) -> Result<u32, Stop> {
-        self.divide().await?;
+        self.divide(self.store.read(repo::chapters_to_translate)?).await?;
         let mut run = Arc::new(self.facts(Some(job.into()))?);
         self.emit_job(job, JobState::Running, None, None, None)?;
         if self.store.read(iveq_store::series::waiting)? {
@@ -287,8 +290,43 @@ impl Engine {
         }
     }
 
+    /// Translates a page that was left out, because a person asked. Works while a job is
+    /// running: jobs pass over the page until it has a text. If it gets none, it stays left
+    /// out. `Finished` is then the outcome when the model gave nothing usable.
+    pub async fn translate_page(&self, chapter: &str) -> Result<Result<(), Outcome>, StoreError> {
+        let result = self.page(chapter).await;
+        let id = chapter.to_string();
+        let translated = self.store.write(move |tx| repo::take_in(tx, &id)).await?;
+        match result {
+            Ok(()) if translated => Ok(Ok(())),
+            Ok(()) => Ok(Err(Outcome::Finished { failed: 1 })),
+            Err(Stop::Store(e)) => Err(e),
+            Err(Stop::Cancelled) => Ok(Err(Outcome::Cancelled)),
+            Err(Stop::Pause(p, e)) => Ok(Err(Outcome::Paused(p, e))),
+        }
+    }
+
+    async fn page(&self, id: &str) -> Result<(), Stop> {
+        let (chapter, _) = self.store.read(|db| repo::chapter(db, id))?;
+        self.divide(vec![chapter.clone()]).await?;
+        let c = chapter.id.clone();
+        self.store.write(move |tx| repo::begin_again(tx, &c)).await?;
+        let run = self.facts(None)?;
+        for c in self.store.read(|db| repo::chunks(db, id))?.iter().filter(|c| c.status == ChunkStatus::Pending) {
+            if self.cancel.is_cancelled() {
+                return Err(Stop::Cancelled);
+            }
+            let status = translate::chunk(self, &run, &chapter, &c.id).await?;
+            if status == ChunkStatus::Translated && self.settings.critic.is_some() {
+                review::chunk(self, &run, id, &c.id).await?;
+            }
+        }
+        ruby::find(self, &run, Some(id)).await
+    }
+
     pub(crate) fn facts(&self, job: Option<String>) -> Result<Run, Stop> {
-        let (info, paragraphs) = self.store.read(|db| Ok((repo::book(db)?, repo::all_paragraphs(db)?)))?;
+        // With the pages that are left out, since they may be translated later.
+        let (info, paragraphs) = self.store.read(|db| Ok((repo::book(db)?, repo::every_paragraph(db)?)))?;
         let sources: Vec<&str> = paragraphs.iter().map(|p| p.source_text.as_str()).collect();
         // One spelling for the whole book keeps the cached prompt prefix identical.
         let wire = Wire::safe_for(&sources);
@@ -297,8 +335,7 @@ impl Engine {
         Ok(Run { job, lang: info.source_lang, target: info.target_lang, wire, system })
     }
 
-    async fn divide(&self) -> Result<(), Stop> {
-        let chapters = self.store.read(repo::chapters_to_translate)?;
+    async fn divide(&self, chapters: Vec<ChapterRow>) -> Result<(), Stop> {
         let target = self.settings.chunk_tokens;
         self.store
             .write(move |tx| {

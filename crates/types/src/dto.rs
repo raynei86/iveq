@@ -337,6 +337,7 @@ pub const COMMANDS: &[&str] = &[
     "note_remove",
     "note_draft",
     "chunk_retry",
+    "page_translate",
     "chunk_retry_stop",
     "chunk_approve",
     "chunk_unapprove",

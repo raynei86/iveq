@@ -162,6 +162,7 @@ aside blockquote { font-size: 1.05rem; line-height: 1.8; }
 .continue small { display: block; }
 .rest { padding: 2rem 0; color: var(--soft); }
 .turn { display: flex; justify-content: space-between; margin-top: 3rem; }
+.left-out { margin-bottom: 1.5rem; justify-items: start; }
 .samples { list-style: none; display: grid; gap: .4rem; font-family: var(--book); }
 mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius: 3px; }
 

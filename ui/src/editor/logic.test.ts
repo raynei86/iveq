@@ -13,6 +13,8 @@ test("chapters are found by what is left to do", () => {
   expect([done, old, fine].map((c) => matches(c, "problems"))).toEqual([false, true, false]);
   expect([done, old, fine].map((c) => matches(c, "unapproved"))).toEqual([false, true, true]);
   expect([done, old, fine, chapter("d")].map(summary)).toEqual(["approved", "1 to check", "", "not yet"]);
+  const page: ChapterNode = { ...chapter("e"), leftOut: "copyright" };
+  expect([summary(page), matches(page, "all"), matches(page, "problems"), matches(page, "unapproved")]).toEqual(["left out", true, false, false]);
   expect(nextChapter([old, done, fine], "c")).toBe("b");
   expect(nextChapter([done, fine], "c")).toBeNull();
 });

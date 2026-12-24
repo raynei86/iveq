@@ -16,7 +16,7 @@ const isDone = (k: ChunkNode) => k.status !== "pending" && k.status !== "transla
 
 export function matches(c: ChapterNode, f: Filter): boolean {
   if (f === "problems") return c.chunks.some(hasProblem);
-  return f === "all" || c.chunks.length === 0 || c.chunks.some((k) => k.status !== "approved");
+  return f === "all" || !c.leftOut && c.chunks.length === 0 || c.chunks.some((k) => k.status !== "approved");
 }
 
 export const untouched = (c: ChapterNode) => !c.chunks.some(isDone);
@@ -24,6 +24,7 @@ export const untouched = (c: ChapterNode) => !c.chunks.some(isDone);
 /** A few words beside a chapter's name. */
 export function summary(c: ChapterNode): string {
   const problems = c.chunks.filter(hasProblem).length;
+  if (c.leftOut) return tr("left out");
   if (untouched(c)) return tr("not yet");
   if (problems > 0) return tr("{n} to check", { n: problems });
   if (c.chunks.every((k) => k.status === "approved")) return tr("approved");

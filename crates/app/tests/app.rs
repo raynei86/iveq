@@ -356,6 +356,54 @@ async fn excluded_chapters_stay_in_the_original_language() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_left_out_page_can_be_translated_later() {
+    let mut t = Test::new();
+    let id = t.import(&[1]).await;
+    let left_out = async |t: &Test| t.call("reader_chapter", json!({"chapterId": "ch02"})).await["leftOut"].clone();
+    t.call("project_open", json!({"projectId": id})).await;
+    let page = json!({"chapterId": "ch02"});
+    // Without a service nothing changes.
+    t.fails("page_translate", page.clone()).await;
+    assert_eq!(left_out(&t).await, "chosen");
+    t.provider("good", 0).await;
+    assert_eq!(t.fails("page_translate", json!({"chapterId": "ch01"})).await, ErrorCode::InvalidInput);
+    assert_eq!(t.fails("page_translate", json!({"chapterId": "ch99"})).await, ErrorCode::NotFound);
+
+    t.start().await;
+    t.until_stopped().await;
+    assert_eq!(t.call("page_translate", page.clone()).await, true);
+    let now = t.call("reader_chapter", page.clone()).await;
+    assert_eq!(now["leftOut"], Value::Null);
+    assert!(now["paragraphs"].as_array().unwrap().iter().all(|p| p["text"].is_string()));
+    assert_eq!(t.fails("page_translate", page).await, ErrorCode::InvalidInput, "once is enough");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_can_be_stopped() {
+    let mut t = Test::new();
+    t.provider("good", 0).await;
+    let id = t.import(&[1]).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    t.start().await;
+    t.until_stopped().await;
+    t.provider("good", 5000).await;
+    // The model takes five seconds. Before the first request there is nothing to stop yet.
+    let stop = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            t.call("chunk_retry_stop", json!({})).await;
+        }
+    };
+    let done = tokio::select! {
+        done = t.call("page_translate", json!({"chapterId": "ch02"})) => Some(done),
+        () = stop => None,
+        () = tokio::time::sleep(Duration::from_secs(4)) => None,
+    };
+    assert_eq!(done, Some(json!(false)), "it does not wait for the model");
+    assert_eq!(t.call("reader_chapter", json!({"chapterId": "ch02"})).await["leftOut"], "chosen");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_shelf_says_what_is_running_and_takes_new_names() {
     let mut t = Test::new();
     t.provider("good", 20).await;

@@ -233,15 +233,46 @@ pub fn chapters_to_translate(db: &Connection) -> Result<Vec<ChapterRow>> {
     let mut q = db.prepare(
         "SELECT id,ordinal,source_title,extract_state FROM chapters WHERE left_out IS NULL ORDER BY ordinal=0, ordinal",
     )?;
-    let rows = q.query_map([], |r| {
-        Ok(ChapterRow {
-            id: r.get(0)?,
-            ordinal: r.get(1)?,
-            title: r.get(2)?,
-            extracted: matches!(r.get::<_, String>(3)?.as_str(), "done" | "skipped"),
-        })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    Ok(q.query_map([], chapter_row)?.collect::<rusqlite::Result<_>>()?)
+}
+
+fn chapter_row(r: &Row) -> rusqlite::Result<ChapterRow> {
+    Ok(ChapterRow {
+        id: r.get(0)?,
+        ordinal: r.get(1)?,
+        title: r.get(2)?,
+        extracted: matches!(r.get::<_, String>(3)?.as_str(), "done" | "skipped"),
+    })
+}
+
+/// One chapter, and why it is left out.
+pub fn chapter(db: &Connection, id: &str) -> Result<(ChapterRow, Option<LeftOut>)> {
+    db.query_row("SELECT id,ordinal,source_title,extract_state,left_out FROM chapters WHERE id=?1", [id], |r| {
+        Ok((chapter_row(r)?, r.get::<_, Option<String>>(4)?.map(|l| parse(&l)).transpose()?))
+    })
+    .optional()?
+    .ok_or_else(|| StoreError::NotFound(id.into()))
+}
+
+/// Makes a left-out page part of the book's translation, if it has any text by now.
+/// Otherwise it stays as it was. Only what a person left out can hold names to learn.
+pub fn take_in(tx: &Transaction, id: &str) -> Result<bool> {
+    // Scene breaks and known titles are filled in without the model, which is no translation yet.
+    let any = "SELECT EXISTS(SELECT 1 FROM paragraphs WHERE chapter_id=?1 AND translated_text IS NOT NULL AND text_origin<>'memory')
+        OR EXISTS(SELECT 1 FROM chunks WHERE chapter_id=?1 AND status NOT IN ('pending','translating','qa_failed_deterministic'))";
+    if !tx.query_row(any, [id], |r| r.get(0))? {
+        tx.execute("DELETE FROM chunks WHERE chapter_id=?1", [id])?;
+        tx.execute("UPDATE paragraphs SET translated_text=NULL, text_origin=NULL WHERE chapter_id=?1", [id])?;
+        return Ok(false);
+    }
+    tx.execute(
+        "UPDATE chapters SET extract_state=iif(left_out='chosen',extract_state,'skipped'), left_out=NULL
+         WHERE id=?1 AND left_out IS NOT NULL",
+        [id],
+    )?;
+    let half_done = "UPDATE chunks SET status='pending', attempt_id=NULL WHERE chapter_id=?1 AND status='translating'";
+    tx.execute(half_done, [id])?;
+    Ok(true)
 }
 
 // ---------------------------------------------------------------- paragraphs
@@ -286,11 +317,12 @@ pub fn chapter_paragraphs(db: &Connection, chapter: &str) -> Result<Vec<Paragrap
     Ok(q.query_map([chapter], paragraph)?.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Holds for what is translated, and not for pages that are left out.
+const TRANSLATED: &str = "chapter_id NOT IN (SELECT id FROM chapters WHERE left_out IS NOT NULL)";
+
 /// The text that is translated.
 pub fn all_paragraphs(db: &Connection) -> Result<Vec<ParagraphRow>> {
-    let mut q = db.prepare(&format!(
-        "{PARAGRAPH} WHERE chapter_id NOT IN (SELECT id FROM chapters WHERE left_out IS NOT NULL)"
-    ))?;
+    let mut q = db.prepare(&format!("{PARAGRAPH} WHERE {TRANSLATED}"))?;
     Ok(q.query_map([], paragraph)?.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -531,12 +563,26 @@ pub fn set_critic(tx: &Transaction, chunk: &str, state: CriticState) -> Result<(
     Ok(())
 }
 
-/// Puts back anything a crash or a cancel left half done.
+/// Puts back anything a crash or a cancel left half done. A left-out page may be in
+/// the middle of being translated on request, so it is not touched.
 pub fn recover(tx: &Transaction) -> Result<usize> {
-    let n = tx.execute("UPDATE chunks SET status='pending', attempt_id=NULL WHERE status='translating'", [])?;
+    let n = tx.execute(
+        &format!("UPDATE chunks SET status='pending', attempt_id=NULL WHERE status='translating' AND {TRANSLATED}"),
+        [],
+    )?;
     tx.execute("UPDATE chapters SET extract_state='pending' WHERE extract_state='running'", [])?;
     tx.execute("UPDATE jobs SET state='interrupted', updated_at=?1 WHERE state='running'", [now()])?;
     Ok(n)
+}
+
+/// Lets parts of one chapter run again that failed or were cut off.
+pub fn begin_again(tx: &Transaction, chapter: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE chunks SET status='pending', attempt_id=NULL
+         WHERE chapter_id=?1 AND status IN ('translating','qa_failed_deterministic')",
+        [chapter],
+    )?;
+    Ok(())
 }
 
 /// Lets failed chunks run again, for example with another model.
@@ -547,7 +593,9 @@ pub fn reset_failed(tx: &Transaction) -> Result<usize> {
 /// (finished or failed, total)
 pub fn progress(db: &Connection) -> Result<(u32, u32)> {
     Ok(db.query_row(
-        "SELECT coalesce(sum(status NOT IN ('pending','translating')),0), count(*) FROM chunks",
+        &format!(
+            "SELECT coalesce(sum(status NOT IN ('pending','translating')),0), count(*) FROM chunks WHERE {TRANSLATED}"
+        ),
         [],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?)
@@ -1178,13 +1226,16 @@ pub fn chapter_tree(db: &Connection) -> Result<Vec<ChapterNode>> {
     )?;
     let rows = q.query_map([], |r| {
         let id: String = r.get(0)?;
+        let left_out: Option<LeftOut> = r.get::<_, Option<String>>(4)?.map(|l| parse(&l)).transpose()?;
+        // A page that is being translated on request counts only once it is done.
+        let chunks = chunks.remove(&id).filter(|_| left_out.is_none()).unwrap_or_default();
         Ok(ChapterNode {
-            chunks: chunks.remove(&id).unwrap_or_default(),
+            chunks,
+            left_out,
             id,
             ordinal: r.get(1)?,
             title: r.get(2)?,
             translated_title: r.get::<_, Option<String>>(3)?.map(|t| plain_text(&t)),
-            left_out: r.get::<_, Option<String>>(4)?.map(|l| parse(&l)).transpose()?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

@@ -105,6 +105,9 @@ export interface Commands {
   /** Waits for the model and saves nothing. `null` when it has nothing certain to say. */
   note_draft: { args: { paragraphId: string; words: string }; result: string | null };
   chunk_retry: { args: { chunkIds: string[] }; result: number };
+  /** Translates a page that was left out, and then it is a chapter like any other. Waits for
+   *  the model; `false` if `chunk_retry_stop` ended it. */
+  page_translate: { args: { chapterId: string }; result: boolean };
   chunk_retry_stop: { args: {}; result: null };
   chunk_approve: { args: { chunkIds: string[] }; result: null };
   chunk_unapprove: { args: { chunkId: string }; result: null };

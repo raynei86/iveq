@@ -132,6 +132,8 @@ export const ZH_APP: Record<string, string> = {
   "Please write what should change.": "请写明要怎么改。",
   "Please mark fewer passages at once.": "一次选中的段落太多，请少选一些。",
   "Another passage is still being translated again.": "另一个段落正在重新翻译。",
+  "This page is already part of the translation.": "这一页已经在翻译范围内。",
+  "The model gave no usable text. Try again, or choose another model.": "模型没有给出可用的译文。请重试，或换一个模型。",
   "This term is no longer in the glossary.": "术语表中已没有这个词。",
   "This term is already in the glossary.": "术语表中已有这个词。",
   "Please approve or reject this suggestion.": "请通过或拒绝这条建议。",

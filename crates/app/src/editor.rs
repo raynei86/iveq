@@ -283,6 +283,23 @@ impl App {
         Ok(engine.retry(&chunks).await?.map_err(not_now)? as u32)
     }
 
+    /// Translates a page that was left out. `false` if the person stopped it.
+    pub(crate) async fn page_translate(&self, chapter: String) -> Result<bool, Fail> {
+        if self.current()?.store.read(|db| repo::chapter(db, &chapter))?.1.is_none() {
+            return Err(invalid("This page is already part of the translation."));
+        }
+        let (_, engine, _slot) = self.retry_engine().await?;
+        match engine.translate_page(&chapter).await? {
+            Ok(()) => Ok(true),
+            Err(Outcome::Cancelled) => Ok(false),
+            Err(Outcome::Finished { .. }) => {
+                let text = "The model gave no usable text. Try again, or choose another model.";
+                Err(Fail::new(ErrorCode::Internal, text))
+            }
+            Err(outcome) => Err(not_now(outcome)),
+        }
+    }
+
     /// New texts to compare and choose from, for whole passages or for some words in
     /// one. Passages without a new text are left out.
     pub(crate) async fn passage_redo(

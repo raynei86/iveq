@@ -398,6 +398,7 @@ impl App {
                 "note_remove" => json!(self.note_remove(arg(a, "id")?).await?),
                 "note_draft" => json!(self.note_draft(arg(a, "paragraphId")?, arg(a, "words")?).await?),
                 "chunk_retry" => json!(self.chunk_retry(arg(a, "chunkIds")?).await?),
+                "page_translate" => json!(self.page_translate(arg(a, "chapterId")?).await?),
                 "chunk_retry_stop" => json!(self.chunk_retry_stop()),
                 "chunk_approve" => json!(self.chunk_approve(arg(a, "chunkIds")?).await?),
                 "chunk_unapprove" => json!(self.chunk_unapprove(arg(a, "chunkId")?).await?),

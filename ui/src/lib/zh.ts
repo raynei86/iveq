@@ -44,7 +44,9 @@ export const ZH = {
   "Original language": "原文语言", "Choose a language": "选择语言", "Translate into": "译成", "cannot be changed later": "之后无法更改",
   "Untick anything you don't need, such as adverts. It stays in the original language, and you can still translate it later.": "不需要翻译的部分（例如广告）可以取消勾选，这些部分会保留原文，之后仍可翻译。",
   "iveq has unticked pages that are not part of the story.": "不属于正文的页面已自动取消勾选。",
-  "Title page": "扉页", "Contents": "目录", "Copyright": "版权信息", "Credits": "制作信息", "About the author": "作者介绍", "Left out": "保留原文",
+  "Title page": "扉页", "Contents": "目录", "Copyright": "版权信息", "Credits": "制作信息", "About the author": "作者介绍", "Left out": "保留原文", "left out": "保留原文",
+  "This page was left in the original language.": "这一页保留了原文，没有翻译。", "Translate this page": "翻译这一页", "Translating this page…": "正在翻译这一页…",
+  "You can translate it once the translation of the book has begun.": "开始翻译本书后，就可以翻译这一页。",
   "Add to my books": "加入书架",
   // Translation service
   "OpenCode": "OpenCode", "DeepSeek": "DeepSeek", "Ollama": "Ollama",
