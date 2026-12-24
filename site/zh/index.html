@@ -3,98 +3,110 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>iveq：用中文读日文、韩文小说</title>
-<meta name="description" content="免费的桌面软件，用 AI 模型翻译整本小说，并保存为 EPUB。">
+<title>iveq：读那些还没有中译本的小说</title>
+<meta name="description" content="免费的桌面软件，用 AI 模型翻译日文、韩文小说，最后由你定稿。">
 <link rel="icon" href="../icon.png">
 <link rel="stylesheet" href="../style.css">
 <script src="../main.js" defer></script>
 </head>
 <body>
 <header class="cover">
-  <div class="wrap">
-    <nav>
-      <a class="name" href="./"><img src="../icon.png" width="32" height="32" alt="">iveq</a>
-      <a href="../" lang="en" hreflang="en">English</a>
-      <a href="https://github.com/raynei86/iveq">GitHub</a>
-    </nav>
-    <div class="hero">
-      <h1>用自己的语言，读日文、中文和韩文小说。</h1>
-      <p>iveq 是一款桌面软件，用 AI 模型翻译整本小说，译好后可保存为 EPUB。译名由你决定，可能有错的地方会指给你看，你改过的内容绝不会被覆盖。</p>
-      <div class="actions">
-        <a class="button" id="main-download" href="#download" data-windows="下载 Windows 版" data-mac="下载 Mac 版（试验版）" data-linux="下载 Linux 版" data-phone="仅支持电脑">下载 iveq</a>
-        <small>免费开源，支持 Windows、Linux 和 Mac。</small>
-      </div>
+  <nav class="wrap">
+    <a class="name" href="./"><img src="../icon.png" width="30" height="30" alt="">iveq</a>
+    <a href="../" lang="en" hreflang="en">English</a>
+    <a href="https://github.com/raynei86/iveq">GitHub</a>
+  </nav>
+  <div class="wrap front">
+    <div>
+      <h1>那些还没有中译本的小说，现在就能读。</h1>
+      <p>iveq 是一款桌面软件，用 AI 模型把整本日文或韩文小说译成中文，最后由你定稿。</p>
+    </div>
+    <p class="first-line" lang="ja" title="“我做了这样一个梦。”——《梦十夜》开篇">こんな夢を見た。</p>
+  </div>
+  <div class="obi">
+    <div class="wrap">
+      <a class="button" id="main-download" href="#download" data-windows="下载 Windows 版" data-mac="下载 Mac 版（试验版）" data-linux="下载 Linux 版" data-phone="仅支持电脑">下载 iveq</a>
+      <p>免费开源，支持 Windows、Linux 和 Mac。</p>
     </div>
   </div>
 </header>
-<main class="wrap">
-  <figure class="sample">
-    <picture>
-      <source media="(max-width: 40rem)" srcset="../images/zh-editor-flag.png">
-      <img src="../images/zh-editor.png" width="2200" height="1520" alt="编辑模式：左边是日文原文，右边是中文译文。一处标着“意思有误”，附有修改建议，以及“采用这段译文”和“没有问题”两个按钮。">
-    </picture>
-    <figcaption>iveq 的编辑模式。AI 复查时发现“夢中”被误译成了“梦游”，改不改由你决定。节选自夏目漱石《梦十夜》（公版作品，原文来自<a href="https://www.aozora.gr.jp/cards/000148/card799.html">青空文库</a>），由 iveq 使用 DeepSeek 翻译。</figcaption>
-  </figure>
 
-  <section>
-    <h2>最后由你拍板</h2>
-    <p>AI 模型擅长翻译，但不能全盘交给它。所以 iveq 只让它做非它不可的事，能精确检查的交给程序，需要拿主意的交给你。</p>
-    <div class="roles">
-      <div><h3>程序负责检查</h3><ul><li>保护原书的格式和插图</li><li>找出漏译、格式损坏、残留原文和译名不统一</li><li>一次改掉全书里的某个译名</li></ul></div>
-      <div><h3>AI 负责起草</h3><ul><li>参照术语表和前情逐段翻译</li><li>提出人名和术语的译法</li><li>对照原文复查并给出修改建议（可以关闭）</li></ul></div>
-      <div><h3>你来决定</h3><ul><li>人名和术语怎么译</li><li>采纳建议，还是自己改</li><li>哪一部分算通过：没有你的操作，任何内容都不会标为通过</li></ul></div>
-    </div>
-    <p>在编辑模式中，复查结果只作为建议。如果只想阅读，iveq 会对发现的严重错误尝试修改一次，仍拿不准的地方标为存疑。</p>
-    <div class="shot">
-      <div class="words"><h3>拿不准的先问你</h3><p>第一章译完后，iveq 会问你人名和术语怎么译。拿不准的可以跳过，没有回答的译名不会算作已确认。续读系列作品时，添加前几卷的中文版，核对从中找到的译名即可。</p></div>
+<main>
+  <article class="wrap">
+    <h2>是梦游，还是发狂</h2>
+    <p>夏目漱石《梦十夜》的第三夜，一个男人背着自己的孩子走在夜里的田间。孩子瞎了眼，说话却像个大人。雨下起来，路越来越暗，漱石写道：他“ほとんど夢中である”。</p>
+    <p>初稿把这个“夢中”读成了梦。在一本写梦的书里，这样的错太容易犯了。</p>
+    <blockquote>
+      <p class="source" lang="ja">ほとんど夢中である。</p>
+      <p class="proof">我几乎<del>像在梦游</del><ins>要发狂了</ins>。</p>
+    </blockquote>
+    <p>译完之后，iveq 会让模型对照原文再读一遍。这一遍发现了问题，也给出了改法，但没有替你改。在编辑模式里，改还是不改，由你决定。</p>
+    <figure>
+      <picture>
+        <source media="(max-width: 40rem)" srcset="../images/zh-editor-flag.png">
+        <img src="../images/zh-editor.png" width="2200" height="1520" loading="lazy" alt="编辑模式：左边是日文原文，右边是中文译文。一处标着“意思有误”，附有修改建议，以及“采用这段译文”和“没有问题”两个按钮。">
+      </picture>
+      <figcaption>同一句话在 iveq 编辑模式中的样子，由 DeepSeek 翻译。</figcaption>
+    </figure>
+  </article>
+
+  <section class="wrap">
+    <h2>三种分工</h2>
+    <p>模型能把一句话译得很漂亮，却漏掉下一句。所以 iveq 只把非它不可的事交给它。</p>
+    <dl>
+      <dt>程序清点。</dt>
+      <dd>保护原书的格式和插图；发现漏掉的段落、没译的日文、前后写法不一的名字。</dd>
+      <dt>模型起草。</dt>
+      <dd>参照术语表和前情翻译，提出人名的译法，再对照原文挑自己的毛病。这第二遍可以关掉。</dd>
+      <dt>你来定稿。</dt>
+      <dd>名字怎么写，建议对不对，哪一部分算完成，都由你说了算。没有你的操作，任何内容都不会标为通过；你改过的文字也绝不会被覆盖。</dd>
+    </dl>
+  </section>
+
+  <section class="wrap">
+    <h2>怎么称呼他们</h2>
+    <p>一个人物在第九章换了名字，读者眼里就换了一个人。第一章译完后，iveq 会问你人名和术语怎么译。知道的就回答，拿不准的跳过，跳过的不算确认。如果是系列作品，把前几卷的中文版交给它，它会先去那里找。</p>
+    <figure>
       <img src="../images/zh-questions.png" width="2200" height="1520" loading="lazy" alt="人名和术语的问题列表，每项可以采用建议、修改或跳过">
-    </div>
+      <figcaption>读完前几夜之后的提问。</figcaption>
+    </figure>
   </section>
 
-  <section>
-    <h2>只想阅读也可以</h2>
-    <p>打开 EPUB、TXT 或 HTML 文件即可开始阅读，iveq 会提前译好后面的章节。日文、韩文和中文可以译成英文，日文和韩文也可以译成简体中文。不支持带 DRM 保护的书。</p>
-    <div class="shot">
-      <div class="words"><h3>原文一点就能看</h3><p>点开任意一段就能对照原文。觉得哪里不对，说明问题，iveq 会重新翻译。</p></div>
+  <section class="wrap">
+    <h2>只是读，也很好</h2>
+    <p>什么都不改也可以。打开书，iveq 会走在你前面一点，边读边译。遇到严重的错误，它会试着改一次，仍拿不准的地方标为存疑。每一段下面都藏着原文，点一下就能看到。读着不对劲，告诉它就好。</p>
+    <figure>
       <img src="../images/zh-reader.png" width="2200" height="1520" loading="lazy" alt="阅读模式：一段中文译文下方显示着日文原文">
-    </div>
-    <p>译文仍会有错，也不是每处错误都能查出来。目前的测试主要是用 DeepSeek 翻译日文小说。已知问题见<a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">更新日志</a>（英文）。</p>
+      <figcaption>展开了原文的一段。</figcaption>
+    </figure>
   </section>
 
-  <section>
-    <h2>选择 AI 模型</h2>
-    <p>iveq 本身免费，但翻译需要 AI 模型。第一次翻译时，从下面两种里选一种。</p>
-    <div class="scroll"><table>
-      <thead><tr><th>模型在哪里运行</th><th>费用</th><th>说明</th></tr></thead>
-      <tbody>
-        <tr><th>在线服务：OpenCode、DeepSeek，或其他兼容 OpenAI API 的服务</th><td>按服务商的价格付费</td><td>需要自己的 API 密钥。比大多数电脑本地运行更快、译得更好。</td></tr>
-        <tr><th>本地（你的电脑上）</th><td>免费</td><td>iveq 会按你的硬件推荐 Gemma 4 模型，并自动下载、运行。也可以用自己的 .gguf 文件或 Ollama。</td></tr>
-      </tbody>
-    </table></div>
-    <p>费用参考：一部 29.3 万字的日文作品，用 DeepSeek 翻译需一到两个小时，非高峰时段花费 1.22 美元，高峰时段 2.79 美元（<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">详情</a>，英文）。</p>
+  <section class="wrap back">
+    <h2>开始之前</h2>
+    <p>准备一本 EPUB、TXT 或 HTML 格式、不带 DRM 的书。日文和韩文可以译成简体中文，日文、韩文和中文可以译成英文。读完带走一个 EPUB。</p>
+    <p>还需要一个模型。用在线服务（DeepSeek、OpenCode，或其他兼容 OpenAI API 的服务）速度快：一部 29.3 万字的日文小说，用 DeepSeek 译了一到两个小时，非高峰时段花费 1.22 美元，高峰时段 2.79 美元（<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">详情</a>，英文）。也可以在自己的电脑上运行模型，不花钱，只是慢一些；iveq 会推荐合适的模型并装好。</p>
+    <p>书留在你的电脑上。使用在线服务时，待翻译的文字只会发给该服务。</p>
+    <p>译文仍会有错，也不是每处错误都能查出来。目前的测试主要是用 DeepSeek 翻译日文小说，已知问题见<a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">更新日志</a>（英文）。</p>
   </section>
 
-  <section id="download">
-    <h2>下载</h2>
+  <section class="wrap back" id="download">
+    <h2>下载 iveq</h2>
     <ul class="downloads">
       <li><strong>Windows</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="exe">安装程序（.exe）</a></span></li>
       <li><strong>Linux (x86-64)</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="rpm">.rpm（Fedora、openSUSE）</a><br><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="deb">.deb（Debian、Ubuntu）</a><br><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="appimage">.AppImage（其他发行版）</a></span></li>
-      <li><strong>Mac（试验版）</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="dmg">.dmg（Apple 芯片，macOS 13 或更高版本）</a><br>测试远少于 Windows 和 Linux 版，还没有人用它译完过一整本书。</span></li>
+      <li><strong>Mac（试验版）</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="dmg">.dmg（Apple 芯片，macOS 13 或更高版本）</a><br>测试远少于其他版本，还没有人用它译完过一整本书。</span></li>
     </ul>
-    <p>也可以查看<a href="https://github.com/raynei86/iveq/releases/latest">最新版本的全部文件</a>。Intel 芯片的 Mac 需要<a href="https://github.com/raynei86/iveq#build-from-source">从源码构建</a>。</p>
-    <h3 style="margin-top:2rem">第一次打开时</h3>
-    <p>iveq 没有购买开发者签名证书，系统可能会弹出警告。</p>
+    <p>也可以查看<a href="https://github.com/raynei86/iveq/releases/latest">最新版本的全部文件</a>；Intel 芯片的 Mac 需要<a href="https://github.com/raynei86/iveq#build-from-source">从源码构建</a>。</p>
+    <p>iveq 没有购买开发者签名证书，第一次打开时系统可能会拦一下。</p>
     <details><summary>Windows 提示发布者未知</summary><p>点“更多信息”，再点“仍要运行”。</p></details>
     <details><summary>Mac 不让打开 iveq</summary><p>打开“系统设置”→“隐私与安全性”，找到关于 iveq 的提示，点“仍要打开”。更新后可能需要再操作一次。</p></details>
     <details><summary>AppImage 打不开</summary><p>在文件属性中允许执行，或运行 chmod +x。</p></details>
   </section>
 
-  <section>
-    <h2>书留在你自己手里</h2>
-    <p>书保存在你的电脑上。使用在线服务时，待翻译的文字只会发给该服务。iveq 每天向 GitHub 查询一次有没有新版本，查询不包含你或书的任何信息。API 密钥保存在系统的密码管理器中，也可以选择只保留到关闭 iveq 为止。</p>
-  </section>
-
-  <footer><a href="https://github.com/raynei86/iveq">源代码</a>、<a href="https://github.com/raynei86/iveq/issues">反馈问题</a>、<a href="https://github.com/raynei86/iveq/blob/master/LICENSE">MIT 许可证</a>。请尊重所译书籍的版权。</footer>
+  <footer class="wrap">
+    <p>本页引用和展示的文字出自《梦十夜》（1908 年），作品已进入公版领域；日文原文来自<a href="https://www.aozora.gr.jp/cards/000148/card799.html">青空文库</a>。</p>
+    <p><a href="https://github.com/raynei86/iveq">源代码</a>、<a href="https://github.com/raynei86/iveq/issues">反馈问题</a>、<a href="https://github.com/raynei86/iveq/blob/master/LICENSE">MIT 许可证</a>。请尊重所译书籍的版权。</p>
+  </footer>
 </main>
 </body>
 </html>

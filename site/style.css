@@ -1,79 +1,81 @@
-/* The colours of the app and its icon. Proofreader's red marks what is yours to decide. */
+/* A book: an indigo cover with its paper band, then pages. Proofreader's red marks
+   what is yours to decide. */
 :root {
   color-scheme: light dark;
   --cover: light-dark(#23395c, #1a2a45);
   --on-cover: #f3f1e9;
-  --on-cover-soft: #bcc7da;
-  --paper: light-dark(#eef1f2, #161b22);
-  --page: light-dark(#fdfdfc, #1d242d);
-  --ink: light-dark(#1b2530, #dde3e8);
+  --on-cover-soft: #c3cde0;
+  --paper: light-dark(#f7f8f7, #171c23);
+  --band: light-dark(#e4e9ea, #222a35);
+  --ink: light-dark(#1b2530, #d9dfe5);
   --soft: light-dark(#53616d, #9aa7b3);
-  --line: light-dark(#d2dade, #323c47);
+  --line: light-dark(#cfd7db, #333e49);
   --link: light-dark(#29487d, #a9c1ec);
   --mark: light-dark(#b3362c, #f08a7e);
   --book: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "TeX Gyre Pagella", Georgia, serif;
-  --title: var(--book);
+  --ja: "Yu Mincho", YuMincho, "Hiragino Mincho ProN", "Noto Serif CJK JP", "Source Han Serif JP", serif;
   --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  font: 17px/1.65 var(--ui);
+  font: 1.125rem/1.7 var(--book);
   color: var(--ink);
   background: var(--paper);
 }
-:root:lang(zh) { --title: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", serif; --book: var(--title); line-height: 1.8; }
-h1:lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }
+:root:lang(zh) { --book: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", serif; font-size: 1.0625rem; line-height: 2; }
 * { box-sizing: border-box; }
 body { margin: 0; }
-h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
-h1, h2, h3 { font-family: var(--title); font-weight: 600; line-height: 1.2; text-wrap: balance; }
-h2 { font-size: 2rem; }
-h3 { font-size: 1.25rem; }
+h1, h2, p, dl, dd, ul, figure, blockquote { margin: 0; padding: 0; }
+h1, h2 { font-weight: 400; line-height: 1.25; text-wrap: balance; }
+h1:lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }
+h2 { font-size: 2rem; margin-bottom: 1.4rem; }
 a { color: var(--link); text-underline-offset: 3px; }
 img { display: block; max-width: 100%; height: auto; }
-:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
-.wrap { width: min(68rem, 100% - 2.5rem); margin-inline: auto; }
+:focus-visible { outline: 2px solid var(--mark); outline-offset: 3px; }
+.wrap { width: min(38rem, 100% - 3rem); margin-inline: auto; }
 
-.cover { background: var(--cover); color: var(--on-cover); padding-bottom: 11rem; }
-.cover a { color: inherit; }
+.cover { background: var(--cover); color: var(--on-cover); }
+.cover nav a { color: inherit; }
 .cover :focus-visible { outline-color: var(--on-cover); }
-nav { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.1rem; }
-nav .name { display: flex; align-items: center; gap: .6rem; margin-right: auto; font: 600 1.35rem var(--book); text-decoration: none; }
+nav, .front, .obi .wrap { width: min(58rem, 100% - 3rem); }
+nav { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.2rem; font: .95rem var(--ui); }
+nav .name { display: flex; align-items: center; gap: .6rem; margin-right: auto; font: 1.4rem var(--book); text-decoration: none; }
 nav img { border-radius: 7px; box-shadow: 0 0 0 1px #ffffff40; }
-.hero { padding-top: 3.5rem; }
-h1 { font-size: clamp(2.1rem, 5.5vw, 3.7rem); max-width: 17em; }
-.hero p { margin-top: 1.1rem; max-width: 36em; color: var(--on-cover-soft); }
-.hero .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 1.8rem; }
-.button { display: inline-block; padding: .7rem 1.4rem; border-radius: 6px; background: var(--on-cover); font-weight: 600; text-decoration: none; }
-.cover .button { color: #1a2a45; }
-.hero small { font-size: .9rem; color: var(--on-cover-soft); }
+.front { display: flex; justify-content: space-between; align-items: center; gap: 3rem; min-height: 27rem; padding-block: 3rem; }
+h1 { font-size: clamp(2.3rem, 5.5vw, 3.8rem); max-width: 12em; }
+.front div p { margin-top: 1.6rem; max-width: 27em; color: var(--on-cover-soft); }
+/* The first line of the story quoted below, set as the Japanese book would have it. */
+.first-line { writing-mode: vertical-rl; font: 2.1rem/1 var(--ja); letter-spacing: .25em; border-left: 1px solid #ffffff38; padding-left: 1.4rem; }
+.obi { background: var(--band); color: var(--ink); padding-block: 1.4rem; }
+.obi .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.8rem; }
+.button { padding: .65rem 1.5rem; border-radius: 3px; background: #23395c; color: #f3f1e9; font: 600 1rem var(--ui); text-decoration: none; }
+.obi .button { color: #f3f1e9; }
+.obi p { font-size: .95rem; }
 
-/* The app itself, overlapping the cover. */
-figure { margin: 0; }
-.sample { margin-top: -8rem; }
-.sample img { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--page); box-shadow: 0 22px 40px -22px #0d152499; }
-figcaption { margin-top: 1rem; font-size: .9rem; color: var(--soft); }
+article, section { padding-top: 6.5rem; }
+article > p + p, section > p + p { margin-top: 1.1rem; }
+blockquote { margin-block: 2.8rem; text-align: center; }
+.source { font: 1rem/2 var(--ja); color: var(--soft); }
+.proof { margin-top: .6rem; font-size: clamp(1.6rem, 4.5vw, 2.2rem); line-height: 1.6; text-wrap: balance; }
+del { color: var(--mark); text-decoration-thickness: 2px; }
+ins { text-decoration: none; border-bottom: 2px solid var(--mark); margin-left: .2em; }
+blockquote + p { margin-top: 0; }
+/* Plates are wider than the text, as in a book with pictures. */
+figure { width: min(58rem, 100vw - 3rem); margin-top: 3rem; margin-left: 50%; translate: -50% 0; }
+figure img { width: 100%; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 18px 36px -26px #0d152499; }
+figcaption { margin-top: .9rem; text-align: center; font-size: .9rem; color: var(--soft); }
+dl { margin-top: 2rem; }
+dt { font-size: 1.3rem; }
+dd { margin-bottom: 1.8rem; }
 
-section { padding-top: 6rem; }
-section > p, .words p { margin-top: .9rem; max-width: 38em; }
-.shot { display: grid; grid-template-columns: 2fr 3fr; gap: 2.5rem; align-items: center; margin-top: 2.5rem; }
-.shot img { border: 1px solid var(--line); border-radius: 8px; }
-.roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; margin-top: 2rem; }
-.roles div { border-top: 2px solid var(--line); padding-top: 1rem; }
-/* Yours is the column that counts. */
-.roles div:last-child { border-top-color: var(--mark); }
-.roles ul { margin-top: .6rem; padding-left: 1.1rem; }
-.roles li { margin-bottom: .5rem; }
-.scroll { overflow-x: auto; margin-top: 1.5rem; }
-table { border-collapse: collapse; width: 100%; background: var(--page); }
-th, td { padding: .8rem 1rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
-thead th { font-weight: 600; }
-.downloads { list-style: none; margin-top: 1.5rem; border-top: 1px solid var(--line); }
-.downloads li { display: grid; grid-template-columns: 12rem 1fr; gap: .3rem 1.5rem; padding-block: 1rem; border-bottom: 1px solid var(--line); }
-details { margin-top: .8rem; max-width: 40em; }
-summary { cursor: pointer; font-weight: 600; }
-details > * + * { margin-top: .6rem; }
-footer { margin-top: 6rem; padding-block: 2rem 3rem; border-top: 1px solid var(--line); font-size: .9rem; color: var(--soft); }
+/* The back of the book: smaller, for looking things up. */
+.back { font-size: .95rem; }
+.downloads { list-style: none; border-top: 1px solid var(--line); margin-bottom: 1.2rem; }
+.downloads li { display: grid; grid-template-columns: 11rem 1fr; gap: .2rem 1.5rem; padding-block: .9rem; border-bottom: 1px solid var(--line); }
+details { margin-top: .7rem; }
+summary { cursor: pointer; }
+footer { margin-top: 6.5rem; padding-block: 2rem 3rem; border-top: 1px solid var(--line); font-size: .85rem; color: var(--soft); text-align: center; }
+footer p + p { margin-top: .5rem; }
 
-@media (max-width: 52rem) {
-  .roles { grid-template-columns: 1fr; }
-  .shot { grid-template-columns: 1fr; gap: 1.2rem; }
+@media (max-width: 40rem) {
+  .front { gap: 1.2rem; min-height: 0; align-items: flex-start; }
+  .first-line { font-size: 1.3rem; padding-left: .8rem; }
   .downloads li { grid-template-columns: 1fr; }
 }

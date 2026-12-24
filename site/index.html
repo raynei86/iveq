@@ -3,98 +3,110 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>iveq: read Japanese, Chinese and Korean novels in your own language</title>
-<meta name="description" content="A free desktop app that translates whole novels with an AI model and saves them as EPUBs.">
+<title>iveq: for the novels that have not reached your language</title>
+<meta name="description" content="A free desktop app that translates Japanese, Chinese and Korean novels with an AI model, and leaves the last word to you.">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 <script src="main.js" defer></script>
 </head>
 <body>
 <header class="cover">
-  <div class="wrap">
-    <nav>
-      <a class="name" href="./"><img src="icon.png" width="32" height="32" alt="">iveq</a>
-      <a href="zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
-      <a href="https://github.com/raynei86/iveq">GitHub</a>
-    </nav>
-    <div class="hero">
-      <h1>Read Japanese, Chinese and Korean novels in your own language.</h1>
-      <p>iveq is a desktop app that translates a whole novel with an AI model and saves it as an EPUB. You decide how names are written, it shows you what may be wrong, and your corrections are never overwritten.</p>
-      <div class="actions">
-        <a class="button" id="main-download" href="#download" data-windows="Download for Windows" data-mac="Download for Mac (experimental)" data-linux="Download for Linux" data-phone="For computers only">Download iveq</a>
-        <small>Free and open source. Windows, Linux and Mac.</small>
-      </div>
+  <nav class="wrap">
+    <a class="name" href="./"><img src="icon.png" width="30" height="30" alt="">iveq</a>
+    <a href="zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+    <a href="https://github.com/raynei86/iveq">GitHub</a>
+  </nav>
+  <div class="wrap front">
+    <div>
+      <h1>For the novels that haven't reached your language yet.</h1>
+      <p>iveq translates a whole Japanese, Chinese or Korean novel with an AI model, on your desktop, and leaves the last word to you.</p>
+    </div>
+    <p class="first-line" lang="ja" title="“I had this dream.” The first line of Ten Nights of Dreams">こんな夢を見た。</p>
+  </div>
+  <div class="obi">
+    <div class="wrap">
+      <a class="button" id="main-download" href="#download" data-windows="Download for Windows" data-mac="Download for Mac (experimental)" data-linux="Download for Linux" data-phone="For computers only">Download iveq</a>
+      <p>Free and open source, for Windows, Linux and Mac.</p>
     </div>
   </div>
 </header>
-<main class="wrap">
-  <figure class="sample">
-    <picture>
-      <source media="(max-width: 40rem)" srcset="images/editor-flag.png">
-      <img src="images/editor.png" width="2480" height="1714" alt="The Editor view: Japanese on the left, English on the right. A passage is marked “Wrong meaning”, with a suggested correction and the buttons “Use this text” and “It is fine as it is”.">
-    </picture>
-    <figcaption>The Editor in iveq. A second AI pass questioned “about six” where the original says six, and the person reading decides. From Natsume Sōseki's <i>Ten Nights of Dreams</i> (public domain, text from <a href="https://www.aozora.gr.jp/cards/000148/card799.html">Aozora Bunko</a>), translated by iveq with DeepSeek.</figcaption>
-  </figure>
 
-  <section>
-    <h2>You have the last word</h2>
-    <p>An AI model is good at translating but should not be trusted on its own. So iveq gives it only the work that needs it, leaves what can be checked exactly to ordinary code, and brings the decisions to you.</p>
-    <div class="roles">
-      <div><h3>Code checks</h3><ul><li>Protects the book's formatting and pictures</li><li>Finds missing text, broken formatting, untranslated words and names written differently</li><li>Renames a name everywhere at once</li></ul></div>
-      <div><h3>The AI model drafts</h3><ul><li>Translates, with your glossary and the story so far</li><li>Proposes how names and terms are written</li><li>Compares the result with the original and suggests corrections (you can turn this off)</li></ul></div>
-      <div><h3>You decide</h3><ul><li>How names and terms are written</li><li>Whether to take a suggestion, or write your own</li><li>When a part is approved: nothing is marked approved without you</li></ul></div>
-    </div>
-    <p>In the Editor, the second pass only suggests. If you just want to read, iveq tries once to fix a serious mistake it finds, and marks what it is still unsure of.</p>
-    <div class="shot">
-      <div class="words"><h3>It asks before it assumes</h3><p>After the first chapter, iveq asks how names and terms should be written. Skip what you are unsure of: unanswered names stay unconfirmed. For a series, add the earlier volumes and check the names it finds in them.</p></div>
+<main>
+  <article class="wrap">
+    <h2>A child of six</h2>
+    <p>The third of Natsume Sōseki's <i>Ten Nights of Dreams</i> opens with a man walking through the fields at night, his own child on his back. The child has gone blind, and talks like a grown man. Sōseki is exact about one thing: the child is six.</p>
+    <p>The draft was not.</p>
+    <blockquote>
+      <p class="source" lang="ja">六つになる子供を負ってる。</p>
+      <p class="proof">I was carrying a child of <del>about</del> six on my back.</p>
+    </blockquote>
+    <p>iveq has the model read its own work a second time, against the original. That reading caught the extra word and proposed striking it. It did not strike it. In the Editor, that is for you to do, or to refuse.</p>
+    <figure>
+      <picture>
+        <source media="(max-width: 40rem)" srcset="images/editor-flag.png">
+        <img src="images/editor.png" width="2480" height="1714" loading="lazy" alt="The Editor view: Japanese on the left, English on the right. A passage is marked “Wrong meaning”, with a suggested correction and the buttons “Use this text” and “It is fine as it is”.">
+      </picture>
+      <figcaption>The same sentence in iveq's Editor, translated with DeepSeek.</figcaption>
+    </figure>
+  </article>
+
+  <section class="wrap">
+    <h2>Three kinds of work</h2>
+    <p>A model can turn a sentence gracefully and still drop the one after it. So iveq asks it only for what needs a model.</p>
+    <dl>
+      <dt>Code keeps count.</dt>
+      <dd>It guards the book's formatting and pictures. It notices a missing paragraph, a word left in Japanese, a name that has changed its spelling.</dd>
+      <dt>The model drafts.</dt>
+      <dd>It translates with your glossary and the story so far beside it, proposes how names might be written, and questions its own draft. You can turn that second reading off.</dd>
+      <dt>You decide.</dt>
+      <dd>How a name is written, whether a suggestion is right, when a part is finished. Nothing is marked approved without you, and what you have rewritten is never overwritten.</dd>
+    </dl>
+  </section>
+
+  <section class="wrap">
+    <h2>What to call them</h2>
+    <p>A character renamed in chapter nine is a different person to the reader. After the first chapter, iveq asks how names and terms should be written. Answer what you know and skip the rest; a skipped name stays unconfirmed. If the book is part of a series, give it the earlier volumes and it will look there first.</p>
+    <figure>
       <img src="images/questions.png" width="2200" height="1520" loading="lazy" alt="A list of questions about names and terms, each with a suggestion to keep, change or skip">
-    </div>
+      <figcaption>Questions after the first night.</figcaption>
+    </figure>
   </section>
 
-  <section>
-    <h2>Or just read</h2>
-    <p>Open an EPUB, TXT or HTML file and start reading while iveq translates the chapters ahead of you. Japanese, Korean and Chinese go into English; Japanese and Korean also go into Simplified Chinese. DRM-protected books are not supported.</p>
-    <div class="shot">
-      <div class="words"><h3>The original is one click away</h3><p>Open any passage to see the original. If something is off, say what, and iveq translates it again.</p></div>
+  <section class="wrap">
+    <h2>Or simply read</h2>
+    <p>You need not edit anything. Open the book, and iveq translates a little ahead of you. If a serious mistake turns up it tries once to fix it, and marks what it is still unsure of. The original sits under every passage, a click away. When something sounds wrong, say so.</p>
+    <figure>
       <img src="images/reader.png" width="2200" height="1520" loading="lazy" alt="The Reader view, with the Japanese original shown under one English passage">
-    </div>
-    <p>Translations still contain mistakes, and not all of them are caught. Most testing so far was on Japanese novels with DeepSeek. Known limits are listed in the <a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">changelog</a>.</p>
+      <figcaption>One passage, with its original open.</figcaption>
+    </figure>
   </section>
 
-  <section>
-    <h2>Choose an AI model</h2>
-    <p>iveq is free, but it needs a model to translate with. You choose one of these when you translate your first book.</p>
-    <div class="scroll"><table>
-      <thead><tr><th>Where the model runs</th><th>What it costs</th><th>Good to know</th></tr></thead>
-      <tbody>
-        <tr><th>An online service: OpenCode, DeepSeek, or any that works like the OpenAI API</th><td>You pay the service</td><td>Needs your own API key. Better and faster than most computers can manage.</td></tr>
-        <tr><th>Your own computer</th><td>Free</td><td>iveq recommends a Gemma 4 model for your hardware, then downloads and runs it. You can also use your own .gguf file or Ollama.</td></tr>
-      </tbody>
-    </table></div>
-    <p>As a guide, a Japanese text of 293,000 characters took one to two hours with DeepSeek and cost $1.22 off-peak and $2.79 at peak prices (<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">details</a>).</p>
+  <section class="wrap back">
+    <h2>Before you begin</h2>
+    <p>Bring a book as an EPUB, TXT or HTML file, without DRM. Japanese, Korean and Chinese go into English; Japanese and Korean also go into Simplified Chinese. You take away an EPUB.</p>
+    <p>You also need a model. An online service such as DeepSeek or OpenCode, or any that works like the OpenAI API, is quick: a novel of 293,000 Japanese characters took one to two hours with DeepSeek and cost $1.22 off-peak, $2.79 at peak (<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">details</a>). You can also run a model on your own computer for nothing, more slowly; iveq recommends one and sets it up.</p>
+    <p>Your books stay on your computer. With an online service, the text being translated goes to that service and nowhere else.</p>
+    <p>Translations still contain mistakes, and not all of them are caught. Most testing so far was on Japanese novels with DeepSeek; the <a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">changelog</a> lists what is known.</p>
   </section>
 
-  <section id="download">
-    <h2>Download</h2>
+  <section class="wrap back" id="download">
+    <h2>Get iveq</h2>
     <ul class="downloads">
       <li><strong>Windows</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="exe">Installer (.exe)</a></span></li>
       <li><strong>Linux (x86-64)</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="rpm">.rpm for Fedora and openSUSE</a><br><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="deb">.deb for Debian and Ubuntu</a><br><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="appimage">.AppImage for other systems</a></span></li>
-      <li><strong>Mac, experimental</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="dmg">.dmg for Apple silicon, macOS 13 or later</a><br>Much less tested than the Windows and Linux versions. Nobody has used it for a whole book yet.</span></li>
+      <li><strong>Mac, experimental</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="dmg">.dmg for Apple silicon, macOS 13 or later</a><br>Much less tested than the others. Nobody has used it for a whole book yet.</span></li>
     </ul>
-    <p>See <a href="https://github.com/raynei86/iveq/releases/latest">all files of the latest version</a>. For an Intel Mac, you can <a href="https://github.com/raynei86/iveq#build-from-source">build iveq from source</a>.</p>
-    <h3 style="margin-top:2rem">The first time you open it</h3>
-    <p>iveq is not signed with a paid developer certificate, so your system may warn you.</p>
+    <p>There are also <a href="https://github.com/raynei86/iveq/releases/latest">all files of the latest version</a>, and for an Intel Mac you can <a href="https://github.com/raynei86/iveq#build-from-source">build iveq from source</a>.</p>
+    <p>iveq is not signed with a paid developer certificate, so your system may object the first time.</p>
     <details><summary>Windows says the publisher is unknown</summary><p>Choose "More info", then "Run anyway".</p></details>
     <details><summary>The Mac refuses to open iveq</summary><p>Go to System Settings, then Privacy &amp; Security, scroll to the message about iveq and choose "Open Anyway". You may have to do this again after an update.</p></details>
     <details><summary>The AppImage does not start</summary><p>Allow it to run in the file's properties, or with chmod +x.</p></details>
   </section>
 
-  <section>
-    <h2>Your books stay with you</h2>
-    <p>Books are kept on your computer. With an online service, the text being translated is sent to that service and nowhere else. iveq asks GitHub once a day whether there is a newer version, which sends nothing about you or your books. API keys are kept in your system's password store, or only until you close iveq if you prefer.</p>
-  </section>
-
-  <footer><a href="https://github.com/raynei86/iveq">Source code</a>, <a href="https://github.com/raynei86/iveq/issues">report a problem</a>, <a href="https://github.com/raynei86/iveq/blob/master/LICENSE">MIT license</a>. Please respect the copyright of the books you translate.</footer>
+  <footer class="wrap">
+    <p>The passages quoted and pictured here are from <i>Ten Nights of Dreams</i> (1908), which is in the public domain; the Japanese text is from <a href="https://www.aozora.gr.jp/cards/000148/card799.html">Aozora Bunko</a>.</p>
+    <p><a href="https://github.com/raynei86/iveq">Source code</a>, <a href="https://github.com/raynei86/iveq/issues">report a problem</a>, <a href="https://github.com/raynei86/iveq/blob/master/LICENSE">MIT license</a>. Please respect the copyright of the books you translate.</p>
+  </footer>
 </main>
 </body>
 </html>
