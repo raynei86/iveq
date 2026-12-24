@@ -256,6 +256,8 @@ async fn pausing_waits_until_everything_is_saved() {
     assert_eq!(t.until_stopped().await, (JobState::Paused, json!("user")));
     let book = t.call("project_open", json!({"projectId": id})).await;
     assert_eq!(book["resumableJob"]["pauseReason"], "user");
+    // An upgrade leaves a copy of the whole book.
+    std::fs::write(t.dir.path().join(format!("data/books/{id}.v6.bak")), "copy").unwrap();
     t.call("project_delete", json!({"projectId": id})).await;
     assert_eq!(t.call("library_list", json!({})).await, json!([]));
     assert_eq!(std::fs::read_dir(t.dir.path().join("data/books")).unwrap().count(), 0);

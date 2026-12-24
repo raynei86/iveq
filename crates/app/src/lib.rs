@@ -178,8 +178,11 @@ impl App {
         catalog: catalog::Catalog,
     ) -> Result<Self, StoreError> {
         std::fs::create_dir_all(folder.join("books"))?;
+        let library = Library::open(&folder.join("app.db"))?;
+        let shelved: Vec<String> = library.books()?.into_iter().map(|b| b.file).collect();
+        iveq_store::files::remove_stray_backups(&folder.join("books"), &shelved);
         let state = State {
-            library: Library::open(&folder.join("app.db"))?,
+            library,
             local: iveq_local::Local::new(folder.join("local"), catalog),
             setup: Mutex::default(),
             folder,

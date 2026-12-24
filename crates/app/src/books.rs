@@ -3,7 +3,7 @@
 use crate::{App, Fail, Open, Pick, new_id};
 use iveq_ingest::book::{Book, TextRules, import_epub, import_html, import_text};
 use iveq_pipeline::book::{ExportMode, blockers, export_book, save_new};
-use iveq_store::{Store, StoreError, repo, verify_project};
+use iveq_store::{Store, StoreError, files, repo, verify_project};
 use iveq_types::*;
 use std::{
     path::{Component, Path, PathBuf},
@@ -143,12 +143,7 @@ impl App {
             *self.s.open.lock().unwrap() = None;
         }
         if let Some(b) = self.s.library.books()?.into_iter().find(|b| b.id == id) {
-            for suffix in ["", "-wal", "-shm"] {
-                match std::fs::remove_file(self.book_path(&format!("{}{suffix}", b.file))) {
-                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                    _ => {}
-                }
-            }
+            files::remove_book(&self.book_path(&b.file))?;
             self.s.library.remove_book(&id)?;
         }
         Ok(())

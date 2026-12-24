@@ -2,6 +2,7 @@
 
 pub mod annotations;
 pub mod editor;
+pub mod files;
 pub mod library;
 pub mod repo;
 pub mod series;
