@@ -364,12 +364,8 @@ mod tests {
     #[test]
     fn typescript_command_list_matches() {
         let ts = include_str!("../../../ui/src/ipc/commands.ts");
-        let mut found: Vec<&str> = ts
-            .lines()
-            .filter_map(|l| l.strip_prefix("  ")?.split_once(": {"))
-            .map(|(name, _)| name)
-            .filter(|n| n.contains('_'))
-            .collect();
+        let mut found: Vec<&str> =
+            ts.lines().filter_map(|l| l.strip_prefix("  ")?.split_once(": { args:")).map(|(name, _)| name).collect();
         let mut want = COMMANDS.to_vec();
         found.sort_unstable();
         want.sort_unstable();
