@@ -1,8 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.8.2 - 2026-12-23
+
+Safer books, and a few words translated again.
 
 - **Translate just a few words again.** In the Editor view, mark the words you don't like and choose "Translate again" (or press T). Only those words change. Without a marking it is the whole passage, and marking across several passages does them all. You can say what should change, and you see the new text next to the old one before you use it.
+- **Missing and damaged books say so.** They used to look like books you had just added. You can now bring one back from a copy you saved, or from the backup iveq makes before an update, if there is one.
+- **iveq opens only once.** Starting it again brings its window to the front. Before, a second copy could translate the same book at the same time, and you could pay twice.
+- Fixed: deleting a book could leave a backup of it on your computer. Backups left over from books you deleted earlier are removed the first time you start this version.
+- Fixed: Page Down, Space and the arrow keys did nothing in the Reader view until you clicked into the text.
+- After several "It sounds stiff" notes, iveq no longer offers to make the remaining chapters more relaxed. In our test, such an instruction hardly changed the text. The passage itself is still translated again.
+
+### Known limits
+
+- Translating a few words again was tested with a stand-in for the AI service, not yet with a real model.
+- A backup is as old as the last update that changed how books are stored. To be safe, use "Save a copy" in the Reader view now and then.
+- Opening only once was tested on Linux, not yet on Windows.
+- Chinese novels cannot be translated into Chinese.
+- The Windows installer is not signed, so Windows may warn about an unknown publisher.
 
 ## 0.8.1 - 2026-12-23
 
