@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
+    "test": "vitest run && node --test \"scripts/*.test.mjs\"",
     "types": "cargo test -q -p iveq-types export_bindings && node scripts/bindings-index.mjs",
     "tauri": "tauri",
     "build:bridge": "vite build --mode bridge --outDir ../target/ui-bridge",

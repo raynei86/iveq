@@ -480,7 +480,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `export_check() -> {blockers[], warnings[]}`
 - `export_run({allowDraft, acceptAsReader, layoutOverride, chineseQuotes}) -> path?` (native save dialog)
 - `about() -> {version, system}`, `log_read() -> string`, `log_page(kind, places)` (a fault in the page: its kind and where in the code)
-- `update_check(asked)` (asks GitHub for the latest release; `asked` also when it was asked today), `update_install()` (not built), `app_subscribe(channel) -> Snapshot`
+- `update_check(asked)` (asks GitHub for the latest release; `asked` also when it was asked today), `update_install()`, `app_subscribe(channel) -> Snapshot`
 
 ### 2.7 Events (on the `app_subscribe` channel)
 Each is `{seq, projectId?, type, payload}`:
@@ -496,6 +496,7 @@ Each is `{seq, projectId?, type, payload}`:
 - `app.close_asked`: the window should ask whether to stop the run and close
 - `app.file_waiting`: `{file: {name, problem?}}`; `app.file_over`: `{over}` while files are held over the window
 - `update.available`: `{version}`, not sent yet
+- `update.progress`: `{done, total}` in bytes
 
 ---
 
@@ -812,9 +813,9 @@ Short explanations of wordplay, customs and references for the reader of the sav
 - **Packages in CI:** after the tests, every system's packages are built and started once with `IVEQ_SELFTEST=1` (`scripts/try-linux.sh`, `scripts/try-mac.sh`). The Windows installer is not started.
 - **CI on every change:** format, lint, Rust and UI tests on all three OSes, `cargo deny` for licenses and advisories, and a generated-types check.
 - **Release:** version tag → builds (signed once a certificate exists) → draft GitHub release → smoke test on a clean Windows machine → manual publish.
-- **Until iveq can update itself**, "Your books" says when there is a newer version and links to its page. It asks GitHub at the start and once a day, and stays silent if that fails. A version can be skipped.
-- **Updates (planned):** a static `latest.json` on the release page with `stable` and `beta` channels. Updates never install during a running job.
-- **Linux updates:** AppImage self-updates. `.deb` and `.rpm` users get a notice and a link; I have not confirmed self-update support for those formats.
+- "Your books" says when there is a newer version, with the button, or a link for a copy that cannot replace itself. It asks GitHub at the start and once a day, and stays silent if that fails. A version can be skipped.
+- **Updates:** one button downloads the new version, checks its signature, saves and closes everything, installs it and starts it. Nothing is downloaded before that, and it never happens during a translation or other paid work. `latest.json` on the latest release has one entry per kind of package; there is no beta channel. See `docs/superpowers/specs/2026-12-24-self-updating-design.md`.
+- **Linux updates:** all three packages update themselves. `.deb` and `.rpm` ask for a password.
 - **Updater signing key:** separate from OS signing. If it is lost, installed copies can never update again, so keep an offline backup from day one.
 - **SmartScreen:** unsigned installers can trigger a warning, and Smart App Control blocks unknown unsigned apps with no per-app exception. Signing avoids the block, but a newly signed release can still show a warning until reputation builds. The build has a signing step that stays off until a certificate is configured. Publish a SHA-256 checksum so recipients can verify the file.
 - **"Single double-clickable file":** true on Windows, apart from the possible warning above. An AppImage may first need marking as executable.

@@ -74,14 +74,27 @@ jobs:
       - if: matrix.system == 'linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev xvfb rpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri build --bundles ${{ matrix.bundles }}
+      # Version tags only: the packages are signed, so that installed copies accept them.
+      - run: pnpm tauri build --bundles ${{ matrix.bundles }} ${{ startsWith(github.ref, 'refs/tags/v') && '--config src-tauri/tauri.release.conf.json' || '' }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
       - name: Collect
         shell: bash
         run: |
           mkdir out
-          find target/release/bundle -maxdepth 2 -type f \( -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' \) -exec cp {} out/ \;
+          find target/release/bundle -maxdepth 2 -type f \( -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.sig' -o -name '*.app.tar.gz' \) -exec cp {} out/ \;
+          # The Mac's update is named after the app alone.
+          for f in out/iveq.app.tar.gz*; do
+            [ -e "$f" ] && mv "$f" "out/iveq_${GITHUB_REF_NAME#v}_aarch64.app.tar.gz${f#out/iveq.app.tar.gz}"
+          done
           ls -l out
-          [ "$(ls out | wc -l)" -eq ${{ matrix.system == 'linux' && 3 || 1 }} ]
+          packages=${{ matrix.system == 'linux' && 3 || 1 }}
+          # A tag adds a signature to each, and on a Mac the update itself.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            packages=${{ matrix.system == 'linux' && 6 || matrix.system == 'mac' && 3 || 2 }}
+          fi
+          [ "$(ls out | wc -l)" -eq "$packages" ]
       - name: The Linux packages start
         if: matrix.system == 'linux'
         run: scripts/try-linux.sh out

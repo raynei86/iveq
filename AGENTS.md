@@ -11,6 +11,21 @@ Setup and everyday commands are in [README.md](README.md). [README.zh-CN.md](REA
 - `pnpm test:e2e` runs the journeys in `e2e`, a few at once (`IVEQ_JOBS=1` for one at a time). They drive the real UI and app core in Chromium with a stand-in provider, from an empty shelf to an EPUB, in both views and for a book that continues a series. A new journey needs a port of its own.
 - `IVEQ_SELFTEST=1` makes the desktop app check its own window, print the result and exit. `IVEQ_DATA` chooses another data folder.
 
+## Releasing
+
+Push a `v1.2.3` tag and wait for CI, which signs the packages with the key in the repository's secrets. Then:
+
+```sh
+mkdir -p target/publish && cd target/publish
+gh run download RUN_ID                      # one folder for each system
+cat */SHA256SUMS.txt > SHA256SUMS.txt
+mv iveq-*/*[!t] . && rm -r iveq-*           # everything but each folder's checksums
+node ../../scripts/latest-json.mjs . 1.2.3
+gh release create v1.2.3 --draft --verify-tag *
+```
+
+Publish the draft only when every file is there: installed copies read `latest.json` from the latest release. Never replace the signing key, or they can no longer update.
+
 ## The website
 
 `site` is the landing page at https://www.raynei.dev/iveq/, in English and Chinese; keep the two pages saying the same, except for readings above words, which only Chinese translations have. `node site/build.mjs` puts it together in `target/site`. The workflow in `.github/workflows/pages.yml` publishes it when `site` or the pictures change on `master`, and after each release to update the download links.
