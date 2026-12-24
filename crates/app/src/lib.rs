@@ -50,6 +50,11 @@ pub enum Pick {
     Glossary,
 }
 
+/// Installs a downloaded version. On Windows it ends the program and does not return.
+pub type Install = Box<dyn FnOnce() -> Result<(), String> + Send>;
+/// Bytes downloaded so far, and how many there are.
+pub type Progress = Box<dyn Fn(u64, Option<u64>) + Send + Sync>;
+
 /// What only the real desktop can do.
 pub trait Host: Send + Sync {
     fn pick_open(&self, what: Pick) -> Asked;
@@ -60,6 +65,15 @@ pub trait Host: Send + Sync {
     fn reveal(&self, file: &Path);
     /// A run has started or ended. Meanwhile the computer should not fall asleep.
     fn working(&self, _on: bool) {}
+    /// Whether this copy came from a package that a newer one can replace.
+    fn can_update(&self) -> bool {
+        false
+    }
+    /// Downloads the newest version and checks that it is signed by iveq.
+    fn download_update(&self, _progress: Progress) -> Asked<Result<Install, String>> {
+        Box::pin(async { Err("this copy cannot update itself".to_string()) })
+    }
+    fn restart(&self) {}
 }
 
 #[derive(Debug, Clone)]
@@ -192,6 +206,8 @@ struct State {
     log: log::Log,
     /// Held while a cover is made, and while a book's files are replaced or removed.
     covers: tokio::sync::Mutex<()>,
+    /// Held from the press of the update button until it has failed.
+    updating: tokio::sync::Mutex<()>,
     events: Mutex<Option<Events>>,
     seq: AtomicU32,
 }
@@ -255,6 +271,7 @@ impl App {
             models: Mutex::default(),
             exported: Mutex::default(),
             covers: Default::default(),
+            updating: Default::default(),
             events: Mutex::default(),
             seq: AtomicU32::new(0),
         };
@@ -398,6 +415,7 @@ impl App {
                 }
                 "link_open" => json!(self.link_open(arg(a, "link")?)?),
                 "update_check" => json!(self.update_check(arg(a, "asked")?).await?),
+                "update_install" => json!(self.update_install().await?),
                 "about" => json!(about()),
                 "log_read" => json!(self.log_read()),
                 "log_page" => json!(self.log_page(arg(a, "kind")?, arg(a, "places")?)),

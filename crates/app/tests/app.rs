@@ -2,12 +2,12 @@
 
 mod support;
 
-use iveq_app::{App, Asked, Host, Keys, Outside, Pick};
+use iveq_app::{App, Asked, Host, Install, Keys, Outside, Pick, Progress};
 use iveq_types::{AppEvent, ErrorCode, EventEnvelope, JobState, LocalSetup, LocalStep};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::Ordering},
     time::Duration,
 };
 
@@ -18,6 +18,23 @@ struct Desk {
     volumes: Arc<Mutex<Vec<PathBuf>>>,
     suggested: Arc<Mutex<Option<String>>>,
     link: Arc<Mutex<String>>,
+    updates: Arc<Updates>,
+}
+
+/// A stand-in updater. It notes what it was asked to do.
+#[derive(Default)]
+struct Updates {
+    done: Mutex<Vec<&'static str>>,
+    fail_download: std::sync::atomic::AtomicBool,
+    fail_install: std::sync::atomic::AtomicBool,
+    /// When set, a download waits for it.
+    held: Mutex<Option<Arc<tokio::sync::Notify>>>,
+}
+
+impl Updates {
+    fn done(&self) -> Vec<&'static str> {
+        self.done.lock().unwrap().clone()
+    }
 }
 
 impl Host for Desk {
@@ -38,6 +55,33 @@ impl Host for Desk {
         *self.link.lock().unwrap() = url.into();
     }
     fn reveal(&self, _: &Path) {}
+    fn can_update(&self) -> bool {
+        true
+    }
+    fn download_update(&self, progress: Progress) -> Asked<Result<Install, String>> {
+        let updates = self.updates.clone();
+        updates.done.lock().unwrap().push("download");
+        Box::pin(async move {
+            progress(5, Some(10));
+            let held = updates.held.lock().unwrap().clone();
+            if let Some(held) = held {
+                held.notified().await;
+            }
+            if updates.fail_download.load(Ordering::SeqCst) {
+                return Err("no file".to_string());
+            }
+            Ok(Box::new(move || {
+                updates.done.lock().unwrap().push("install");
+                match updates.fail_install.load(Ordering::SeqCst) {
+                    true => Err("no right".to_string()),
+                    false => Ok(()),
+                }
+            }) as Install)
+        })
+    }
+    fn restart(&self) {
+        self.updates.done.lock().unwrap().push("restart");
+    }
 }
 
 struct Test {
@@ -1399,4 +1443,85 @@ async fn a_person_changes_and_removes_readings() {
         book.documents.iter().filter_map(|d| Some(String::from_utf8(d.bytes.clone()?).unwrap())).collect();
     assert_eq!(pages.matches("<ruby>").count(), 1, "{pages}");
     assert!(pages.contains("<rt>独行 侠</rt>"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_update_downloads_installs_and_restarts() {
+    let mut t = Test::new();
+    t.call("update_install", json!({})).await;
+    assert_eq!(t.desk.updates.done(), ["download", "install", "restart"]);
+    let e = t.events.try_recv().unwrap();
+    assert!(matches!(e.event, AppEvent::UpdateProgress { done, total: Some(total) } if done == 5.0 && total == 10.0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_update_while_a_book_is_translated() {
+    let mut t = Test::new();
+    t.provider("good", 200).await;
+    let id = t.import(&[]).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    t.start().await;
+    assert_eq!(t.fails("update_install", json!({})).await, ErrorCode::JobActive);
+    assert!(t.desk.updates.done().is_empty());
+    assert_eq!(t.until_stopped().await, (JobState::Paused, json!("questions_after_chapter_one")));
+}
+
+/// Waits until the stand-in updater was asked to download.
+async fn until_downloading(updates: &Updates) {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while updates.done().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_translation_started_during_the_download_is_not_cut_off() {
+    let mut t = Test::new();
+    t.provider("good", 200).await;
+    let id = t.import(&[]).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    let held = Arc::new(tokio::sync::Notify::new());
+    *t.desk.updates.held.lock().unwrap() = Some(held.clone());
+    let app = t.app.clone();
+    let update = tokio::spawn(async move { app.call("update_install", json!({})).await });
+    until_downloading(&t.desk.updates).await;
+    // A second press does nothing.
+    assert_eq!(t.fails("update_install", json!({})).await, ErrorCode::JobActive);
+    t.start().await;
+    held.notify_one();
+    assert_eq!(update.await.unwrap().unwrap_err().code, ErrorCode::JobActive);
+    assert_eq!(t.desk.updates.done(), ["download"]);
+    assert_eq!(t.until_stopped().await, (JobState::Paused, json!("questions_after_chapter_one")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_update_leaves_the_book_usable() {
+    let t = Test::new();
+    let id = t.import(&[]).await;
+    let book = t.call("project_open", json!({"projectId": id})).await;
+    let chapter = book["chapters"][0]["id"].clone();
+
+    t.desk.updates.fail_download.store(true, Ordering::SeqCst);
+    assert_eq!(t.fails("update_install", json!({})).await, ErrorCode::ProviderUnreachable);
+    t.call("reader_chapter", json!({"chapterId": chapter})).await;
+
+    t.desk.updates.fail_download.store(false, Ordering::SeqCst);
+    t.desk.updates.fail_install.store(true, Ordering::SeqCst);
+    assert_eq!(t.fails("update_install", json!({})).await, ErrorCode::Internal);
+    t.call("reader_chapter", json!({"chapterId": chapter})).await;
+    assert!(!t.desk.updates.done().contains(&"restart"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_version_says_whether_this_copy_can_install_it() {
+    let provider = support::provider(0, Duration::ZERO).await;
+    let dir = tempfile::tempdir().unwrap();
+    let releases = Some(provider.replace("/v1", "/release"));
+    let outside = Outside { releases, ..Outside::default() };
+    let app = App::with(dir.path().join("data"), Keys::session_only(), Desk::default(), outside).unwrap();
+    let found = app.call("update_check", json!({"asked": true})).await.unwrap();
+    assert_eq!(found, json!({"version": "99.0.1", "canInstall": true}));
 }

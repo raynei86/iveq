@@ -26,6 +26,13 @@ pub(crate) struct Setup {
     picked: Option<String>,
 }
 
+impl Setup {
+    /// Whether a model is being downloaded or tried.
+    pub(crate) fn active(&self) -> bool {
+        self.stop.is_some()
+    }
+}
+
 impl From<LocalError> for Fail {
     fn from(e: LocalError) -> Self {
         let code = match &e {

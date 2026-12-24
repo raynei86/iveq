@@ -133,7 +133,7 @@ dto! {
     ExportCheck { blockers: Vec<ExportProblem>, warnings: Vec<ExportProblem>, uncertain: u32, readings: u32 }
     ExportProblem { chunk_id: Option<String>, message: String, allows_draft: bool }
     ExportOptions { allow_draft: bool, accept_as_reader: bool, layout_override: bool, chinese_quotes: Option<ChineseQuotes> }
-    UpdateInfo { version: String }
+    UpdateInfo { version: String, can_install: bool }
     About { version: String, system: String }
     Snapshot { seq: u32, open_project: Option<ProjectOverview>, jobs: Vec<JobView>, running_project: Option<String>, update: Option<UpdateInfo>, waiting_file: Option<WaitingFile> }
     /// A file dropped on the window or opened with iveq. One with a problem cannot be opened.
@@ -244,6 +244,8 @@ pub enum AppEvent {
     FileOver { over: bool },
     #[serde(rename = "update.available")]
     UpdateAvailable { update: UpdateInfo },
+    #[serde(rename = "update.progress")]
+    UpdateProgress { done: f64, total: Option<f64> },
 }
 
 /// Every IPC command. `ui/src/ipc/commands.ts` declares the argument and result
