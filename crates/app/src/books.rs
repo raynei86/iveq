@@ -117,15 +117,13 @@ impl App {
         let mut out = Vec::new();
         for b in self.s.library.books()? {
             let path = self.book_path(&b.file);
-            let read = match &open {
-                Some(o) if o.id == b.id => counts(&o.store),
-                _ => look(&path),
-            };
+            let known = [open.as_ref(), running.as_ref().map(|r| &r.0)].into_iter().flatten().find(|o| o.id == b.id);
+            let read = known.map_or_else(|| look(&path), |o| counts(&o.store));
             let problem = read.as_ref().err().map(|e| problem(&path, e));
             // One damaged book must not hide the others.
             let unknown = ((SourceLang::Ja, TargetLang::En), (0, 0), None, None);
             let ((source_lang, target_lang), (done_chunks, total_chunks), reading, paused) = read.unwrap_or(unknown);
-            let live = running.as_ref().filter(|(book, _)| *book == b.id).map(|(_, view)| view.clone());
+            let live = running.as_ref().filter(|(book, _)| book.id == b.id).map(|(_, view)| view.clone());
             out.push(ProjectCard {
                 job: live.or(paused),
                 id: b.id,
@@ -149,10 +147,12 @@ impl App {
         {
             return self.overview(&o);
         }
-        if let Some(r) = self.s.running.lock().unwrap().as_ref()
-            && r.book != id
-        {
-            return Err(Fail::new(ErrorCode::JobActive, "Another book is still being translated. Pause it first."));
+        // A book that is being translated is open already, so its text and what is
+        // known about it are shared with the run.
+        if let Some(o) = self.running().filter(|o| o.id == id) {
+            self.s.library.touch_book(&id)?;
+            *self.s.open.lock().unwrap() = Some(o.clone());
+            return self.overview(&o);
         }
         let shelved = self.s.library.books()?.into_iter().find(|b| b.id == id);
         let shelved = shelved.ok_or_else(|| Fail::new(ErrorCode::NotFound, "This book is no longer on the shelf."))?;
@@ -172,11 +172,9 @@ impl App {
         self.overview(&open)
     }
 
-    /// A running translation keeps its book open in the background.
+    /// A running translation goes on in the background.
     pub(crate) fn project_close(&self) {
-        if self.s.running.lock().unwrap().is_none() {
-            *self.s.open.lock().unwrap() = None;
-        }
+        *self.s.open.lock().unwrap() = None;
     }
 
     /// Changes the name on the shelf. The book itself keeps its title.
@@ -186,7 +184,7 @@ impl App {
             return Err(Fail::new(ErrorCode::InvalidInput, "Enter a name."));
         }
         self.s.library.rename_book(&id, title)?;
-        if let Some(o) = self.s.open.lock().unwrap().as_ref().filter(|o| o.id == id) {
+        for o in [self.current().ok(), self.running()].into_iter().flatten().filter(|o| o.id == id) {
             *o.title.lock().unwrap() = title.into();
         }
         Ok(())
@@ -197,8 +195,10 @@ impl App {
         self.notes_end().await;
         self.chunk_retry_end().await;
         if self.current().is_ok_and(|o| o.id == id) {
-            self.job_pause().await;
-            *self.s.open.lock().unwrap() = None;
+            self.project_close();
+        }
+        if self.is_running(&id) {
+            self.job_pause(None).await;
         }
         if let Some(b) = self.s.library.books()?.into_iter().find(|b| b.id == id) {
             files::remove_book(&self.book_path(&b.file))?;
@@ -208,7 +208,7 @@ impl App {
     }
 
     pub(crate) fn overview(&self, o: &Open) -> Result<ProjectOverview, Fail> {
-        let live = self.s.running.lock().unwrap().as_ref().filter(|r| r.book == o.id).map(|r| r.view.clone());
+        let live = self.s.running.lock().unwrap().as_ref().filter(|r| r.book.id == o.id).map(|r| r.view.clone());
         let paused = if live.is_some() { None } else { paused_job(&o.store)? };
         let view = o.store.read(|db| {
             let (info, settings, chapters) = (repo::book(db)?, repo::settings(db)?, repo::chapter_nodes(db)?);
@@ -294,8 +294,9 @@ impl App {
             p
         };
         // Looked at only now: the dialog may have been open for a while.
-        let lost =
-            !self.current().is_ok_and(|o| o.id == id) && look(&path).is_err_and(|e| can_restore(problem(&path, &e)));
+        let lost = !self.current().is_ok_and(|o| o.id == id)
+            && !self.is_running(&id)
+            && look(&path).is_err_and(|e| can_restore(problem(&path, &e)));
         if !lost {
             return Err(Fail::new(ErrorCode::InvalidInput, "This book does not need to be restored."));
         }

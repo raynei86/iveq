@@ -5,7 +5,7 @@ import type { Place } from "../App";
 import type { Bookmark, ChapterNode, ProjectOverview } from "../bindings";
 import { call, desktop } from "../ipc/client";
 import { command, elsewhere, plain } from "../lib/keys";
-import { client, explain, forgetBook, useBook, useChapter, useLive } from "../lib/state";
+import { client, explain, forgetBook, useBook, useChapter, useRun } from "../lib/state";
 import { Target, useTarget } from "../lib/target";
 import { useLook } from "../lib/look";
 import { chapterOf, lastPlace, placeIn, remember } from "../lib/place";
@@ -41,7 +41,7 @@ export function Book({ id, go }: { id: string; go: (p: Place) => void }) {
   const book = useBook(id);
   const [chapter, setChapter] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
-  const { job, reading } = useLive();
+  const { job, reading } = useRun(id);
   const [target, setTarget] = useState<Target | null>(null);
   const [query, setQuery] = useState("");
   const [hidden, setHidden] = useState(wasHidden);
@@ -190,7 +190,7 @@ function Chapter({ book, chapter, target, start, show, marks, alone }: { book: s
   const q = useChapter(book, chapter);
   const pictures = useQuery({ queryKey: ["pictures", book, chapter], queryFn: () => call("chapter_pictures", { chapterId: chapter }) });
   const lang = useTarget();
-  const { job } = useLive();
+  const { job } = useRun(book);
   const [selected, setSelected] = useState<string | null>(null);
   const marked = (id: string) => marks.some((m) => m.paragraphId === id);
   const toggle = (id: string) => void act.run(async () => { await call("bookmark_set", { paragraphId: id, on: !marked(id) }); await refresh(); });

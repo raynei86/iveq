@@ -3,8 +3,9 @@ import { useState } from "react";
 import type { CostEstimate, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { busyHours } from "../lib/hours";
-import { client, money, useEstimate, useStages } from "../lib/state";
+import { client, money, useEstimate, useRun, useStages } from "../lib/state";
 import { Problem, useAction } from "./basics";
+import { Other } from "./Other";
 import { EarlierVolumes } from "./Series";
 
 export const EMPTY_SCOPE = { chapterIds: [], chunkIds: [], onlyParagraphIds: [], waitForOffPeak: null, wholeBook: null };
@@ -18,6 +19,7 @@ export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () =
   const [limit, setLimit] = useState("");
   const [whole, setWhole] = useState(book.wholeBook);
   const [wait, setWait] = useState(book.waitForOffPeak);
+  const { other } = useRun(book.id);
   const act = useAction();
   const needsSetup = stages.isSuccess && stages.data.length === 0;
   const begin = () => act.run(async () => {
@@ -44,7 +46,8 @@ export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () =
           <label>{tr("Stop at this amount")} <span className="hint">{tr("in US dollars, optional")}</span>
             <input type="number" inputMode="decimal" min="0.01" step="0.01" value={limit} onChange={(ev) => setLimit(ev.target.value)} placeholder={tr("No limit")} /></label>
           <Problem>{act.error}</Problem>
-          <button className="main" disabled={act.busy}>{act.busy ? tr("Starting…") : tr("Start translating")}</button>
+          {other && <Other run={other} />}
+          <button className="main" disabled={act.busy || !!other}>{act.busy ? tr("Starting…") : tr("Start translating")}</button>
           <p className="hint">{tr("This is a machine translation. iveq checks it and marks passages it is unsure of, but some mistakes may go unnoticed.")}</p>
         </form>
       )}

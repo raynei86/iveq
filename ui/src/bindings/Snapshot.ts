@@ -3,4 +3,4 @@ import type { JobView } from "./JobView";
 import type { ProjectOverview } from "./ProjectOverview";
 import type { UpdateInfo } from "./UpdateInfo";
 
-export type Snapshot = { seq: number, openProject: ProjectOverview | null, jobs: Array<JobView>, update: UpdateInfo | null, };
+export type Snapshot = { seq: number, openProject: ProjectOverview | null, jobs: Array<JobView>, runningProject: string | null, update: UpdateInfo | null, };

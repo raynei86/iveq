@@ -4,8 +4,9 @@ import type { ChunkNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { PAUSED } from "../lib/paused";
 import { busy, busyHours, clock } from "../lib/hours";
-import { money, useEstimate, useLive } from "../lib/state";
+import { money, useEstimate, useRun } from "../lib/state";
 import { Problem, useAction } from "./basics";
+import { Other } from "./Other";
 import { behind, setWaiting, WholeBook } from "./Ahead";
 import { EMPTY_SCOPE } from "./StartPanel";
 
@@ -21,7 +22,7 @@ interface Editor { chunks: ChunkNode[]; retry: (ids: string[]) => void; retrying
 interface Props { book: ProjectOverview; started: boolean; openQuestions: () => void; openSeries: () => void; setup: () => void; editor?: Editor }
 
 export function StatusBar({ book: b, started, openQuestions, openSeries, setup, editor }: Props) {
-  const { job, retryAt, reading } = useLive();
+  const { job, retryAt, reading, other } = useRun(b.id);
   const act = useAction();
   const estimate = useEstimate(b.id);
   const [limit, setLimit] = useState("");
@@ -53,6 +54,7 @@ export function StatusBar({ book: b, started, openQuestions, openSeries, setup, 
     );
   }
   if (!started && !b.resumableJob) return null;
+  if (other && (done < chunks.length || b.staleChunks + b.failedChunks > 0)) return <Other run={other} />;
   const go = <button className="main" disabled={act.busy} onClick={() => void resume()}>{tr("Continue")}</button>;
   // Waiting for the reader is not a problem to solve, so real ones come first.
   const ahead = b.resumableJob?.state === "paused" && b.resumableJob.pauseReason === "read_ahead";

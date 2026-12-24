@@ -5,7 +5,7 @@ import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
 import { call } from "../ipc/client";
 import { useNote } from "../lib/notes";
 import { command } from "../lib/keys";
-import { client, explain, useLive, useProviders, useRows, useStages, useTree } from "../lib/state";
+import { client, explain,  useProviders, useRows, useRun, useStages, useTree } from "../lib/state";
 import { chapterOf, placeIn } from "../lib/place";
 import { Drawer, Problem, useAction } from "../parts/basics";
 import { FarAhead, isFar, useReading } from "../parts/Ahead";
@@ -39,7 +39,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   const [retrying, setRetrying] = useState<string[]>([]);
   const [part, setPart] = useState<string | null>(null);
   const again = useAction();
-  const { job } = useLive();
+  const { job } = useRun(b.id);
   const show = useCallback((chapter: string, target: string | null = null) => {
     setPlace((p) => ({ chapter, target, n: (p?.n ?? 0) + 1 }));
     setPanel(null);

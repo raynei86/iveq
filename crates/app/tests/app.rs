@@ -259,7 +259,8 @@ async fn pausing_waits_until_everything_is_saved() {
     t.call("project_open", json!({"projectId": id})).await;
     t.start().await;
     assert_eq!(t.fails("job_resume", json!({})).await, ErrorCode::JobActive);
-    t.call("job_pause", json!({"id": ""})).await;
+    let id_now = t.call("job_list", json!({})).await[0]["id"].clone();
+    t.call("job_pause", json!({"id": id_now})).await;
     assert_eq!(t.call("job_list", json!({})).await, json!([]));
     assert_eq!(t.until_stopped().await, (JobState::Paused, json!("user")));
     let book = t.call("project_open", json!({"projectId": id})).await;
@@ -313,6 +314,56 @@ async fn the_shelf_says_what_is_running_and_takes_new_names() {
     t.call("export_run", json!({"options": draft})).await;
     assert_eq!(t.desk.suggested.lock().unwrap().as_deref(), Some("The Gate.epub"));
     t.until_stopped().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_book_is_read_while_another_is_translated() {
+    let mut t = Test::new();
+    t.provider("good", 30).await;
+    let (a, b) = (t.import(&[]).await, t.import(&[]).await);
+    let open = |id: &str| json!({"projectId": id});
+    let snapshot = |t: &Test| t.app.subscribe(|_| ()).unwrap();
+    t.call("project_open", open(&a)).await;
+    t.start().await;
+    t.call("project_close", json!({})).await;
+
+    // The other book can be read and changed. Its passages have the same names.
+    let book = t.call("project_open", open(&b)).await;
+    assert_eq!((&book["id"], &book["resumableJob"]), (&json!(b), &Value::Null));
+    t.call("bookmark_set", json!({"paragraphId": "ch01_p002", "on": true})).await;
+    assert_eq!(t.call("reading_at", json!({"chapterId": "ch02", "jump": true})).await, json!(true));
+    assert_eq!(t.fails("job_resume", json!({})).await, ErrorCode::JobActive);
+    // A run that is over cannot be paused in place of this one.
+    t.call("job_pause", json!({"id": "run-old"})).await;
+    assert_eq!(t.until_stopped().await, (JobState::Paused, json!("questions_after_chapter_one")));
+    assert_eq!(t.call("project_open", open(&b)).await["spentMicros"], 0);
+    let done = async |id: &str| {
+        let all = t.app.call("library_list", json!({})).await.unwrap();
+        all.as_array().unwrap().iter().find(|b| b["id"] == id).unwrap()["doneChunks"].as_u64().unwrap()
+    };
+    assert_eq!(done(&b).await, 0);
+    let first = done(&a).await;
+    assert!(first > 0);
+
+    // Opened again during a run, the book is the very same one.
+    t.call("project_open", open(&a)).await;
+    assert!(t.call("bookmark_list", json!({})).await.as_array().unwrap().is_empty());
+    t.call("job_resume", json!({})).await;
+    t.call("project_open", open(&b)).await;
+    assert_eq!(t.call("bookmark_list", json!({})).await.as_array().unwrap().len(), 1);
+    t.call("project_open", open(&a)).await;
+    assert_eq!(t.fails("chapters_pick", json!({})).await, ErrorCode::JobActive);
+    assert_eq!(snapshot(&t).running_project.as_deref(), Some(a.as_str()));
+
+    // Deleting the running book stops the run and leaves the open one alone.
+    t.call("project_open", open(&b)).await;
+    t.call("project_delete", open(&a)).await;
+    assert_eq!(snapshot(&t).running_project, None);
+    assert_eq!(t.call("bookmark_list", json!({})).await.as_array().unwrap().len(), 1);
+    t.start().await;
+    t.call("project_close", json!({})).await;
+    t.app.shutdown().await;
+    assert_eq!(t.call("project_open", open(&b)).await["resumableJob"]["pauseReason"], "user");
 }
 
 #[tokio::test(flavor = "multi_thread")]

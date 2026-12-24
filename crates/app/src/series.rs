@@ -20,10 +20,11 @@ const EXAMPLE_CHARS: usize = 160;
 impl App {
     /// The volumes cannot change while a run is reading them.
     fn idle_book(&self) -> Result<std::sync::Arc<Open>, Fail> {
-        if self.s.running.lock().unwrap().is_some() {
+        let book = self.current()?;
+        if self.is_running(&book.id) {
             return Err(Fail::new(ErrorCode::JobActive, "Pause the translation first."));
         }
-        self.current()
+        Ok(book)
     }
 
     pub(crate) fn series_get(&self) -> Result<SeriesView, Fail> {

@@ -113,7 +113,8 @@ struct Open {
 }
 
 struct Running {
-    book: String,
+    /// Need not be the open book.
+    book: Arc<Open>,
     cancel: CancellationToken,
     view: JobView,
 }
@@ -276,7 +277,7 @@ impl App {
                 "series_decide" => json!(self.series_decide(arg(a, "decisions")?).await?),
 
                 "job_start" => json!(self.job_start(arg(a, "kind")?, arg(a, "scope")?).await?),
-                "job_pause" | "job_cancel" => json!(self.job_pause().await),
+                "job_pause" | "job_cancel" => json!(self.job_pause(arg(a, "id")?).await),
                 "job_resume" => json!(self.job_resume().await?),
                 "reading_at" => json!(self.reading_at(arg(a, "chapterId")?, arg(a, "jump")?).await?),
                 "place_set" => json!(self.place_set(arg(a, "paragraphId")?).await?),
@@ -383,7 +384,8 @@ impl App {
         *self.s.events.lock().unwrap() = Some(Box::new(events));
         let book = self.current().ok().map(|o| self.overview(&o)).transpose().map_err(|f| f.0)?;
         let jobs = self.jobs().map_err(|f| f.0)?;
-        Ok(Snapshot { seq: self.s.seq.load(Ordering::SeqCst), open_project: book, jobs, update: None })
+        let running_project = self.running().map(|o| o.id.clone());
+        Ok(Snapshot { seq: self.s.seq.load(Ordering::SeqCst), open_project: book, jobs, running_project, update: None })
     }
 
     fn emit(&self, book: &str, event: AppEvent) {
@@ -401,6 +403,15 @@ impl App {
 
     fn current(&self) -> Result<Arc<Open>, Fail> {
         self.s.open.lock().unwrap().clone().ok_or_else(|| Fail::new(ErrorCode::NotFound, "No book is open."))
+    }
+
+    /// The book that is being translated.
+    fn running(&self) -> Option<Arc<Open>> {
+        self.s.running.lock().unwrap().as_ref().map(|r| r.book.clone())
+    }
+
+    fn is_running(&self, book: &str) -> bool {
+        self.running().is_some_and(|o| o.id == book)
     }
 
     fn link_open(&self, link: String) -> Result<(), Fail> {
@@ -444,7 +455,7 @@ impl App {
         self.passage_ask_end().await;
         self.notes_end().await;
         self.chunk_retry_end().await;
-        self.job_pause().await;
+        self.job_pause(None).await;
         self.s.local.stop().await;
         *self.s.open.lock().unwrap() = None;
     }

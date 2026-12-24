@@ -1,7 +1,7 @@
 import { fromApp, type Key, tr } from "./i18n";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState, ProjectOverview } from "../bindings";
+import type { AppError, ErrorCode, EventEnvelope, JobView, LocalState, ProjectCard, ProjectOverview } from "../bindings";
 import { forgetNotes } from "./notes";
 import { PAUSED } from "./paused";
 import { call, connect, desktop } from "../ipc/client";
@@ -18,8 +18,8 @@ export function forgetBook() {
 }
 
 /** What is running right now. Everything else is read from the backend on demand. */
-interface Live { job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null; closing: boolean }
-let live: Live = { job: null, retryAt: null, reading: null, closing: false };
+interface Live { book: string | null; job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null; closing: boolean }
+let live: Live = { book: null, job: null, retryAt: null, reading: null, closing: false };
 const listeners = new Set<() => void>();
 function setLive(next: Partial<Live>) {
   live = { ...live, ...next };
@@ -28,9 +28,19 @@ function setLive(next: Partial<Live>) {
 export const useLive = () =>
   useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => live);
 
+const NONE = { job: null, retryAt: null, reading: null, other: null };
+/** The run of this book. `other` is the run of another one, which has to end first. */
+export function useRun(book: string) {
+  const { book: running, job, retryAt, reading } = useLive();
+  return !job ? NONE : running === book ? { job, retryAt, reading, other: null } : { ...NONE, other: { id: running, job } };
+}
+
+/** The name on the shelf. */
+export const useTitle = (id: string | null) => useBooks().data?.find((b) => b.id === id)?.title;
+
 const waiting = new Set<string>();
 /** Many events arrive in bursts; each kind of data is refreshed once per burst. */
-function refresh(...keys: string[]) {
+function refreshSoon(...keys: string[]) {
   if (waiting.size === 0) {
     setTimeout(() => {
       for (const k of waiting) void client.invalidateQueries({ queryKey: [k] });
@@ -44,7 +54,7 @@ let last = 0;
 /** Tells a person who is doing something else that a run has ended. */
 function announce(book: string | null, job: JobView) {
   if (job.state === "running" || job.pauseReason === "user" || document.hasFocus()) return;
-  const title = client.getQueryData<ProjectOverview>(["book", book])?.title ?? "iveq";
+  const title = client.getQueryData<ProjectCard[]>(["books"])?.find((b) => b.id === book)?.title ?? client.getQueryData<ProjectOverview>(["book", book])?.title ?? "iveq";
   desktop("notify", { title, body: job.pauseReason ? tr(PAUSED[job.pauseReason]) : tr("The translation is finished.") });
 }
 
@@ -57,11 +67,15 @@ export function handle({ seq, projectId, event: e }: EventEnvelope) {
   // A gap means something was missed, so read everything again.
   if (last && seq !== last + 1) void client.invalidateQueries();
   last = seq;
+  // A book in the background changes nothing on the page but its run.
+  const here = !projectId || !!client.getQueryState(["book", projectId]);
+  const refresh = (...keys: string[]) => { if (here) refreshSoon(...keys); };
   switch (e.type) {
     case "job.state":
       announce(projectId, e.job);
-      setLive({ job: e.job.state === "running" ? e.job : null, retryAt: null, reading: null });
-      refresh("series", "book", "books", "chapter", "estimate", "uncertain", "questions", "tree", "rows");
+      setLive({ book: projectId, job: e.job.state === "running" ? e.job : null, retryAt: null, reading: null });
+      refreshSoon("books");
+      refresh("series", "book", "chapter", "estimate", "uncertain", "questions", "tree", "rows");
       break;
     case "job.progress":
       if (live.job) setLive({ job: { ...live.job, done: e.done, total: e.total }, retryAt: null, reading: null });
@@ -84,7 +98,7 @@ export function handle({ seq, projectId, event: e }: EventEnvelope) {
 }
 
 export function start() {
-  connect(handle, (s) => { last = s.seq; setLive({ job: s.jobs[0] ?? null }); });
+  connect(handle, (s) => { last = s.seq; setLive({ book: s.runningProject, job: s.jobs[0] ?? null }); });
 }
 
 export const useBooks = () => useQuery({ queryKey: ["books"], queryFn: () => call("library_list", {}) });

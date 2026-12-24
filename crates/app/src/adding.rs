@@ -37,8 +37,8 @@ fn language(l: SourceLang) -> &'static str {
 }
 
 impl App {
-    fn idle(&self) -> Result<(), Fail> {
-        match self.s.running.lock().unwrap().is_some() {
+    fn idle(&self, book: &str) -> Result<(), Fail> {
+        match self.is_running(book) {
             true => Err(Fail::new(ErrorCode::JobActive, "Pause the translation first, then add chapters.")),
             false => Ok(()),
         }
@@ -47,7 +47,7 @@ impl App {
     /// Reads a file and says which of its chapters the book does not have.
     pub(crate) async fn chapters_pick(&self) -> Result<Option<AddPreview>, Fail> {
         let open = self.current()?;
-        self.idle()?;
+        self.idle(&open.id)?;
         let Some(path) = self.s.host.pick_open(crate::Pick::Novel).await else { return Ok(None) };
         let (adding, preview) = blocking(move || {
             let file = read_book(&path, &TextRules::default())?;
@@ -114,7 +114,7 @@ impl App {
 
     pub(crate) async fn chapters_add(&self, preview: String, indexes: Vec<u32>) -> Result<u32, Fail> {
         let open = self.current()?;
-        self.idle()?;
+        self.idle(&open.id)?;
         let adding = {
             let mut slot = self.s.adding.lock().unwrap();
             let a = slot.as_ref().filter(|a| a.id == preview && a.book == open.id);
@@ -137,10 +137,14 @@ impl App {
             pictures: Default::default(),
             repeats: Default::default(),
         };
-        *self.s.open.lock().unwrap() = Some(Arc::new(again));
+        let again = Arc::new(again);
+        // Unless another book was opened meanwhile.
+        if let Some(o) = self.s.open.lock().unwrap().as_mut().filter(|o| o.id == again.id) {
+            *o = again.clone();
+        }
         // Someone who reads along gets the next chapters as usual. If that cannot
         // start, the status bar offers it and says why.
-        let _ = self.go_on(false).await;
+        let _ = self.go_on(again, false).await;
         Ok(count)
     }
 }

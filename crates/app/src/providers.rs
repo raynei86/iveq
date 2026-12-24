@@ -1,6 +1,6 @@
 //! Providers, model choices, cost, and running the translation.
 
-use crate::{App, Fail, Running, keys::name_for, new_id};
+use crate::{App, Fail, Open, Running, keys::name_for, new_id};
 use iveq_llm::{
     client::{Chat, ChatRequest, HttpChat},
     cost::Price,
@@ -279,12 +279,12 @@ impl App {
                 repo::save_settings(tx, &s)
             })
             .await?;
-        self.job_resume().await
+        self.job_run(book, true).await
     }
 
     /// Starts, continues, or tries failed passages again.
     pub(crate) async fn job_resume(&self) -> Result<String, Fail> {
-        self.job_run(true).await
+        self.job_run(self.current()?, true).await
     }
 
     /// The person opened a chapter. Translation goes on by itself only if it had
@@ -293,13 +293,12 @@ impl App {
         let book = self.current()?;
         // Saved before looking for a run. A run looks at it again as it ends.
         let further = book.store.write(move |tx| repo::read_to(tx, &chapter, jump)).await?;
-        self.go_on(jump).await?;
+        self.go_on(book, jump).await?;
         Ok(further)
     }
 
     /// Continues if the last run stopped to wait for the reader, or if `asked`.
-    pub(crate) async fn go_on(&self, asked: bool) -> Result<(), Fail> {
-        let book = self.current()?;
+    pub(crate) async fn go_on(&self, book: Arc<Open>, asked: bool) -> Result<(), Fail> {
         if self.s.running.lock().unwrap().is_some() {
             return Ok(());
         }
@@ -312,7 +311,7 @@ impl App {
             Ok((waited || asked) && repo::pending_ahead(db)?)
         })?;
         if go {
-            match self.job_run(false).await {
+            match self.job_run(book, false).await {
                 Err(e) if e.0.code != ErrorCode::JobActive => return Err(e),
                 _ => {}
             }
@@ -320,15 +319,19 @@ impl App {
         Ok(())
     }
 
-    async fn job_run(&self, retry_failed: bool) -> Result<String, Fail> {
-        let book = self.current()?;
+    async fn job_run(&self, book: Arc<Open>, retry_failed: bool) -> Result<String, Fail> {
         let settings = self.engine_settings(&book.store).await?;
         let retry = retry_failed && settings.policy == ViewMode::Reader;
         let (cancel, id) = (CancellationToken::new(), new_id("run"));
         {
             let mut running = self.s.running.lock().unwrap();
-            if running.is_some() {
-                return Err(Fail::new(ErrorCode::JobActive, "This book is already being translated."));
+            if let Some(r) = running.as_ref() {
+                let which = if r.book.id == book.id {
+                    "This book is already being translated."
+                } else {
+                    "Another book is still being translated. Pause it first."
+                };
+                return Err(Fail::new(ErrorCode::JobActive, which));
             }
             let (done, total) = book.store.read(repo::progress)?;
             let view = JobView {
@@ -342,7 +345,7 @@ impl App {
                 error_code: None,
                 waiting_until: None,
             };
-            *running = Some(Running { book: book.id.clone(), cancel: cancel.clone(), view });
+            *running = Some(Running { book: book.clone(), cancel: cancel.clone(), view });
             self.s.host.working(true);
         }
         let app = self.clone();
@@ -407,16 +410,16 @@ impl App {
         self.emit(book, e);
     }
 
-    /// Asks the run to stop and waits until it has.
-    pub(crate) async fn job_pause(&self) {
+    /// Asks the run to stop and waits until it has. With an `id`, only that run.
+    pub(crate) async fn job_pause(&self, id: Option<String>) {
         loop {
             let ended = self.s.ended.notified();
             tokio::pin!(ended);
             // Registered before looking, so an end in between is not missed.
             ended.as_mut().enable();
             match self.s.running.lock().unwrap().as_ref() {
-                Some(r) => r.cancel.cancel(),
-                None => return,
+                Some(r) if id.as_ref().is_none_or(|id| *id == r.view.id) => r.cancel.cancel(),
+                _ => return,
             }
             ended.await;
         }

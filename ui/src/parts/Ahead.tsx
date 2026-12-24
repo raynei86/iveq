@@ -2,7 +2,7 @@ import { joined, tr } from "../lib/i18n";
 import { useEffect } from "react";
 import type { ChapterNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
-import { client, money, useEstimate } from "../lib/state";
+import { client, money, useEstimate, useRun } from "../lib/state";
 import { Problem, useAction } from "./basics";
 import { EMPTY_SCOPE, highest } from "./StartPanel";
 
@@ -27,6 +27,7 @@ export const isFar = (b: ProjectOverview, c: ChapterNode | undefined) => !!c && 
 export function FarAhead({ book: b, chapter }: { book: ProjectOverview; chapter: ChapterNode }) {
   const estimate = useEstimate(b.id);
   const act = useAction();
+  const { other } = useRun(b.id);
   const n = b.chapters.filter((c) => c.ordinal <= chapter.ordinal && pending(c)).length;
   const cost = (estimate.data?.perChapterMicros ?? 0) * n;
   const go = () => act.run(async () => {
@@ -37,7 +38,7 @@ export function FarAhead({ book: b, chapter }: { book: ProjectOverview; chapter:
     <section className="start">
       <p>{joined([tr("This chapter has not been translated yet."), tr("iveq works in order and stays two chapters ahead of you, so names and story stay consistent.")])}</p>
       <Problem>{act.error}</Problem>
-      <button disabled={act.busy} onClick={() => void go()}>{n === 1 ? tr("Translate this chapter") : tr("Translate the {n} chapter up to here|Translate the {n} chapters up to here", { n })}</button>
+      <button disabled={act.busy || !!other} onClick={() => void go()}>{n === 1 ? tr("Translate this chapter") : tr("Translate the {n} chapter up to here|Translate the {n} chapters up to here", { n })}</button>
       {cost > 0 && <p className="hint">{tr("About {cost}, and two more chapters after that.", { cost: money(cost) })}</p>}
     </section>
   );
