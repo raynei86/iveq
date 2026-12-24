@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.1 - unreleased
+
+iveq for Linux, and an experimental version for Mac.
+
+- **Linux:** an `.rpm` for Fedora and openSUSE, a `.deb` for Debian and Ubuntu, and an `.AppImage` for other systems, all for x86-64.
+- **Mac, experimental:** a `.dmg` for Macs with Apple silicon and macOS 13 or later. **It is much less tested than the Windows and Linux versions**: an automatic check starts it, but nobody has used it for a whole book yet. It is not signed, so macOS blocks the first start; the [README](README.md#install) says how to open it.
+
+### Known limits
+
+- On a Mac, dropping files, "Open with", full screen, saved API keys and models on your computer are untested.
+- There is no download for Macs with an Intel processor.
+
 ## 0.9.0 - 2026-12-23
 
 A better shelf and a better Reader.

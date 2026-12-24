@@ -807,8 +807,9 @@ Short explanations of wordplay, customs and references for the reader of the sav
 ## 5. Packaging and release
 
 - **Windows x64 (primary target):** one NSIS `setup.exe` you can send to people, with per-user install and no admin rights. The WebView2 bootstrapper runs if WebView2 is missing, which needs internet access.
-- **macOS (secondary):** separate Apple Silicon and Intel DMGs. Without a paid Apple Developer account ($99/year) they cannot be notarized, and macOS will warn users. Notarization waits until there is real Mac demand.
-- **Linux x64 (secondary):** AppImage, `.deb` and `.rpm`, built on Ubuntu 22.04 for the oldest practical glibc and WebKitGTK 4.1. ARM64 later.
+- **macOS (experimental since 0.9.1):** one DMG for Apple Silicon. Intel waits until someone asks, as there is no local model engine for it here. It has only an ad-hoc signature, which Apple Silicon needs to run anything and which names nobody. Without a paid Apple Developer account ($99/year) it cannot be notarized, so macOS blocks the first start. Notarization waits until there is real Mac demand. README, release notes and Help say that this version is much less tested.
+- **Linux x64 (since 0.9.1):** AppImage, `.deb` and `.rpm`, built on Ubuntu 22.04 for the oldest practical glibc and WebKitGTK 4.1. ARM64 later.
+- **Packages in CI:** after the tests, every system's packages are built and started once with `IVEQ_SELFTEST=1` (`scripts/try-linux.sh`, `scripts/try-mac.sh`). The Windows installer is not started.
 - **CI on every change:** format, lint, Rust and UI tests on all three OSes, `cargo deny` for licenses and advisories, and a generated-types check.
 - **Release:** version tag → builds (signed once a certificate exists) → draft GitHub release → smoke test on a clean Windows machine → manual publish.
 - **Until iveq can update itself**, "Your books" says when there is a newer version and links to its page. It asks GitHub at the start and once a day, and stays silent if that fails. A version can be skipped.

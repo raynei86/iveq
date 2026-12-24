@@ -53,7 +53,20 @@ It opens EPUB, TXT and HTML files; you can also drop them on the window. DRM-pro
 
 **Windows:** download the installer from the [latest release](https://github.com/raynei86/iveq/releases/latest) and open it. It is not signed, so Windows may warn about an unknown publisher: choose "More info", then "Run anyway".
 
-**macOS and Linux:** there are no downloads yet, but you can [build iveq from source](#build-from-source).
+**Linux (x86-64):** there are three downloads in the [latest release](https://github.com/raynei86/iveq/releases/latest):
+
+- `.rpm` for Fedora and openSUSE, `.deb` for Debian and Ubuntu. Both add `iveq` to your apps and to "Open with".
+- `.AppImage` for everything else. Allow it to run in the file's properties (or with `chmod +x`), then open it.
+
+**Mac (Apple silicon, macOS 13 or later), experimental:** the Mac version is **much less tested** than the ones for Windows and Linux. Before each release, only an automatic check starts it; nobody has used it for a whole book yet. Please [report](https://github.com/raynei86/iveq/issues) what does not work.
+
+1. Open the `.dmg` from the [latest release](https://github.com/raynei86/iveq/releases/latest) and drag `iveq` to Applications.
+2. Open `iveq`. It is not signed by a developer that Apple knows, so macOS refuses.
+3. Go to System Settings → Privacy & Security, scroll down to the message about `iveq`, and choose "Open Anyway".
+
+After an update, you may have to do this again, and macOS may ask whether `iveq` can use your saved API key.
+
+For Macs with an Intel processor, you can [build iveq from source](#build-from-source).
 
 ## Choose a model
 
