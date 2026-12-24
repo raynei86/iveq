@@ -128,7 +128,7 @@ impl Host for Desk {
             Ok(Box::new(move || {
                 place::save(&app);
                 match bundle_type() {
-                    Some(BundleType::Rpm) => install_the_rpm(&bytes),
+                    Some(kind @ (BundleType::Deb | BundleType::Rpm)) => install_the_package(kind, &bytes),
                     _ => update.install(bytes).map_err(said),
                 }
             }) as Install)
@@ -140,27 +140,35 @@ impl Host for Desk {
     }
 }
 
-/// The command that installs an rpm which has no RPM signature. Since RPM 6, `rpm -U`,
-/// which the updater would run, refuses one. iveq's own signature is checked before.
-fn rpm_install(dnf: bool, package: &Path) -> impl Iterator<Item = &std::ffi::OsStr> {
-    let words: &[&str] = match dnf {
-        true => &["dnf", "install", "-y"],
-        false => &["zypper", "--non-interactive", "--no-gpg-checks", "install"],
+/// The command that installs a `.deb` or `.rpm`. The updater's own way goes on to ask
+/// for the password in two more ways when the person cancels, and may wait in a
+/// terminal nobody sees. Since RPM 6, its `rpm -U` also refuses a package without an
+/// RPM signature. iveq's own signature is checked before.
+fn package_install(
+    kind: BundleType,
+    there: impl Fn(&str) -> bool,
+    package: &Path,
+) -> impl Iterator<Item = &std::ffi::OsStr> {
+    let words: &[&str] = match kind {
+        BundleType::Deb => &["apt-get", "install", "-y"],
+        _ if there("dnf") => &["dnf", "install", "-y"],
+        _ => &["zypper", "--non-interactive", "--no-gpg-checks", "install"],
     };
     words.iter().map(std::ffi::OsStr::new).chain([package.as_os_str()])
 }
 
 /// Asks for the password in the system's own window, once.
-fn install_the_rpm(bytes: &[u8]) -> Result<(), String> {
+fn install_the_package(kind: BundleType, bytes: &[u8]) -> Result<(), String> {
     // A folder only this person can write to, so the file cannot be swapped.
     let dir = tempfile::Builder::new().prefix("iveq-update").tempdir().map_err(|e| e.to_string())?;
-    let package = dir.path().join("iveq.rpm");
+    // The package managers tell the kind from the ending.
+    let package = dir.path().join(if kind == BundleType::Deb { "iveq.deb" } else { "iveq.rpm" });
     std::fs::write(&package, bytes).map_err(|e| e.to_string())?;
-    let dnf = Path::new("/usr/bin/dnf").exists();
-    let ran = std::process::Command::new("pkexec").args(rpm_install(dnf, &package)).status();
+    let there = |program: &str| Path::new("/usr/bin").join(program).exists();
+    let ran = std::process::Command::new("pkexec").args(package_install(kind, there, &package)).status();
     match ran {
         Ok(status) if status.success() => Ok(()),
-        Ok(status) => Err(format!("installing the rpm ended with {status}")),
+        Ok(status) => Err(format!("installing the package ended with {status}")),
         Err(e) => Err(format!("pkexec could not be run: {e}")),
     }
 }
@@ -355,13 +363,22 @@ fn main() {
 mod tests {
     use super::*;
 
-    /// `rpm -U` refuses iveq's package, which has no RPM signature; these take it.
+    /// The updater's own way asks for the password up to three times, and `rpm -U`
+    /// refuses iveq's package, which has no RPM signature.
     #[test]
-    fn an_rpm_is_installed_by_the_systems_package_manager() {
-        let file = Path::new("/tmp/x/iveq.rpm");
-        let words = |dnf| rpm_install(dnf, file).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>();
-        assert_eq!(words(true), ["dnf", "install", "-y", "/tmp/x/iveq.rpm"]);
-        assert_eq!(words(false), ["zypper", "--non-interactive", "--no-gpg-checks", "install", "/tmp/x/iveq.rpm"]);
+    fn a_package_is_installed_by_the_systems_package_manager() {
+        let words = |kind, there: &str| {
+            let file = Path::new("/tmp/x/iveq");
+            package_install(kind, |program| program == there, file)
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(words(BundleType::Deb, "dnf"), ["apt-get", "install", "-y", "/tmp/x/iveq"]);
+        assert_eq!(words(BundleType::Rpm, "dnf"), ["dnf", "install", "-y", "/tmp/x/iveq"]);
+        assert_eq!(
+            words(BundleType::Rpm, "zypper"),
+            ["zypper", "--non-interactive", "--no-gpg-checks", "install", "/tmp/x/iveq"]
+        );
     }
 
     #[test]
