@@ -59,7 +59,7 @@ await run(async () => {
   await page.getByRole("group", { name: "Earlier translations of 朽木" }).getByRole("button", { name: /^久木/ }).waitFor();
   await shot("names");
   await button(/^Use \d+ names and continue/).click();
-  await button(/^Continue without/).click();
+  await button("Continue without answering").click();
   await see("Finished.");
 
   if (await page.locator("article").getAttribute("lang") !== "zh-Hans") throw new Error("the text is not marked as Chinese");

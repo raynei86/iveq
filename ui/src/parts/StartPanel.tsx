@@ -32,14 +32,14 @@ export function StartPanel({ book, setup }: { book: ProjectOverview; setup: () =
   return (
     <section className="start">
       <h2>{tr("Translate this book")}</h2>
-      <p>{joined([tr("{n} section.|{n} sections.", { n: book.chapters.length }), tr("iveq translates the first chapter, then stops to ask you about names. After that it stays two chapters ahead of you as you read.")])}</p>
+      <p>{joined([tr("{n} section.|{n} sections.", { n: book.chapters.length }), !whole && tr("iveq translates the first chapter, then stops to ask you about names. After that it stays two chapters ahead of you as you read.")])}</p>
       <EarlierVolumes book={book.id} target={book.targetLang} />
       {needsSetup ? (
         <><p>{tr("First, choose the AI service that does the translating.")}</p><button className="main" onClick={setup}>{tr("Set up a service")}</button></>
       ) : (
         <form onSubmit={(ev) => { ev.preventDefault(); void begin(); }}>
           <label className="tick"><input type="checkbox" checked={whole} onChange={(ev) => setWhole(ev.target.checked)} />
-            <span>{tr("Translate the whole book without waiting for me")}<small>{tr("You can also choose this later.")}</small></span></label>
+            <span>{tr("Translate the whole book without waiting for me")}<small>{joined([tr("iveq then does not stop to ask you about names, so some may be wrong. You may have to check and correct them afterwards, and translating passages again can cost extra."), tr("You can also choose this later.")])}</small></span></label>
           {e && <p className="cost"><strong>{e.highMicros === 0 && e.assumptions.length === 1 ? tr("Free") : e.highMicros === 0 ? tr("Cost unknown") : tr("About {low} to {high}", { low: money(e.lowMicros), high: money(highest(e, wait)) })}</strong> <small>{joined([e.highMicros > 0 && tr("For the whole book."), ...e.assumptions.map(fromApp), highest(e, wait) > 0 && e.peakFactor > 1 && !(wait && e.canWait) && tr("The higher amount applies when the provider charges more at busy hours.")])}</small></p>}
           {e?.canWait && <label className="tick"><input type="checkbox" checked={wait} onChange={(ev) => setWait(ev.target.checked)} />
             <span>{tr("Wait for cheaper hours")}<small>{tr("DeepSeek charges double during working hours in China. In your time, that is {a}–{b} and {c}–{d}.", busyHours())}</small></span></label>}

@@ -204,6 +204,8 @@ impl App {
         settings.policy = book.view.unwrap_or(ViewMode::Reader);
         settings.spending_limit_micros = book.spending_limit_micros;
         settings.follow_reader = true;
+        // The person was told that names may then be wrong. They stay open to answer later.
+        settings.pause_after_first_chapter = !book.whole_book;
         settings.off_peak = book.off_peak;
         settings.clock = self.s.clock;
         Ok(settings)
@@ -287,7 +289,13 @@ impl App {
 
     /// Starts, continues, or tries failed passages again.
     pub(crate) async fn job_resume(&self) -> Result<String, Fail> {
-        self.job_run(self.current()?, true).await
+        let book = self.current()?;
+        // Pressed twice, or on a button from just before the run began. It is what they want.
+        let id = self.s.running.lock().unwrap().as_ref().filter(|r| r.book.id == book.id).map(|r| r.view.id.clone());
+        match id {
+            Some(id) => Ok(id),
+            None => self.job_run(book, true).await,
+        }
     }
 
     /// The person opened a chapter. Translation goes on by itself only if it had

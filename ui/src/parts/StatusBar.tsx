@@ -105,6 +105,9 @@ export function StatusBar({ book: b, started, openQuestions, openSeries, setup, 
     actions = <WholeBook book={b} whole />;
   } else if (done < chunks.length) {
     text = tr("Some of this book is not translated yet.");
+  } else if (b.openQuestions > 0 && !editor) {
+    text = joined([tr("Finished."), tr("{n} question about names is still open. If an answer changes the text, updating it can cost extra.|{n} questions about names are still open. If an answer changes the text, updating it can cost extra.", { n: b.openQuestions })]);
+    actions = <button onClick={openQuestions}>{tr("Answer {n} question|Answer {n} questions", { n: b.openQuestions })}</button>;
   } else {
     return <section className="status done"><p>{tr("Finished.")} {spent}</p></section>;
   }

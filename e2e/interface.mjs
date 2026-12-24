@@ -58,6 +58,9 @@ await run(async () => {
   await chinese("import");
   await button("加入书架").click();
   await see("翻译这本书");
+  await page.getByText("一次译完整本书").click();
+  await chinese("start-whole");
+  await page.getByText("一次译完整本书").click();
   await chinese("start");
   await button("开始翻译").click();
   await button(/^回答 \d+ 个问题/).click();

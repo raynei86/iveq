@@ -114,7 +114,7 @@ impl Test {
     }
 
     async fn start(&self) {
-        self.start_with(json!(true)).await;
+        self.start_with(json!(false)).await;
     }
 
     async fn start_with(&self, whole_book: Value) {
@@ -172,7 +172,7 @@ async fn a_reader_takes_a_book_from_file_to_epub() {
         .await,
         ErrorCode::ExportBlocked
     );
-    t.call("job_resume", json!({})).await;
+    t.start_with(json!(true)).await;
     assert_eq!(t.until_stopped().await, (JobState::Succeeded, Value::Null));
 
     let book = t.call("project_open", json!({"projectId": id})).await;
@@ -261,7 +261,9 @@ async fn pausing_waits_until_everything_is_saved() {
     let id = t.import(&[]).await;
     t.call("project_open", json!({"projectId": id})).await;
     t.start().await;
-    assert_eq!(t.fails("job_resume", json!({})).await, ErrorCode::JobActive);
+    // Pressing Continue again changes nothing.
+    let same = t.call("job_resume", json!({})).await;
+    assert_eq!(same, t.call("job_list", json!({})).await[0]["id"]);
     let service = t.call("provider_list", json!({})).await[0]["id"].clone();
     assert_eq!(t.fails("provider_delete_key", json!({"id": service})).await, ErrorCode::JobActive);
     let id_now = t.call("job_list", json!({})).await[0]["id"].clone();
@@ -414,6 +416,23 @@ async fn the_log_and_reports_tell_nothing_private() {
     let link = t.desk.link.lock().unwrap().clone();
     assert!(link.starts_with("https://github.com/raynei86/iveq/issues/new?body=What+happened"), "{link}");
     assert!(link.contains(&format!("iveq+{}", env!("CARGO_PKG_VERSION"))) && !link.contains("PRIVATE"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_whole_book_does_not_wait_for_answers() {
+    let mut t = Test::new();
+    t.provider("good", 0).await;
+    let id = t.import(&[]).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    t.start_with(json!(true)).await;
+    assert_eq!(t.until_stopped().await, (JobState::Succeeded, Value::Null));
+    // The questions are still there, and an answer still counts.
+    let open = t.call("question_list", json!({"state": "open"})).await;
+    let book = t.call("project_open", json!({"projectId": id})).await;
+    assert_eq!(book["openQuestions"], open.as_array().unwrap().len());
+    let q = open.as_array().unwrap().iter().find(|q| q["prompt"].as_str().unwrap().contains("he, she")).unwrap();
+    t.call("question_answer", json!({"id": q["id"], "answer": "she/her"})).await;
+    assert!(t.call("project_open", json!({"projectId": id})).await["staleChunks"].as_u64().unwrap() > 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -695,7 +714,7 @@ async fn an_editor_checks_corrects_and_approves_a_book() {
     t.call("summary_set", json!({"chapterId": "ch01", "kind": "story_so_far", "body": "Mine."})).await;
     assert_eq!(t.call("summary_get", json!({"chapterId": "ch01"})).await["storySoFar"], "Mine.");
 
-    t.call("job_resume", json!({})).await;
+    t.start_with(json!(true)).await;
     let (state, reason) = t.until_stopped().await;
     assert_eq!(state, JobState::Succeeded, "{reason}");
 
@@ -1134,7 +1153,7 @@ async fn a_finished_book_grows_from_the_whole_novel() {
     t.start().await;
     assert_eq!(t.fails("chapters_pick", json!({})).await, ErrorCode::JobActive);
     t.until_stopped().await;
-    t.call("job_resume", json!({})).await;
+    t.start_with(json!(true)).await;
     assert_eq!(t.until_stopped().await.0, JobState::Succeeded);
     let before = t.call("reader_chapter", json!({"chapterId": "ch02"})).await;
 
@@ -1188,7 +1207,7 @@ async fn a_novel_can_become_chinese() {
 
     t.start().await;
     assert_eq!(t.until_stopped().await.1, json!("questions_after_chapter_one"));
-    t.call("job_resume", json!({})).await;
+    t.start_with(json!(true)).await;
     assert_eq!(t.until_stopped().await, (JobState::Succeeded, Value::Null));
     let text = t.call("reader_chapter", json!({"chapterId": "ch01"})).await;
     let first = text["paragraphs"][1]["text"].as_str().unwrap().to_string();

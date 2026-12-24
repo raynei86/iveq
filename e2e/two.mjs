@@ -32,7 +32,6 @@ await run(async () => {
   await card("Read").getByText("Paused: has questions for you").waitFor();
   await card("Busy").locator(".book").click();
   await start();
-  await button("Continue without answering").click();
   await see(/^Translating, \d+% done/);
   await button("Your books").click();
 
@@ -67,5 +66,10 @@ await run(async () => {
   await button("Pause that book").click();
   await button("Continue", true).click();
   await see(/^Translating, \d+% done/);
+  // Asked to do the whole book, it never stopped for its question, which is still there at the end.
+  await page.getByText(/^Finished\. 1 question about names is still open/).waitFor({ timeout: 40000 });
+  await shot("open-question");
+  await button("Answer 1 question").click();
+  await page.locator(".drawer").waitFor();
   console.log("two books journey passed");
 });

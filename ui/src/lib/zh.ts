@@ -86,6 +86,8 @@ export const ZH = {
   "Free": "免费", "Cost unknown": "费用未知", "About {low} to {high}": "约 {low} 到 {high}", "For the whole book.": "整本书的费用。",
   "Stop at this amount": "费用上限", "in US dollars, optional": "美元，可不填", "Starting…": "正在开始…", "Start translating": "开始翻译",
   "This is a machine translation. iveq checks it and marks passages it is unsure of, but some mistakes may go unnoticed.": "译文由机器翻译。iveq 会检查译文，并标出存疑的段落，但仍可能有未发现的错误。",
+  "iveq then does not stop to ask you about names, so some may be wrong. You may have to check and correct them afterwards, and translating passages again can cost extra.": "iveq 不会中途停下来向你确认译名，因此部分译名可能有误，之后可能需要你检查和修改。重新翻译段落可能产生额外费用。",
+  "{n} question about names is still open. If an answer changes the text, updating it can cost extra.|{n} questions about names are still open. If an answer changes the text, updating it can cost extra.": "还有 {n} 个译名问题没有回答。如果回答后需要更新译文，可能产生额外费用。",
   // Earlier volumes
   "Does this continue a series?": "这本书是系列作品的后续卷吗？",
   "Add the earlier volumes in Simplified Chinese, official or fan-made. iveq then uses the same names and a similar voice, and knows the story so far. You don't need the originals.": "你可以添加前几卷的简体中文译本，官方版或民间译本都行。iveq 会沿用其中的译名和文风，并了解之前的剧情。不需要提供原文。",
