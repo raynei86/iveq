@@ -4,6 +4,7 @@
 //! things only a desktop can: file dialogs, opening links, showing a folder.
 
 use iveq_app::{App, Asked, Host, Keys, Pick};
+use iveq_store::StoreError;
 use iveq_types::{AppError, EventEnvelope, Snapshot};
 use std::path::{Path, PathBuf};
 use tauri::{Manager, RunEvent, ipc::Channel};
@@ -89,16 +90,47 @@ fn selftest_report(app: tauri::AppHandle, report: String, ok: bool) {
     }
 }
 
+/// Brings the window to the front when iveq is started a second time.
+fn come_forward(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 fn main() {
-    let app = tauri::Builder::default()
+    let own_folder = std::env::var_os("IVEQ_DATA").map(PathBuf::from);
+    let mut builder = tauri::Builder::default();
+    // With a folder of its own, a second copy does no harm.
+    if own_folder.is_none() && !selftest() {
+        // Has to be the first plugin, so that a second copy ends before it does anything.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| come_forward(app)));
+    }
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![call, subscribe, selftest, selftest_report])
         .setup(|app| {
-            let folder = match std::env::var_os("IVEQ_DATA") {
-                Some(f) => PathBuf::from(f),
+            let folder = match own_folder {
+                Some(f) => f,
                 None => app.path().app_data_dir()?,
             };
-            app.manage(App::new(folder, Keys::system(), Desk(app.handle().clone()))?);
+            match App::new(folder, Keys::system(), Desk(app.handle().clone())) {
+                Ok(core) => app.manage(core),
+                // Only if the plugin did not notice the other copy. The window stays hidden.
+                Err(e @ StoreError::InUse) => {
+                    eprintln!("{e}");
+                    let handle = app.handle().clone();
+                    if selftest() {
+                        handle.exit(1);
+                    } else {
+                        let words = "iveq is already open.\niveq 已经打开。";
+                        app.dialog().message(words).title("iveq").show(move |_| handle.exit(1));
+                    }
+                    return Ok(());
+                }
+                Err(e) => return Err(e.into()),
+            };
             if !selftest() {
                 app.get_webview_window("main").expect("main window").show()?;
             }

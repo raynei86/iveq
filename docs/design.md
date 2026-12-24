@@ -66,6 +66,7 @@ Status: M0 and M1 approved on 2026-12-22, M2 built and awaiting a test on Window
 - **Pause** finishes the current chunk. **Cancel** aborts the request and returns the chunk to `pending`.
 - **Rate limits:** honour `Retry-After`, otherwise use exponential backoff with jitter. A 429 halves that provider's concurrency, which then recovers slowly.
 - **Edits during a run:** each paragraph has a `revision`. A result commits only if the attempt is still current, the revision is unchanged and the paragraph is unlocked. If a human edited meanwhile, the human wins and the LLM text goes to version history.
+- **One copy at a time:** the core locks its data folder (`in-use.lock`), because two copies would translate the same book twice. The desktop app also brings the open window forward when it is started again. A copy with a folder of its own (`IVEQ_DATA`) is allowed.
 - **Crash recovery:** at startup, `translating` becomes `pending` and `running` jobs become `interrupted`. At most the in-flight request per stage is paid for twice.
 
 ### ADR-05: Frontend and state sync

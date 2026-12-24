@@ -34,6 +34,8 @@ pub enum StoreError {
     NotFound(String),
     #[error("a chunk cannot go from {0:?} to {1:?}")]
     IllegalTransition(ChunkStatus, ChunkStatus),
+    #[error("iveq is already open")]
+    InUse,
     #[error("the database writer has stopped")]
     Closed,
     #[error("stored data is not valid: {0}")]

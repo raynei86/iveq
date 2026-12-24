@@ -122,6 +122,8 @@ struct PendingRename {
 }
 
 struct State {
+    /// Keeps other copies of iveq away from this folder.
+    _claimed: std::fs::File,
     folder: PathBuf,
     library: Library,
     keys: Keys,
@@ -180,10 +182,12 @@ impl App {
         catalog: catalog::Catalog,
     ) -> Result<Self, StoreError> {
         std::fs::create_dir_all(folder.join("books"))?;
+        let claimed = iveq_store::files::claim(&folder)?;
         let library = Library::open(&folder.join("app.db"))?;
         let shelved: Vec<String> = library.books()?.into_iter().map(|b| b.file).collect();
         iveq_store::files::remove_stray_backups(&folder.join("books"), &shelved);
         let state = State {
+            _claimed: claimed,
             library,
             local: iveq_local::Local::new(folder.join("local"), catalog),
             setup: Mutex::default(),

@@ -12,6 +12,17 @@ use std::{
 /// What SQLite may keep beside a database.
 const PARTS: [&str; 3] = ["", "-wal", "-shm"];
 
+/// Claims a data folder for as long as the result is kept, also if the app crashes.
+/// Two copies of iveq would translate, and pay for, the same book at the same time.
+pub fn claim(folder: &Path) -> Result<std::fs::File, StoreError> {
+    let file = std::fs::File::options().create(true).write(true).truncate(false).open(folder.join("in-use.lock"))?;
+    match file.try_lock() {
+        Err(std::fs::TryLockError::WouldBlock) => Err(StoreError::InUse),
+        // Some network folders know no locks. That is no reason not to start.
+        _ => Ok(file),
+    }
+}
+
 fn beside(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);

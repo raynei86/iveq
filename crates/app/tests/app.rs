@@ -358,6 +358,19 @@ async fn lost_and_damaged_books_are_named_and_restored() {
 }
 
 #[tokio::test]
+async fn only_one_copy_works_in_a_folder() {
+    let t = Test::new();
+    let start = || {
+        let catalog = iveq_app::catalog::Catalog::official();
+        App::with_catalog(t.dir.path().join("data"), Keys::session_only(), Desk::default(), catalog)
+    };
+    assert!(matches!(start().err(), Some(iveq_store::StoreError::InUse)));
+    // Closing it frees the folder. The file itself stays and means nothing.
+    drop(t.app);
+    assert!(start().is_ok());
+}
+
+#[tokio::test]
 async fn keys_never_come_back_and_stay_with_their_address() {
     let t = Test::new();
     let id = t.provider("sk-secret-123", 0).await;
