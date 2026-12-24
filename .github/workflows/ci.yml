@@ -81,7 +81,7 @@ jobs:
           mkdir out
           find target/release/bundle -maxdepth 2 -type f \( -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' \) -exec cp {} out/ \;
           ls -l out
-          [ "$(ls out | wc -l)" = ${{ matrix.system == 'linux' && 3 || 1 }} ]
+          [ "$(ls out | wc -l)" -eq ${{ matrix.system == 'linux' && 3 || 1 }} ]
       - name: The Linux packages start
         if: matrix.system == 'linux'
         run: scripts/try-linux.sh out
