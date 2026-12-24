@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.9.0 - unreleased
+
+A better shelf and a better Reader.
+
+**Your books**
+
+- **Covers.** Books that have a cover show it on the shelf.
+- **Rename, search and sort.** Each book has a menu to rename or delete it. With more books there is a search field, and you can choose the order.
+- **Progress on the shelf.** A book says how far its translation is, or why it stopped.
+- **Read one book while another is translated.** iveq still translates one book at a time, but you can now read and edit the others meanwhile.
+- **Drop a file on the window** to add it, or choose "Open with" and iveq in your file manager. iveq does not become the default app for your books.
+
+**Reader**
+
+- **Search, bookmarks, full screen and keys.** You can search the book, bookmark passages, hide the chapters, fill the screen and turn pages with the keyboard.
+
+**Everywhere**
+
+- **The whole book now means the whole book.** "Translate the whole book without waiting for me" no longer stops after the first chapter to ask about names. Some names may then be wrong, and correcting them later can cost extra. iveq says so before you start, and the finished book points to the questions that are still open.
+- **Help,** with answers to common questions, the keys, and a way to report a problem. An error log on your computer notes what failed, without titles, text or keys. iveq sends nothing by itself.
+- **The Chinese interface was rewritten** where it sounded translated.
+- The Editor's buttons fit on one line; the rest is under "More".
+- iveq says where it saved a copy of a book.
+- You can remove a saved API key.
+- The window opens where you left it, in the same size.
+- Fixed: a damaged EPUB showed a technical message.
+
+### Known limits
+
+- Full screen, dropping files, "Open with" and the window's place were tested on Linux, not yet on Windows.
+- Names that a whole-book translation did not ask about are only as good as the model's guess.
+
 ## 0.8.3 - 2026-12-23
 
 Easier long translations, and footnotes where you read.

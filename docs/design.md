@@ -424,6 +424,8 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `project_open(projectId) -> ProjectOverview`, `project_close()`, `project_delete(projectId)`
 - `project_save_copy() -> path?`, `project_open_copy() -> projectId?` (native dialogs)
 - `project_restore(projectId, fromBackup) -> bool` for a missing or damaged book, from the copy kept before an upgrade or a file the person chooses
+- `project_rename(projectId, title)` (the name on the shelf; the title inside the translation stays)
+- `file_open() -> OpenedFile`, `file_decline()` (the file that was dropped on the window or opened with iveq)
 - `cover_get(projectId) -> data URL?` (made on first use, then kept)
 - `ingest_pick_file() -> IngestPreview?` (detected chapters, encoding, warnings)
 - `ingest_commit(previewId, {title, sourceLang: 'ja'|'zh'|'ko', chapterRules}) -> projectId`
@@ -445,7 +447,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 
 **Jobs**
 - `series_get() -> SeriesView` (volumes, names waiting for a decision, recap), `series_add() -> SeriesView?` (opens the file dialog), `series_arrange(keep: number[])` (order and removal), `series_decide(decisions)` (all or nothing; no name means "not the same name")
-- `job_start(kind, scope) -> jobId`, `job_pause(id)`, `job_resume()`, `job_cancel(id)`, `job_list()`, `reading_at(chapterId, jump) -> further`, `place_set(paragraphId)`, `chapter_pictures(chapterId)`, `picture_get(file) -> data URL`
+- `job_start(kind, scope) -> jobId`, `job_pause(id?)` (only that run, if it is still the current one), `job_resume()` (does nothing new if the book is already being translated), `job_cancel(id)`, `job_list()`, `reading_at(chapterId, jump) -> further`, `place_set(paragraphId)`, `chapter_pictures(chapterId)`, `picture_get(file) -> data URL`
 - `chapters_pick() -> AddPreview?` (opens the file dialog and compares), `chapters_diff(previewId, index) -> DiffRow[]`, `chapters_add(previewId, indexes) -> count`
 
 **Review**
@@ -471,13 +473,14 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `question_list(state)`, `question_answer(id, answer) -> RenamePreview?`, `question_dismiss(id)`
 - `rename_preview(entryId?, from, to) -> {matches[], lockedSkipped}`, `rename_apply(previewId)`, `rename_undo(renameId)`
 - `uncertain_list() -> UncertainPassage[]`
-- `export_reveal()` (shows the saved file in its folder), `link_open(link)` (one of four fixed links, never an address from the page)
+- `export_reveal()` (shows the saved file in its folder), `link_open(link)` (one of six fixed links, never an address from the page)
 - `view_set('reader'|'editor')`
 
 **Export and app**
 - `export_check() -> {blockers[], warnings[]}`
 - `export_run({allowDraft, acceptAsReader, layoutOverride, chineseQuotes}) -> path?` (native save dialog)
-- `update_check()` (asks GitHub for the latest release), `update_install()` (not built), `app_subscribe(channel) -> Snapshot`
+- `about() -> {version, system}`, `log_read() -> string`, `log_page(kind, places)` (a fault in the page: its kind and where in the code)
+- `update_check(asked)` (asks GitHub for the latest release; `asked` also when it was asked today), `update_install()` (not built), `app_subscribe(channel) -> Snapshot`
 
 ### 2.7 Events (on the `app_subscribe` channel)
 Each is `{seq, projectId?, type, payload}`:
@@ -491,6 +494,7 @@ Each is `{seq, projectId?, type, payload}`:
 - `questions.changed`: `{openCount}`
 - `lore.changed`: `{pendingCount}`; `summary.changed`: `{chapterId}`
 - `app.close_asked`: the window should ask whether to stop the run and close
+- `app.file_waiting`: `{file: {name, problem?}}`; `app.file_over`: `{over}` while files are held over the window
 - `update.available`: `{version}`, not sent yet
 
 ---
@@ -733,7 +737,7 @@ Doing a whole part over is too much when one sentence or phrase is wrong. In the
 ## 4. UI and UX
 
 ### 4.1 Screens
-- **Library:** book cards with progress, plus Import.
+- **Library:** book cards with progress, plus Import. A card also says why a translation stopped. With more books there is a search field and a choice of order. Rename and delete are in the card's menu.
   - A card shows the cover the EPUB names, or else its first large picture. A named SVG cover is not shown. Without a cover the card is plain.
   - The first time a card comes into view, a small JPEG is made and kept beside the book as `ID.cover`; an empty file means there is no cover. So listing the shelf reads no pictures, and books from older versions need no migration.
   - Covers are made one at a time. Pictures over 40 megapixels are never unpacked.
@@ -745,6 +749,17 @@ Doing a whole part over is too much when one sentence or phrase is wrong. In the
 - **What would change:** suggestions, answers and earlier versions are shown against the current text, by word, or by character where a script has no spaces. A text with little in common is shown as it is.
 - **Editor view:** a chapter picker above a list of the open chapter's parts with their status, bilingual reader, right-hand panel (Lorebook / Summary / Issues), job bar.
 - **Export dialog** and **Settings** (providers, per-stage models, prices, updates).
+- **Help**, on the shelf and under "More" in both views: common questions, the keys, the version, "Report a problem" and the error log.
+
+**Two books at once**
+- One book is translated at a time, but any other can be read and edited meanwhile. The run keeps its own handle to its book (`Running.book`), and every event names the book it belongs to, so a page never shows the progress of another.
+- Books have passages with the same ids. That is why nothing is looked up by passage id alone.
+
+**Error log**
+- `errors.log` in the data folder has the time and the kind of each failure, never a title, text, path or key. It is cut at 64 KB. Nothing is sent: "Report a problem" opens a form on GitHub in the browser, and the person decides whether to add the log.
+
+**Window**
+- Size, position and maximized are kept in `window.json` in the data folder. If that screen is gone, the system chooses a place. Full screen and minimised are not kept.
 
 **Reading in the app**
 - The passage at the top of the page is saved with the book (`settings.at`), so a copied book keeps it. Both views open there. It is separate from the furthest chapter, which decides how much is translated.

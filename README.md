@@ -19,7 +19,7 @@
 | Japanese, Korean, Chinese | English            |
 | Japanese, Korean          | Simplified Chinese |
 
-It opens EPUB, TXT and HTML files. DRM-protected books are not supported.
+It opens EPUB, TXT and HTML files; you can also drop them on the window. DRM-protected books are not supported.
 
 ## Features
 
@@ -28,8 +28,10 @@ It opens EPUB, TXT and HTML files. DRM-protected books are not supported.
 - Translates two chapters ahead of you as you read, or the whole book at once.
 - Asks a few questions about names after the first chapter, then carries on by itself.
 - Shows the original of any passage, and translates it again if something seems off.
+- Search, bookmarks, full screen, and a choice of size, font and colours.
 - Continues a series: add the earlier volumes in the language you translate into, and `iveq` picks up their names, voice and story.
 - Adds new chapters to a book you have already started.
+- Keeps your books on a shelf with their covers. You can read one while another is translated.
 
 **For editing**
 
