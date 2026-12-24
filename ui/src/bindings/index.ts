@@ -33,6 +33,7 @@ export type * from "./JobScope";
 export type * from "./JobState";
 export type * from "./JobView";
 export type * from "./KeyStorage";
+export type * from "./LeftOut";
 export type * from "./LocalHardware";
 export type * from "./LocalModel";
 export type * from "./LocalSetup";

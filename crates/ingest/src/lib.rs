@@ -10,6 +10,7 @@ mod contents;
 pub mod epub;
 pub mod export;
 mod package;
+mod pages;
 pub mod pictures;
 pub mod repair;
 mod structure;

@@ -1,12 +1,13 @@
 //! Import: any supported file becomes an EPUB container plus ordered paragraphs.
 
 use crate::{
-    IngestError,
+    IngestError, contents,
     epub::Epub,
+    pages,
     repair::{decode_markup, guess_encoding, repair},
     xhtml::{Block, find_blocks, find_labels},
 };
-use iveq_types::{ParagraphKind, SourceFormat, SourceLang, plain_text};
+use iveq_types::{LeftOut, ParagraphKind, SourceFormat, SourceLang, plain_text};
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -31,6 +32,8 @@ pub struct Book {
 pub struct Chapter {
     pub title: Option<String>,
     pub paragraphs: Vec<Paragraph>,
+    /// Set for pages that are not part of the story.
+    pub left_out: Option<LeftOut>,
 }
 
 pub struct Paragraph {
@@ -121,6 +124,15 @@ pub fn import_epub(bytes: Vec<u8>) -> Result<Book, IngestError> {
     if chapters.len() == 1 {
         return Err(IngestError::NoText);
     }
+    let lines = epub.nav.as_ref().map(|(p, b)| contents::nav_lines(p, &String::from_utf8_lossy(b))).unwrap_or_default();
+    let older = epub.ncx.as_ref().filter(|_| lines.is_empty()).map(|(p, t)| contents::ncx_lines(p, t));
+    let mut labels = BTreeMap::new();
+    for l in lines.into_iter().chain(older.unwrap_or_default()) {
+        labels.entry(l.path).or_insert(l.label);
+    }
+    let creators = find_labels(&epub.opf, "creator", ParagraphKind::Metadata)?;
+    let creators: Vec<String> = creators.iter().map(|b| plain_text(&b.source_text)).collect();
+    pages::mark(&mut chapters, &title, &creators, &labels);
     let guessed_lang = guess_lang(&chapters);
     Ok(Book {
         title: if title.is_empty() { "Untitled".into() } else { title },
@@ -279,6 +291,7 @@ fn import_built(
     // The title page is ours, not a chapter of the book.
     let title_page = book.chapters.remove(1);
     book.chapters[0].paragraphs.extend(title_page.paragraphs);
+    pages::keep_something(&mut book.chapters);
     Ok(book)
 }
 

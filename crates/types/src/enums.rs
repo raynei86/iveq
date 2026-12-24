@@ -44,6 +44,13 @@ text_enum!(ParagraphKind {
     Caption = "caption", Footnote = "footnote", TocLabel = "toc_label", AltText = "alt_text",
     Metadata = "metadata",
 });
+text_enum!(
+    /// Why a chapter is not translated. `Chosen` is a person's decision; iveq finds the others.
+    LeftOut {
+        TitlePage = "title_page", Contents = "contents", Copyright = "copyright", Credits = "credits",
+        Author = "author", Chosen = "chosen",
+    }
+);
 text_enum!(TextOrigin {
     Llm = "llm", Human = "human", Suggestion = "suggestion", Memory = "memory", Rename = "rename",
 });

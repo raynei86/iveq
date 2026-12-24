@@ -13,6 +13,11 @@ const QUOTES: ChineseQuotes = ChineseQuotes::Corner;
 const VERTICAL: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="ja"><head><title>一</title></head><body><h1>第一章</h1><p><ruby>黒崎<rt>くろさき</rt></ruby>は「<em>待て</em>」と言った。</p></body></html>"#;
 
 fn epub(pages: &[(&str, &[u8])]) -> Vec<u8> {
+    let contents = "<navPoint><navLabel><text>第一章</text></navLabel></navPoint>";
+    epub_with(pages, "<dc:title>吾輩</dc:title>", contents)
+}
+
+fn epub_with(pages: &[(&str, &[u8])], names: &str, contents: &str) -> Vec<u8> {
     let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let mut put = |n: &str, b: &[u8]| {
         z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
@@ -23,8 +28,8 @@ fn epub(pages: &[(&str, &[u8])]) -> Vec<u8> {
         "META-INF/container.xml",
         br#"<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>"#,
     );
-    let mut opf = String::from(
-        r#"<package xmlns:dc="d"><metadata><dc:title>吾輩</dc:title><dc:language>ja</dc:language></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#,
+    let mut opf = format!(
+        r#"<package xmlns:dc="d"><metadata>{names}<dc:language>ja</dc:language></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#
     );
     for (i, (n, _)) in pages.iter().enumerate() {
         opf.push_str(&format!(r#"<item id="p{i}" href="{n}" media-type="application/xhtml+xml"/>"#));
@@ -33,10 +38,7 @@ fn epub(pages: &[(&str, &[u8])]) -> Vec<u8> {
     (0..pages.len()).for_each(|i| opf.push_str(&format!(r#"<itemref idref="p{i}"/>"#)));
     opf.push_str("</spine></package>");
     put("OPS/book.opf", opf.as_bytes());
-    put(
-        "OPS/toc.ncx",
-        "<ncx><navMap><navPoint><navLabel><text>第一章</text></navLabel></navPoint></navMap></ncx>".as_bytes(),
-    );
+    put("OPS/toc.ncx", format!("<ncx><navMap>{contents}</navMap></ncx>").as_bytes());
     for (n, b) in pages {
         put(&format!("OPS/{n}"), b);
     }
@@ -520,4 +522,112 @@ fn notes_get_numbers_a_page_and_a_line_in_the_contents() {
     let plain = Epub::open(run(false, true)).unwrap();
     assert!(!plain.opf.contains("iveq-notes") && plain.read("OPS/iveq-notes.xhtml").unwrap().is_none());
     assert_eq!(read(&run(true, false), "OPS/a.xhtml"), read(&run(false, false), "OPS/a.xhtml"));
+}
+
+/// Why each page would be left out of 雨の本 by 橘 公司. A page is its paragraphs, separated
+/// by " / ", and its line in the contents, if any.
+fn left_out(pages: &[(&str, &str)]) -> Vec<Option<LeftOut>> {
+    let files: Vec<(String, String)> = (pages.iter().enumerate())
+        .map(|(i, (text, _))| {
+            let text: String = text.split(" / ").map(|p| format!("<p>{p}</p>")).collect();
+            (format!("{i}.xhtml"), format!("<html><body>{text}</body></html>"))
+        })
+        .collect();
+    let contents: String = (pages.iter().enumerate())
+        .filter(|(_, (_, label))| !label.is_empty())
+        .map(|(i, (_, label))| {
+            format!(r#"<navPoint><navLabel><text>{label}</text></navLabel><content src="{i}.xhtml"/></navPoint>"#)
+        })
+        .collect();
+    let files: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_bytes())).collect();
+    let names = "<dc:title>雨の本</dc:title><dc:creator>橘 公司</dc:creator>";
+    let book = import_epub(epub_with(&files, names, &contents)).unwrap();
+    book.chapters[1..].iter().map(|c| c.left_out).collect()
+}
+
+/// The same for one page of a book that also has a story.
+fn why(text: &str, label: &str) -> Option<LeftOut> {
+    left_out(&[(text, label), (&"雨は夜になっても止まなかった。".repeat(40), "第一章")])[0]
+}
+
+const NOTICE: &str = "本作品の全部または一部を無断で複製、転載、配信することを禁止します。";
+
+#[test]
+fn front_pages_are_recognised() {
+    for (text, kind) in [
+        ("雨の本 / 橘 公司 / 富士見ファンタジア文庫", LeftOut::TitlePage),
+        (NOTICE, LeftOut::Copyright),
+        ("口絵・本文イラスト つなこ", LeftOut::Credits),
+        ("ＣＯＮＴＥＮＴＳ / 序章 / 第一章", LeftOut::Contents),
+        ("Guide / 表紙 / 目次 / 扉 / 本文", LeftOut::Contents),
+        ("制作信息 / 作者：伏见つかさ / 译者：周庭旭 / 仅供学习交流。", LeftOut::Credits),
+        ("作者：伏见つかさ / 插画：かんざきひろ", LeftOut::Credits),
+        ("발행 2015년 / 무단 전재와 무단 복제를 금합니다.", LeftOut::Copyright),
+        // Seen in real books.
+        ("本書に掲載されているコンテンツの著作権およびその他の権利は、すべて当社に帰属します。", LeftOut::Copyright),
+        ("RUDOLPH THE RED-NOSED REINDEER / by Johnny Marks / (c) 1949 St. Nicholas Music", LeftOut::Copyright),
+        ("口絵・本文イラスト　橘 公司", LeftOut::Credits),
+        ("翻译信息 / 作者：伏见司 / 仅供个人学习。", LeftOut::Credits),
+        ("制作者 / Solar518", LeftOut::Credits),
+        ("目次 / 幸福な街 / 「愛の指輪」", LeftOut::Contents),
+    ] {
+        assert_eq!(why(text, ""), Some(kind), "{text}");
+    }
+}
+
+#[test]
+fn back_pages_are_recognised() {
+    for (text, label, kind) in [
+        ("電撃文庫 / 発行 2015年12月1日", "奥付", LeftOut::Copyright),
+        ("橘 公 司 / 先日ついにソロ居酒屋を強行しました。", "", LeftOut::Author),
+        ("作者介绍 / 1981年出生。", "", LeftOut::Author),
+        ("橘 公司〈たちばな・こうし〉 / 1981年生まれ。", "", LeftOut::Author),
+        ("橘 公司〈たちばな・こうし〉", "", LeftOut::Author),
+        ("初出一覧 / 「ひたぎクラブ」『メフィスト』掲載。", "", LeftOut::Copyright),
+        ("著者／古宮九時 / イラスト／chibi / 2019年9月10日 発行", "", LeftOut::Credits),
+    ] {
+        assert_eq!(why(text, label), Some(kind), "{text}");
+    }
+}
+
+#[test]
+fn story_is_never_left_out() {
+    let long = format!("{NOTICE} / {}", "雨は夜になっても止まなかった。".repeat(100));
+    for text in [
+        "無限の蒼穹に浮かぶ巨大な石と鉄の城。それがこの世界の全てだ。",
+        "「無断転載は著作権法で禁止です」 / と彼は言った。",
+        "第一話 / ひたぎクラブ",
+        "あとがき / 橘 公司です。著作権法の話を少し。",
+        "简介 / 我的女王妹妹居然是妹控？",
+        "橘 公司의 비는 그치지 않았다.",
+        "雨の本 / 橘 公司 / 简介 / 我的女王妹妹居然是妹控",
+        &long,
+    ] {
+        assert_eq!(why(text, ""), None, "{text}");
+    }
+}
+
+#[test]
+fn a_title_may_look_like_a_sentence() {
+    let page = "<html><body><p>雨よ、止め！</p><p>01</p><p>作者：橘</p></body></html>";
+    let story = format!("<html><body><p>{}</p></body></html>", "雨は夜になっても止まなかった。".repeat(40));
+    let files = [("0.xhtml", page.as_bytes()), ("1.xhtml", story.as_bytes())];
+    let book = import_epub(epub_with(&files, "<dc:title>雨よ、止め！01</dc:title>", "")).unwrap();
+    assert_eq!(book.chapters[1].left_out, Some(LeftOut::TitlePage));
+}
+
+#[test]
+fn a_file_of_nothing_but_such_pages_is_kept() {
+    assert_eq!(left_out(&[("雨の本 / 橘 公司", ""), (NOTICE, "")]), [None, None]);
+    // The title page that iveq makes for other files is not a page of the book.
+    let b = import_html("<h1>奥付</h1><p>2015年</p>".into(), "雨", &|_| None).unwrap();
+    assert_eq!(b.chapters[1].left_out, None);
+}
+
+#[test]
+fn text_files_are_marked_too() {
+    let html = "<h1>制作信息</h1><p>作者：伏见つかさ</p><h1>第1章</h1><p>雨下了一整夜。</p><h1>奥付</h1><p>2015年</p>";
+    let b = import_html(html.as_bytes().to_vec(), "雨", &|_| None).unwrap();
+    let marks: Vec<_> = b.chapters[1..].iter().map(|c| c.left_out).collect();
+    assert_eq!(marks, [Some(LeftOut::Credits), None, Some(LeftOut::Copyright)]);
 }
