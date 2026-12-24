@@ -52,17 +52,20 @@ impl App {
             self.s.host.download_update(self.download_progress()).await.map_err(|e| {
                 self.failed(ErrorCode::ProviderUnreachable, "The new version could not be downloaded.", &e)
             })?;
-        // Something may have been started during the download.
+        // Waits for the commands that are running, and lets no new one start. Then
+        // whatever was started during the download shows.
+        let _closed = self.s.gate.write().await;
         self.nothing_to_cut_off()?;
         let open = self.current().ok().map(|o| o.id.clone());
         self.shutdown().await;
         // It may wait for a password.
         let installed = tokio::task::spawn_blocking(install).await.unwrap_or_else(|e| Err(e.to_string()));
         if let Err(e) = installed {
-            if let Some(id) = open {
-                self.project_open(id)?;
+            let fail = self.failed(ErrorCode::Internal, "The new version could not be installed.", &e);
+            if let Some(Err(again)) = open.map(|id| self.project_open(id)) {
+                self.s.log.add(&format!("update reopen {:?} {}", again.0.code, again.1));
             }
-            return Err(self.failed(ErrorCode::Internal, "The new version could not be installed.", &e));
+            return Err(fail);
         }
         self.s.host.restart();
         Ok(())

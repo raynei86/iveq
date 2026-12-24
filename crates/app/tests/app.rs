@@ -29,6 +29,10 @@ struct Updates {
     fail_install: std::sync::atomic::AtomicBool,
     /// When set, a download waits for it.
     held: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// When set, an install waits for a word on it, as it does for a password.
+    password: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    /// When set, the file dialog stays open until told.
+    dialog: Mutex<Option<Arc<tokio::sync::Notify>>>,
 }
 
 impl Updates {
@@ -40,7 +44,13 @@ impl Updates {
 impl Host for Desk {
     fn pick_open(&self, _: Pick) -> Asked {
         let p = self.open.lock().unwrap().clone();
-        Box::pin(async { p })
+        let dialog = self.updates.dialog.lock().unwrap().clone();
+        Box::pin(async move {
+            if let Some(dialog) = dialog {
+                dialog.notified().await;
+            }
+            p
+        })
     }
     fn pick_volumes(&self) -> Asked<Vec<PathBuf>> {
         let p = self.volumes.lock().unwrap().clone();
@@ -72,6 +82,9 @@ impl Host for Desk {
             }
             Ok(Box::new(move || {
                 updates.done.lock().unwrap().push("install");
+                if let Some(password) = updates.password.lock().unwrap().take() {
+                    let _ = password.recv();
+                }
                 match updates.fail_install.load(Ordering::SeqCst) {
                     true => Err("no right".to_string()),
                     false => Ok(()),
@@ -1466,10 +1479,10 @@ async fn no_update_while_a_book_is_translated() {
     assert_eq!(t.until_stopped().await, (JobState::Paused, json!("questions_after_chapter_one")));
 }
 
-/// Waits until the stand-in updater was asked to download.
-async fn until_downloading(updates: &Updates) {
+/// Waits until the stand-in updater got this far.
+async fn until_done(updates: &Updates, step: &str) {
     tokio::time::timeout(Duration::from_secs(10), async {
-        while updates.done().is_empty() {
+        while !updates.done().contains(&step) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
@@ -1487,7 +1500,7 @@ async fn a_translation_started_during_the_download_is_not_cut_off() {
     *t.desk.updates.held.lock().unwrap() = Some(held.clone());
     let app = t.app.clone();
     let update = tokio::spawn(async move { app.call("update_install", json!({})).await });
-    until_downloading(&t.desk.updates).await;
+    until_done(&t.desk.updates, "download").await;
     // A second press does nothing.
     assert_eq!(t.fails("update_install", json!({})).await, ErrorCode::JobActive);
     t.start().await;
@@ -1524,4 +1537,47 @@ async fn a_new_version_says_whether_this_copy_can_install_it() {
     let app = App::with(dir.path().join("data"), Keys::session_only(), Desk::default(), outside).unwrap();
     let found = app.call("update_check", json!({"asked": true})).await.unwrap();
     assert_eq!(found, json!({"version": "99.0.1", "canInstall": true}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_starts_or_changes_while_an_update_installs() {
+    let t = Test::new();
+    let id = t.import(&[]).await;
+    let book = t.call("project_open", json!({"projectId": id})).await;
+    let chapter = book["chapters"][0]["id"].clone();
+    let (typed, password) = std::sync::mpsc::channel();
+    *t.desk.updates.password.lock().unwrap() = Some(password);
+    t.desk.updates.fail_install.store(true, Ordering::SeqCst);
+    let app = t.app.clone();
+    let update = tokio::spawn(async move { app.call("update_install", json!({})).await });
+    until_done(&t.desk.updates, "install").await;
+
+    assert_eq!(t.fails("project_open", json!({"projectId": id})).await, ErrorCode::JobActive);
+    let scope = json!({"chapterIds": [], "chunkIds": [], "onlyParagraphIds": [], "waitForOffPeak": null, "spendingLimitMicros": null, "wholeBook": false});
+    assert_eq!(t.fails("job_start", json!({"kind": "translate", "scope": scope})).await, ErrorCode::JobActive);
+    // The link to download it by hand still works.
+    t.call("link_open", json!({"link": "latest_release"})).await;
+
+    typed.send(()).unwrap();
+    assert_eq!(update.await.unwrap().unwrap_err().code, ErrorCode::Internal);
+    t.call("reader_chapter", json!({"chapterId": chapter})).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_update_waits_for_what_is_already_being_done() {
+    let t = Test::new();
+    let dialog = Arc::new(tokio::sync::Notify::new());
+    *t.desk.updates.dialog.lock().unwrap() = Some(dialog.clone());
+    let app = t.app.clone();
+    let picking = tokio::spawn(async move { app.call("ingest_pick_file", json!({})).await });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let app = t.app.clone();
+    let update = tokio::spawn(async move { app.call("update_install", json!({})).await });
+    until_done(&t.desk.updates, "download").await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(t.desk.updates.done(), ["download"]);
+    dialog.notify_one();
+    picking.await.unwrap().unwrap();
+    update.await.unwrap().unwrap();
+    assert_eq!(t.desk.updates.done(), ["download", "install", "restart"]);
 }

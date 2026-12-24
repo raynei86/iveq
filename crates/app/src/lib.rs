@@ -208,6 +208,9 @@ struct State {
     covers: tokio::sync::Mutex<()>,
     /// Held from the press of the update button until it has failed.
     updating: tokio::sync::Mutex<()>,
+    /// Shared by every command while it runs; closed while an update installs, so that
+    /// nothing is started or changed with the books closed.
+    gate: tokio::sync::RwLock<()>,
     events: Mutex<Option<Events>>,
     seq: AtomicU32,
 }
@@ -272,6 +275,7 @@ impl App {
             exported: Mutex::default(),
             covers: Default::default(),
             updating: Default::default(),
+            gate: Default::default(),
             events: Mutex::default(),
             seq: AtomicU32::new(0),
         };
@@ -281,7 +285,18 @@ impl App {
     /// Runs one command. Arguments and results are described in `commands.ts`.
     pub async fn call(&self, name: &str, args: Value) -> Result<Value, AppError> {
         let a = &args;
+        // These go on during an update: the link is the way out if it takes too long.
+        const ALWAYS: &[&str] = &["update_install", "update_check", "about", "log_read", "link_open"];
         let result: Result<Value, Fail> = async {
+            let _open = match ALWAYS.contains(&name) {
+                true => None,
+                false => Some(
+                    self.s
+                        .gate
+                        .try_read()
+                        .map_err(|_| Fail::new(ErrorCode::JobActive, "iveq is installing an update."))?,
+                ),
+            };
             Ok(match name {
                 "library_list" => json!(self.library_list()?),
                 "project_open" => json!(self.project_open(arg(a, "projectId")?)?),

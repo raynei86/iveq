@@ -88,6 +88,7 @@ export const ZH_APP: Record<string, string> = {
   "{n} passage(s) are not ready": "有 {n} 个段落尚未完成",
   // Updates
   "The update is already under way.": "正在更新中。",
+  "iveq is installing an update.": "iveq 正在安装更新。",
   "The new version could not be downloaded.": "新版本下载失败。",
   "The new version could not be installed.": "新版本安装失败。",
   "Stop the translation or wait until it is finished, then update.": "请先停止翻译或等翻译完成，再更新。",
