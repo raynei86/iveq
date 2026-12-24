@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>iveq: for the novels that have not reached your language</title>
-<meta name="description" content="A free desktop app that translates Japanese, Chinese and Korean novels with an AI model, and leaves the last word to you.">
+<title>iveq: translate Japanese, Chinese and Korean novels</title>
+<meta name="description" content="A free desktop app that translates Japanese, Chinese and Korean novels with an AI model. You can read the result or edit it.">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 <script src="main.js" defer></script>
@@ -18,8 +18,8 @@
   </nav>
   <div class="wrap front">
     <div>
-      <h1>For the novels that haven't reached your language yet.</h1>
-      <p>iveq translates a whole Japanese, Chinese or Korean novel with an AI model, on your desktop, and leaves the last word to you.</p>
+      <h1>Read novels that haven't been translated yet.</h1>
+      <p>iveq is a desktop app that translates whole Japanese, Chinese and Korean novels with an AI model. You can read the result, or check and edit it first.</p>
     </div>
     <p class="first-line" lang="ja" title="“I had this dream.” The first line of Ten Nights of Dreams">こんな夢を見た。</p>
   </div>
@@ -33,14 +33,13 @@
 
 <main>
   <article class="wrap">
-    <h2>Steal or starve</h2>
-    <p>Akutagawa Ryūnosuke's <i>Rashōmon</i> begins with a servant, turned out of work, sheltering from the rain under a ruined gate. He can steal or he can starve, and he cannot make up his mind. At the end he finds an old woman robbing the dead, hears her excuses, and tells her why he will now rob her.</p>
-    <p>It is the line the whole story turns on. The draft left it able to mean the opposite.</p>
+    <h2>It checks its own translation</h2>
+    <p>After translating, iveq has the model compare the result with the original. In this line from Akutagawa's <i>Rashōmon</i>, the first draft could be read as the opposite of the Japanese.</p>
     <blockquote>
       <p class="source" lang="ja">己もそうしなければ、饑死をする体なのだ。</p>
       <p class="proof"><del>I, too, must do otherwise, or</del> <ins>If I don’t do the same, I’ll</ins> starve to death.</p>
     </blockquote>
-    <p>iveq has the model read its own work a second time, against the original. That reading saw that the sense had slipped, and proposed new words. It did not put them in. In the Editor, that is for you to do, or to refuse.</p>
+    <p>The check caught this and suggested a fix. In the Editor, you choose whether to use it.</p>
     <figure>
       <picture>
         <source media="(max-width: 40rem)" srcset="images/rashomon-editor-flag.png">
@@ -51,21 +50,21 @@
   </article>
 
   <section class="wrap">
-    <h2>Three kinds of work</h2>
-    <p>A model can turn a sentence gracefully and still drop the one after it. So iveq asks it only for what needs a model.</p>
+    <h2>What the app does, and what you do</h2>
+    <p>AI models can skip paragraphs or change how a name is spelled, so iveq doesn't leave everything to the model.</p>
     <dl>
-      <dt>Code keeps count.</dt>
-      <dd>It guards the book's formatting and pictures. It notices a missing paragraph, a word left in Japanese, a name that has changed its spelling.</dd>
-      <dt>The model drafts.</dt>
-      <dd>It translates with your glossary and the story so far beside it, proposes how names might be written, and questions its own draft. You can turn that second reading off.</dd>
-      <dt>You decide.</dt>
-      <dd>How a name is written, whether a suggestion is right, when a part is finished. Nothing is marked approved without you, and what you have rewritten is never overwritten.</dd>
+      <dt>The app checks for mistakes.</dt>
+      <dd>It keeps the book's formatting and pictures, and finds missing paragraphs, untranslated words and names spelled two ways.</dd>
+      <dt>The model translates.</dt>
+      <dd>It works from your glossary and the story so far, suggests spellings for names, and checks its own draft. You can turn that check off.</dd>
+      <dt>You have the final say.</dt>
+      <dd>You choose how names are written and which suggestions to accept. Nothing is marked approved unless you approve it, and your edits are never overwritten.</dd>
     </dl>
   </section>
 
   <section class="wrap">
-    <h2>What to call them</h2>
-    <p>A character renamed in chapter nine is a different person to the reader. After the first chapter, iveq asks how names and terms should be written. Answer what you know and skip the rest; a skipped name stays unconfirmed. If the book is part of a series, give it the earlier volumes and it will look there first.</p>
+    <h2>Names stay the same throughout</h2>
+    <p>After the first chapter, iveq asks how names and terms should be written. Answer the ones you know and skip the rest; skipped names stay unconfirmed. If the book is part of a series, add the earlier volumes and iveq will look for the names there first.</p>
     <figure>
       <img src="images/questions.png" width="2200" height="1520" loading="lazy" alt="A list of questions about names and terms, each with a suggestion to keep, change or skip">
       <figcaption>Questions after the first night.</figcaption>
@@ -73,8 +72,8 @@
   </section>
 
   <section class="wrap">
-    <h2>Or simply read</h2>
-    <p>You need not edit anything. Open the book, and iveq translates a little ahead of you. If a serious mistake turns up it tries once to fix it, and marks what it is still unsure of. The original sits under every passage, a click away. When something sounds wrong, say so.</p>
+    <h2>Read while it translates</h2>
+    <p>You don't have to edit anything. Open the book and iveq translates a little ahead of where you are. If it finds a serious mistake, it tries once to fix it and marks what it's still unsure of. Click any passage to see the original, and report anything that sounds wrong.</p>
     <figure>
       <img src="images/reader.png" width="2200" height="1520" loading="lazy" alt="The Reader view, with the Japanese original shown under one English passage">
       <figcaption>One passage, with its original open.</figcaption>
@@ -82,10 +81,10 @@
   </section>
 
   <section class="wrap back">
-    <h2>Before you begin</h2>
-    <p>Bring a book as an EPUB, TXT or HTML file, without DRM. Japanese, Korean and Chinese go into English; Japanese and Korean also go into Simplified Chinese. You take away an EPUB.</p>
-    <p>Translating also takes an AI model, and there are two ways to get one. You can use an online service such as DeepSeek or OpenCode, or any other that works like the OpenAI API. It is quick, and you pay for what you use (<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">an example</a>).</p>
-    <p>Or you can run a model on your own computer. That is free but slower, and iveq will recommend one and set it up for you.</p>
+    <h2>What you need</h2>
+    <p>A book in EPUB, TXT or HTML format, without DRM. iveq translates Japanese, Korean and Chinese into English, and Japanese and Korean into Simplified Chinese. It saves the translation as an EPUB.</p>
+    <p>You also need an AI model. You can use an online service such as DeepSeek or OpenCode, or any other that works like the OpenAI API. It is quick, and you pay for what you use (<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">an example</a>).</p>
+    <p>Or you can run a model on your own computer, which is free but slower. iveq will recommend one and set it up for you.</p>
     <p>Your books stay on your computer. With an online service, the text being translated goes to that service and nowhere else.</p>
     <p>Translations still contain mistakes, and not all of them are caught. Most testing so far was on Japanese novels with DeepSeek; the <a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">changelog</a> lists what is known.</p>
   </section>

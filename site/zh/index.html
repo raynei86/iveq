@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>iveq：读那些还没有中译本的小说</title>
-<meta name="description" content="免费的桌面软件，用 AI 模型翻译日文、韩文小说，最后由你定稿。">
+<title>iveq：把日文、韩文小说译成中文</title>
+<meta name="description" content="免费的桌面软件，用 AI 模型翻译日文、韩文小说，译完可以直接读，也可以自己修改。">
 <link rel="icon" href="../icon.png">
 <link rel="stylesheet" href="../style.css">
 <script src="../main.js" defer></script>
@@ -18,8 +18,8 @@
   </nav>
   <div class="wrap front">
     <div>
-      <h1>那些还没有中译本的小说，现在就能读。</h1>
-      <p>iveq 是一款桌面软件，用 AI 模型把整本日文或韩文小说译成中文，最后由你定稿。</p>
+      <h1>没有中译本的小说，也能读了。</h1>
+      <p>iveq 是一款桌面软件，用 AI 模型把整本日文或韩文小说译成中文。译完可以直接读，也可以先校对修改。</p>
     </div>
     <p class="first-line" lang="ja" title="“我做了这样一个梦。”——《梦十夜》开篇">こんな夢を見た。</p>
   </div>
@@ -33,14 +33,13 @@
 
 <main>
   <article class="wrap">
-    <h2>是梦游，还是发狂</h2>
-    <p>夏目漱石《梦十夜》的第三夜，一个男人背着自己的孩子走在夜里的田间。孩子瞎了眼，说话却像个大人。雨下起来，路越来越暗，漱石写道：他“ほとんど夢中である”。</p>
-    <p>初稿把这个“夢中”读成了梦。在一本写梦的书里，这样的错太容易犯了。</p>
+    <h2>译完会自己检查一遍</h2>
+    <p>翻译完成后，iveq 会让模型对照原文检查译文。比如夏目漱石《梦十夜》里的这一句，初稿把“夢中”（拼命、忘我）错译成了梦游。</p>
     <blockquote>
       <p class="source" lang="ja">ほとんど夢中である。</p>
       <p class="proof">我几乎<del>像在梦游</del><ins>要发狂了</ins>。</p>
     </blockquote>
-    <p>译完之后，iveq 会让模型对照原文再读一遍。这一遍发现了问题，也给出了改法，但没有替你改。在编辑模式里，改还是不改，由你决定。</p>
+    <p>检查时发现了这个错误，并给出了修改建议。在编辑模式里，改不改由你决定。</p>
     <figure>
       <picture>
         <source media="(max-width: 40rem)" srcset="../images/zh-editor-flag.png">
@@ -51,21 +50,21 @@
   </article>
 
   <section class="wrap">
-    <h2>三种分工</h2>
-    <p>模型能把一句话译得很漂亮，却漏掉下一句。所以 iveq 只把非它不可的事交给它。</p>
+    <h2>哪些事自动做，哪些事你来定</h2>
+    <p>AI 模型可能漏译段落，或者把同一个名字译成两种写法，所以 iveq 不会把所有事都交给模型。</p>
     <dl>
-      <dt>程序清点。</dt>
-      <dd>保护原书的格式和插图；发现漏掉的段落、没译的日文、前后写法不一的名字。</dd>
-      <dt>模型起草。</dt>
-      <dd>参照术语表和前情翻译，提出人名的译法，再对照原文挑自己的毛病。这第二遍可以关掉。</dd>
-      <dt>你来定稿。</dt>
-      <dd>名字怎么写，建议对不对，哪一部分算完成，都由你说了算。没有你的操作，任何内容都不会标为通过；你改过的文字也绝不会被覆盖。</dd>
+      <dt>程序查错</dt>
+      <dd>保留原书的格式和插图，找出漏掉的段落、没译的日文和前后不一致的名字。</dd>
+      <dt>模型翻译</dt>
+      <dd>参照术语表和前文内容翻译，给出人名译法的建议，再对照原文检查一遍。检查可以关掉。</dd>
+      <dt>你做决定</dt>
+      <dd>名字怎么译、建议是否采用，都由你决定。没有经过你确认的内容不会标为通过，你改过的文字也不会被覆盖。</dd>
     </dl>
   </section>
 
   <section class="wrap">
-    <h2>怎么称呼他们</h2>
-    <p>一个人物在第九章换了名字，读者眼里就换了一个人。第一章译完后，iveq 会问你人名和术语怎么译。知道的就回答，拿不准的跳过，跳过的不算确认。如果是系列作品，把前几卷的中文版交给它，它会先去那里找。</p>
+    <h2>人名前后一致</h2>
+    <p>第一章译完后，iveq 会问你人名和术语怎么译。知道的就回答，拿不准的可以跳过，跳过的不算确认。如果是系列作品，可以添加前几卷的中文版，iveq 会优先沿用里面的译名。</p>
     <figure>
       <img src="../images/zh-questions.png" width="2200" height="1520" loading="lazy" alt="人名和术语的问题列表，每项可以采用建议、修改或跳过">
       <figcaption>读完前几夜之后的提问。</figcaption>
@@ -73,8 +72,8 @@
   </section>
 
   <section class="wrap">
-    <h2>一个词，两种读法</h2>
-    <p>有些日本小说会在一个词上方标出另一种读法。小栗虫太郎的《黑死馆杀人事件》就是这样：纸上写的是“死霊集会”（亡灵的聚会），念出来却是希伯来语里的阴间 Sheol。少了哪一层，味道都不一样。</p>
+    <h2>保留日文里的特殊注音</h2>
+    <p>有些日本小说会在一个词上方标出另一种读法。比如小栗虫太郎的《黑死馆杀人事件》里，“死霊集会”（亡灵的聚会）注的读音是希伯来语的 Sheol（阴间）。</p>
     <blockquote>
       <p class="source" lang="ja">――<ruby>死霊集会<rp>（</rp><rt>シエオール</rt><rp>）</rp></ruby>の標なんだよ</p>
       <p class="proof">那是<ruby>死灵聚会<rp>（</rp><rt>Sheol</rt><rp>）</rp></ruby>的标志啊。</p>
@@ -87,8 +86,8 @@
   </section>
 
   <section class="wrap">
-    <h2>只是读，也很好</h2>
-    <p>什么都不改也可以。打开书，iveq 会走在你前面一点，边读边译。遇到严重的错误，它会试着改一次，仍拿不准的地方标为存疑。每一段下面都藏着原文，点一下就能看到。读着不对劲，告诉它就好。</p>
+    <h2>边译边读</h2>
+    <p>不想校对也没关系。打开书就能读，iveq 会提前译好后面的内容。遇到严重错误，它会尝试修正一次，仍拿不准的地方会标为存疑。点击任意段落可以查看原文，觉得哪里不对可以反馈给它。</p>
     <figure>
       <img src="../images/zh-reader.png" width="2200" height="1520" loading="lazy" alt="阅读模式：一段中文译文下方显示着日文原文">
       <figcaption>展开了原文的一段。</figcaption>
@@ -96,9 +95,9 @@
   </section>
 
   <section class="wrap back">
-    <h2>开始之前</h2>
-    <p>准备一本 EPUB、TXT 或 HTML 格式、不带 DRM 的书。日文和韩文可以译成简体中文，日文、韩文和中文可以译成英文。读完带走一个 EPUB。</p>
-    <p>翻译还需要一个 AI 模型，有两种选择。一是使用在线服务，如 DeepSeek、OpenCode，或其他兼容 OpenAI API 的服务。速度快，按用量付费（<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">实例</a>，英文）。</p>
+    <h2>你需要准备</h2>
+    <p>一本 EPUB、TXT 或 HTML 格式、不带 DRM 的书。日文和韩文可以译成简体中文，日文、韩文和中文可以译成英文。译本保存为 EPUB。</p>
+    <p>还需要一个 AI 模型，有两种选择。一是使用在线服务，如 DeepSeek、OpenCode，或其他兼容 OpenAI API 的服务。速度快，按用量付费（<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">实例</a>，英文）。</p>
     <p>二是在自己的电脑上运行模型。不花钱，但慢一些；iveq 会推荐合适的模型，并帮你装好。</p>
     <p>书留在你的电脑上。使用在线服务时，待翻译的文字只会发给该服务。</p>
     <p>译文仍会有错，也不是每处错误都能查出来。目前的测试主要是用 DeepSeek 翻译日文小说，已知问题见<a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">更新日志</a>（英文）。</p>
