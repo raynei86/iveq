@@ -385,6 +385,11 @@ async fn keys_never_come_back_and_stay_with_their_address() {
     p["baseUrl"] = json!("http://elsewhere.example/v1");
     assert_eq!(t.fails("provider_save", json!({"config": p})).await, ErrorCode::InvalidInput);
     for f in std::fs::read_dir(t.dir.path().join("data")).unwrap().flatten().filter(|f| f.path().is_file()) {
+        // Always empty, and Windows lets nobody read it while it is locked.
+        if f.file_name() == "in-use.lock" {
+            assert_eq!(f.metadata().unwrap().len(), 0);
+            continue;
+        }
         let bytes = std::fs::read(f.path()).unwrap();
         assert!(!bytes.windows(6).any(|w| w == b"secret"), "{:?}", f.path());
     }
