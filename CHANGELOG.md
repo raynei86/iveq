@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.1 - unreleased
+## 0.9.1 - 2026-12-24
 
 iveq for Linux, and an experimental version for Mac.
 
