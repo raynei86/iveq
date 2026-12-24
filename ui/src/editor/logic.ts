@@ -106,6 +106,53 @@ export function markedIn(): { text: string; source: boolean } | null {
   return text ? { text, source: passage.matches(".source") } : null;
 }
 
+/** What to translate again: some words in one passage, or whole passages. */
+export interface Scope { passages: string[]; words: { text: string; start: number; end: number } | null }
+
+/** The marked words in the translation of this passage, or every passage that the
+ *  marking reaches into. Without one, it is the passage itself. */
+export function scopeFor(paragraph: string): Scope {
+  const whole: Scope = { passages: [paragraph], words: null };
+  const s = window.getSelection();
+  if (!s || s.isCollapsed || !s.rangeCount) return whole;
+  const range = s.getRangeAt(0);
+  const visible = (r: Range) => {
+    const copy = r.cloneContents();
+    copy.querySelectorAll(".tok").forEach((t) => t.remove());
+    return copy.textContent ?? "";
+  };
+  /** The part of the marking that lies in this text. */
+  const within = (text: Element) => {
+    if (!range.intersectsNode(text)) return null;
+    const r = document.createRange();
+    r.selectNodeContents(text);
+    if (text.contains(range.startContainer)) r.setStart(range.startContainer, range.startOffset);
+    if (text.contains(range.endContainer)) r.setEnd(range.endContainer, range.endOffset);
+    return visible(r).trim() ? r : null;
+  };
+  const rows = [...document.querySelectorAll(".pair")].filter((row) => [...row.querySelectorAll(".source, .target > p")].some(within));
+  if (rows.length > 1) return { passages: rows.map((r) => r.id), words: null };
+  const text = rows[0]?.id === paragraph ? rows[0].querySelector(".target > p") : null;
+  const part = text && within(text);
+  // Marked in both columns, or only in the original: the words cannot be told apart.
+  if (!part || within(rows[0]!.querySelector(".source")!)) return whole;
+  const before = document.createRange();
+  before.selectNodeContents(text);
+  before.setEnd(part.startContainer, part.startOffset);
+  // The app counts characters, not the halves that some take up here.
+  const all = document.createRange();
+  all.selectNodeContents(text);
+  const chars = [...visible(all)];
+  let start = [...visible(before)].length, end = start + [...visible(part)].length;
+  while (!chars[start]!.trim()) start++;
+  while (!chars[end - 1]!.trim()) end--;
+  // Half a word is taken as the whole one. Chinese has no spaces to go by.
+  const joined = (i: number) => i > 0 && i < chars.length && [chars[i - 1]!, chars[i]!].every((c) => /[\p{L}\p{N}]/u.test(c) && !/[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}]/u.test(c));
+  while (joined(start)) start--;
+  while (joined(end)) end++;
+  return { passages: [paragraph], words: { text: chars.slice(start, end).join(""), start, end } };
+}
+
 /** Half-finished edits outlive the window. */
 interface Draft { text: string; revision: number }
 const key = (book: string, paragraph: string) => `draft:${book}:${paragraph}`;

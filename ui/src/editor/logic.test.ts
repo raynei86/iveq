@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ChapterNode, ChunkNode, ChunkView, ParagraphView } from "../bindings";
-import { drafts, earlierRow, insertion, marked, markedIn, matches, nextChapter, nextRow, partState, repairs, spoken, summary, withoutToken } from "./logic";
+import { drafts, earlierRow, insertion, marked, markedIn, matches, nextChapter, nextRow, partState, repairs, scopeFor, spoken, summary, withoutToken } from "./logic";
 
 const part = (status: ChunkNode["status"], more: Partial<ChunkNode> = {}): ChunkNode =>
   ({ id: "x", ordinal: 0, status, criticState: "passed", openIssues: 0, stale: false, clean: false, ...more });
@@ -78,4 +78,27 @@ test("what to look for comes from the marked text or the spoken line", () => {
   expect(marked()).toBeNull();
   window.getSelection()!.removeAllRanges();
   expect(marked()).toBeNull();
+});
+
+test("what to translate again is some words, a passage, or several", () => {
+  const row = (id: string, source: string, text: string) => `<div class="pair" id="${id}"><p class="source">${source}</p><div class="target"><p>${text}</p><small>Your text</small></div></div>`;
+  document.body.innerHTML = row("a", "雨だ。", '𠮷 the <span class="tok">italic‹</span>rain and the rain.') + row("b", "空。", "The sky.") + row("c", "門。", "The gate.");
+  const text = (id: string) => document.querySelector(`#${id} .target > p`)!;
+  const mark = (from: Node, a: number, to: Node, b: number) => window.getSelection()!.setBaseAndExtent(from, a, to, b);
+  const whole = { passages: ["a"], words: null };
+  const last = text("a").lastChild!;
+  mark(last, 13, last, 17);
+  expect(scopeFor("a")).toEqual({ passages: ["a"], words: { text: "rain", start: 19, end: 23 } });
+  mark(text("a").firstChild!, 2, last, 2);
+  expect(scopeFor("a").words, "whole words").toEqual({ text: "the rain", start: 2, end: 10 });
+  expect(scopeFor("b").words, "marked elsewhere").toBeNull();
+  // The end of a triple click reaches the next passage without marking anything there.
+  mark(last, 0, document.querySelector("#b .source")!, 0);
+  expect(scopeFor("a").words?.text).toBe("rain and the rain.");
+  mark(last, 0, text("c").firstChild!, 3);
+  expect(scopeFor("a")).toEqual({ passages: ["a", "b", "c"], words: null });
+  mark(document.querySelector("#a .source")!.firstChild!, 0, document.querySelector("#a .source")!.firstChild!, 1);
+  expect(scopeFor("a")).toEqual(whole);
+  window.getSelection()!.removeAllRanges();
+  expect(scopeFor("a")).toEqual(whole);
 });

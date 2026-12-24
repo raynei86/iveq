@@ -33,6 +33,12 @@ const until = async (what, test) => {
   for (let i = 0; i < 100; i++) { if (await test()) return; await page.waitForTimeout(100); }
   throw new Error(`waited in vain for ${what}`);
 };
+const still = () => until("the page to stop scrolling", async () => {
+  const at = () => page.locator(".content").evaluate((e) => e.scrollTop);
+  const before = await at();
+  await page.waitForTimeout(120);
+  return await at() === before;
+});
 const approveClean = async () => {
   await press("Approve clean parts");
   await see("That is no proof");
@@ -313,6 +319,60 @@ await run(async () => {
   if (await page.getByRole("textbox", { name: "Translation" }).inputValue() !== "quiet") throw new Error("the known term was not opened");
   await key("Escape");
   await until("the focus to return after closing a term", async () => (await focused()).id === asked);
+
+  // Only the marked words are translated again, and only on request do they replace the old ones.
+  const target = subject.locator(".target > p");
+  await still();
+  const older = await target.textContent();
+  const word = older.split(" ")[1];
+  await target.evaluate((e) => window.getSelection().setBaseAndExtent(e.firstChild, e.firstChild.data.indexOf(" ") + 1, e.firstChild, e.firstChild.data.indexOf(" ") + 3));
+  await key("t");
+  await subject.getByText(`Only “${word.replace(/\W+$/, "")}” will change.`).waitFor();
+  await page.keyboard.type("Softer.");
+  await until("the passage and the form to be in sight together", async () => {
+    const [bars, text, form] = [await page.locator(".bars").boundingBox(), await target.boundingBox(), await subject.locator("form").boundingBox()];
+    return text.y >= bars.y + bars.height && form.y + form.height <= 760;
+  });
+  await shot("redo-words");
+  await key("Enter");
+  await subject.getByText("New translation").waitFor();
+  if ((await subject.locator(".redone ins").allTextContents()).join().trim() !== "anew") throw new Error("more than the marked words would change");
+  if (await target.textContent() !== older) throw new Error("the text changed without being asked");
+  await shot("redone-words");
+  await until("the row to have the focus for the new text", async () => (await focused()).id === asked);
+  await press("Use this text");
+  await until("the new words", async () => await target.textContent() === older.replace(` ${word}`, ` anew ${word}`));
+  await until("the focus to return after choosing", async () => (await focused()).id === asked);
+  // Marked with the mouse across passages: each gets a new text of its own.
+  await subject.evaluate((e) => e.scrollIntoView({ block: "start", behavior: "instant" }));
+  const [from, to] = [await target.boundingBox(), await page.locator(`#${asked} + .pair + .pair .target > p`).boundingBox()];
+  await page.mouse.move(from.x + 40, from.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 60, to.y + 10, { steps: 8 });
+  await page.mouse.up();
+  await subject.getByRole("button", { name: "Translate again" }).click();
+  await subject.getByText("The 3 marked passages will be translated again.").waitFor();
+  await shot("redo-passages");
+  await key("Enter");
+  // The third one was translated again before, and the stand-in has only one text for it.
+  await page.getByText("The model gave no other usable text.").waitFor();
+  await page.locator(".redone").nth(1).waitFor();
+  await shot("redone-passages");
+  await subject.getByRole("button", { name: "Use all 2 new texts" }).click();
+  await page.locator(".redone").first().waitFor({ state: "detached" });
+  if (await page.locator(".target > p", { hasText: /^Revised\. / }).count() < 2) throw new Error("the new texts are not in use");
+  // A new text that is not wanted leaves everything as it was.
+  await subject.focus();
+  const kept = await target.textContent();
+  await target.evaluate((e) => window.getSelection().setBaseAndExtent(e.firstChild, 0, e.firstChild, 3));
+  await key("t");
+  await key("Enter");
+  await subject.getByText("New translation").waitFor();
+  await until("the row to have the focus for the new text", async () => (await focused()).id === asked);
+  await press("Keep the old text");
+  await subject.locator(".redone").waitFor({ state: "detached" });
+  if (await target.textContent() !== kept) throw new Error("the unwanted text was used");
+  await until("the focus to return after keeping the text", async () => (await focused()).id === asked);
 
   // Everything clean at once, the rest one problem after another.
   await approveClean();

@@ -11,6 +11,7 @@ import { Ask } from "./Ask";
 import { asking, useAsking } from "./asking";
 import { changes } from "./changes";
 import { drafts, insertion, marked, markedIn, repairs, withoutToken } from "./logic";
+import { Redone, RedoForm } from "./Redo";
 import { findTokens, TOKEN } from "./tokens";
 
 const REMARKS: Record<string, Key> = {
@@ -18,7 +19,7 @@ const REMARKS: Record<string, Key> = {
   unnatural_dialogue: "Unnatural dialogue", cadence: "Rhythm", tone_drift: "Tone",
   all_paragraphs_present: "Not translated", tokens_valid: "Damaged formatting", no_source_script_leak: "Left in the original script", length_ratio_ok: "Unusual length", names_consistent: "Name written differently",
 };
-export type Mode = "ask" | "read" | "edit" | "comment" | "note" | "history";
+export type Mode = "ask" | "redo" | "read" | "edit" | "comment" | "note" | "history";
 export const refresh = () => Promise.all(["rows", "tree"].map((k) => client.invalidateQueries({ queryKey: [k] })));
 const labels = (t: TokenBadge[]) => Object.fromEntries(t.map((b) => [b.token, fromApp(b.label)]));
 
@@ -60,8 +61,13 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
   const [words, setWords] = useState<string | null>(null);
   const inText = () => { const m = markedIn(); return m && !m.source ? m.text : null; };
   const addNote = () => { setWords(inText()); setMode("note"); };
+  // The titles and passages without a part have nothing to be translated with.
+  const canRedo = part.id !== part.chapterId && (p.translatedText !== null || part.status === "qa_failed_deterministic");
   const point = () => {
-    if (mode === "note" && inText()) setWords(inText()); const text = mode === "ask" && !now.waiting && marked(); if (text) asking.point(book, p.id, text); };
+    if (mode === "note" && inText()) setWords(inText());
+    const text = mode === "ask" && !now.waiting && marked();
+    if (text) asking.point(book, p.id, text);
+  };
   const classes = ["pair", p.kind, active && "active", p.issues.some((i) => i.severity === "major") && part.status !== "approved" && "flagged"].filter(Boolean).join(" ");
   return (
     <div id={p.id} className={classes} role="group" aria-label={tr("Passage {n}", { n: p.id.split("_p")[1]! })} tabIndex={active ? 0 : -1} onFocus={() => { if (!active) select(); }} onMouseUp={point}>
@@ -86,11 +92,14 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
           ? <NoteForm key={words} p={p} words={words} start="" close={() => setMode("read")} submit={(body) => call("note_add", { paragraphId: p.id, words, body })} />
           : <div className="row small"><span className="hint" role="status">{tr("Mark the words in the translation that the note is about.")}</span><button onClick={() => setMode("read")}>{tr("Cancel")}</button></div>)}
         {mode === "ask" && <Ask book={book} p={p} close={() => setMode("read")} />}
+        {mode === "redo" && canRedo && <RedoForm book={book} p={p} close={() => setMode("read")} />}
+        {mode !== "redo" && <Redone book={book} p={p} done={() => { if (active) setMode("read"); }} />}
         {mode === "history" && <History p={p} close={() => setMode("read")} />}
         {active && mode === "read" && (
           <div className="row small">
             <button onClick={() => setMode("edit")}>{draft ? tr("Continue editing") : tr("Edit")}</button>
             {part.id !== part.chapterId && <button onClick={() => setMode("comment")}>{tr("Comment")}</button>}
+            {canRedo && <button onMouseDown={(e) => e.preventDefault()} onClick={() => setMode("redo")}>{tr("Translate again")}</button>}
             <button onMouseDown={(e) => e.preventDefault()} onClick={ask}>{tr("Ask AI")}</button>
             {p.translatedText !== null && <button onMouseDown={(e) => e.preventDefault()} onClick={addNote}>{tr("Add note")}</button>}
             <button onMouseDown={(e) => e.preventDefault()} onClick={() => find()}>{tr("Find in the book")}</button>
