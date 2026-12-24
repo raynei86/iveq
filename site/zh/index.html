@@ -19,7 +19,7 @@
     </nav>
     <div class="hero">
       <h1>用自己的语言，读日文、中文和韩文小说。</h1>
-      <p>iveq 是一款桌面软件，用 AI 模型翻译整本小说，让各章的译名保持一致，译好后可保存为 EPUB。</p>
+      <p>iveq 是一款桌面软件，用 AI 模型翻译整本小说，译好后可保存为 EPUB。译名由你决定，可能有错的地方会指给你看，你改过的内容绝不会被覆盖。</p>
       <div class="actions">
         <a class="button" id="main-download" href="#download" data-windows="下载 Windows 版" data-mac="下载 Mac 版（试验版）" data-linux="下载 Linux 版" data-phone="仅支持电脑">下载 iveq</a>
         <small>免费开源，支持 Windows、Linux 和 Mac。</small>
@@ -29,44 +29,35 @@
 </header>
 <main class="wrap">
   <figure class="sample">
-    <div class="spread">
-      <div class="original" lang="ja">
-        <div class="vertical">
-        <p>自分は透き徹るほど深く見えるこの黒眼の色沢を眺めて、これでも死ぬのかと思った。それで、ねんごろに枕の傍へ口を付けて、死ぬんじゃなかろうね、大丈夫だろうね、とまた聞き返した。すると女は黒い眼を眠そうに睜たまま、やっぱり静かな声で、でも、死ぬんですもの、仕方がないわと云った。</p>
-        <p class="chosen">じゃ、私の顔が見えるかいと一心に聞くと、見えるかいって、そら、そこに、写ってるじゃありませんかと、にこりと笑って見せた。自分は黙って、顔を枕から離した。腕組をしながら、どうしても死ぬのかなと思った。</p>
-        <p>しばらくして、女がまたこう云った。</p>
-        </div>
-      </div>
-      <div class="translation">
-      <button type="button" aria-pressed="false"><span lang="zh-Hans">我望着这黑眼珠里清澈见底的光泽，心想，这样也要死吗？于是凑近枕边，柔声再问：“不会死吧？不要紧吧？”女人睡意朦胧地睁着黑眼睛，依旧用平静的声音说：“可是，要死的呀，没办法的。”</span><span class="under" lang="ja">自分は透き徹るほど深く見えるこの黒眼の色沢を眺めて、これでも死ぬのかと思った。それで、ねんごろに枕の傍へ口を付けて、死ぬんじゃなかろうね、大丈夫だろうね、とまた聞き返した。すると女は黒い眼を眠そうに睜たまま、やっぱり静かな声で、でも、死ぬんですもの、仕方がないわと云った。</span></button>
-      <button type="button" aria-pressed="true"><span lang="zh-Hans">那我问你，你看得见我的脸吗？我全神贯注地问。看得见吗？她说着，笑吟吟地——你看，不是映在那里吗？我默默地把脸从枕边移开。抱着胳膊，心想，她当真要死吗？</span><span class="under" lang="ja">じゃ、私の顔が見えるかいと一心に聞くと、見えるかいって、そら、そこに、写ってるじゃありませんかと、にこりと笑って見せた。自分は黙って、顔を枕から離した。腕組をしながら、どうしても死ぬのかなと思った。</span></button>
-      <button type="button" aria-pressed="false"><span lang="zh-Hans">过了一会儿，女人又这样说道。</span><span class="under" lang="ja">しばらくして、女がまたこう云った。</span></button>
-      </div>
-    </div>
-    <figcaption>点一段译文，就能对照原文。节选自夏目漱石《梦十夜》（公版作品，原文来自<a href="https://www.aozora.gr.jp/cards/000148/card799.html">青空文库</a>）。由 iveq 使用 DeepSeek 翻译，未经修改。</figcaption>
+    <picture>
+      <source media="(max-width: 40rem)" srcset="../images/zh-editor-flag.png">
+      <img src="../images/zh-editor.png" width="2200" height="1520" alt="编辑模式：左边是日文原文，右边是中文译文。一处标着“意思有误”，附有修改建议，以及“采用这段译文”和“没有问题”两个按钮。">
+    </picture>
+    <figcaption>iveq 的编辑模式。AI 复查时发现“夢中”被误译成了“梦游”，改不改由你决定。节选自夏目漱石《梦十夜》（公版作品，原文来自<a href="https://www.aozora.gr.jp/cards/000148/card799.html">青空文库</a>），由 iveq 使用 DeepSeek 翻译。</figcaption>
   </figure>
 
   <section>
-    <h2>为读完一整本书而做</h2>
-    <p>打开 EPUB、TXT 或 HTML 文件即可开始阅读，iveq 会提前译好后面的章节。日文、韩文和中文可以译成英文，日文和韩文也可以译成简体中文。不支持带 DRM 保护的书。</p>
-    <div class="shot">
-      <div class="words"><h3>译名只需确认一次</h3><p>第一章译完后，iveq 会问你几个人名和术语怎么译，之后就自己译下去。续读系列作品时，添加前几卷的中文版，iveq 会沿用其中的译名、文风和剧情信息。</p></div>
-      <img src="../images/zh-questions.png" width="2200" height="1520" loading="lazy" alt="询问人名和术语译法的问题列表">
+    <h2>最后由你拍板</h2>
+    <p>AI 模型擅长翻译，但不能全盘交给它。所以 iveq 只让它做非它不可的事，能精确检查的交给程序，需要拿主意的交给你。</p>
+    <div class="roles">
+      <div><h3>程序负责检查</h3><ul><li>保护原书的格式和插图</li><li>找出漏译、格式损坏、残留原文和译名不统一</li><li>一次改掉全书里的某个译名</li></ul></div>
+      <div><h3>AI 负责起草</h3><ul><li>参照术语表和前情逐段翻译</li><li>提出人名和术语的译法</li><li>对照原文复查并给出修改建议（可以关闭）</li></ul></div>
+      <div><h3>你来决定</h3><ul><li>人名和术语怎么译</li><li>采纳建议，还是自己改</li><li>哪一部分算通过：没有你的操作，任何内容都不会标为通过</li></ul></div>
     </div>
+    <p>在编辑模式中，复查结果只作为建议。如果只想阅读，iveq 会对发现的严重错误尝试修改一次，仍拿不准的地方标为存疑。</p>
     <div class="shot">
-      <div class="words"><h3>不满意的地方可以改</h3><p>编辑模式中原文和译文左右对照，可能有误之处会附上说明和修改建议。你还可以就某一段向 AI 提问、整理术语表、添加译注。</p></div>
-      <img src="../images/zh-editor.png" width="2200" height="1520" loading="lazy" alt="编辑模式：原文和译文左右对照，正在修改其中一段">
+      <div class="words"><h3>拿不准的先问你</h3><p>第一章译完后，iveq 会问你人名和术语怎么译。拿不准的可以跳过，没有回答的译名不会算作已确认。续读系列作品时，添加前几卷的中文版，核对从中找到的译名即可。</p></div>
+      <img src="../images/zh-questions.png" width="2200" height="1520" loading="lazy" alt="人名和术语的问题列表，每项可以采用建议、修改或跳过">
     </div>
   </section>
 
   <section>
-    <h2>翻译过程</h2>
-    <ol class="steps">
-      <li>把书分成章节和小段，并保护好原有格式。</li>
-      <li>按顺序逐段翻译，同时参考术语表、前情摘要和上文。</li>
-      <li>检查有没有漏译、格式损坏和译名错误；再让 AI 对照原文复查一遍（可以关闭）。能改的直接改好，拿不准的标出来给你看。</li>
-      <li>译文放回原书，插图和链接都在原处。</li>
-    </ol>
+    <h2>只想阅读也可以</h2>
+    <p>打开 EPUB、TXT 或 HTML 文件即可开始阅读，iveq 会提前译好后面的章节。日文、韩文和中文可以译成英文，日文和韩文也可以译成简体中文。不支持带 DRM 保护的书。</p>
+    <div class="shot">
+      <div class="words"><h3>原文一点就能看</h3><p>点开任意一段就能对照原文。觉得哪里不对，说明问题，iveq 会重新翻译。</p></div>
+      <img src="../images/zh-reader.png" width="2200" height="1520" loading="lazy" alt="阅读模式：一段中文译文下方显示着日文原文">
+    </div>
     <p>译文仍会有错，也不是每处错误都能查出来。目前的测试主要是用 DeepSeek 翻译日文小说。已知问题见<a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">更新日志</a>（英文）。</p>
   </section>
 

@@ -1,4 +1,4 @@
-/* The colours of the app and its icon. Proofreader's red only marks the chosen passage. */
+/* The colours of the app and its icon. Proofreader's red marks what is yours to decide. */
 :root {
   color-scheme: light dark;
   --cover: light-dark(#23395c, #1a2a45);
@@ -11,10 +11,8 @@
   --line: light-dark(#d2dade, #323c47);
   --link: light-dark(#29487d, #a9c1ec);
   --mark: light-dark(#b3362c, #f08a7e);
-  --marked: light-dark(#fbece9, #3a2a2c);
   --book: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "TeX Gyre Pagella", Georgia, serif;
   --title: var(--book);
-  --ja: "Yu Mincho", YuMincho, "Hiragino Mincho ProN", "Noto Serif CJK JP", "Source Han Serif JP", serif;
   --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font: 17px/1.65 var(--ui);
   color: var(--ink);
@@ -47,29 +45,22 @@ h1 { font-size: clamp(2.1rem, 5.5vw, 3.7rem); max-width: 17em; }
 .cover .button { color: #1a2a45; }
 .hero small { font-size: .9rem; color: var(--on-cover-soft); }
 
-/* The open book that overlaps the cover. */
+/* The app itself, overlapping the cover. */
 figure { margin: 0; }
 .sample { margin-top: -8rem; }
-.spread { display: grid; grid-template-columns: 5fr 7fr; background: var(--page); border-radius: 4px 14px 14px 4px; box-shadow: 0 1px 0 var(--line), 0 22px 40px -22px #0d152499; }
-.original, .translation { padding: 2.2rem; }
-.original { padding-inline: 1.2rem; }
-.original { border-right: 1px solid var(--line); background-image: linear-gradient(to left, #0d15241c, transparent 2.5rem); overflow-x: auto; }
-.vertical { writing-mode: vertical-rl; height: 28rem; margin-inline: auto; font: 1rem/1.85 var(--ja); }
-.vertical p { text-indent: 1em; border-radius: 3px; cursor: pointer; }
-.translation button { display: block; width: 100%; margin: 0 0 .4rem; padding: .5rem .8rem; border: 0; border-left: 3px solid transparent; border-radius: 3px; background: none; color: inherit; font: 1.08rem/1.7 var(--book); text-align: left; cursor: pointer; }
-.translation button:hover { background: var(--paper); }
-.chosen, .translation button[aria-pressed=true] { background: var(--marked); }
-.translation button[aria-pressed=true] { border-left-color: var(--mark); }
-.under { display: none; }
+.sample img { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--page); box-shadow: 0 22px 40px -22px #0d152499; }
 figcaption { margin-top: 1rem; font-size: .9rem; color: var(--soft); }
 
 section { padding-top: 6rem; }
 section > p, .words p { margin-top: .9rem; max-width: 38em; }
 .shot { display: grid; grid-template-columns: 2fr 3fr; gap: 2.5rem; align-items: center; margin-top: 2.5rem; }
 .shot img { border: 1px solid var(--line); border-radius: 8px; }
-ol.steps { margin-top: 1.5rem; padding-left: 1.4rem; max-width: 40em; }
-.steps li { padding-left: .5rem; margin-bottom: .8rem; }
-.steps li::marker { font-family: var(--book); color: var(--soft); }
+.roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; margin-top: 2rem; }
+.roles div { border-top: 2px solid var(--line); padding-top: 1rem; }
+/* Yours is the column that counts. */
+.roles div:last-child { border-top-color: var(--mark); }
+.roles ul { margin-top: .6rem; padding-left: 1.1rem; }
+.roles li { margin-bottom: .5rem; }
 .scroll { overflow-x: auto; margin-top: 1.5rem; }
 table { border-collapse: collapse; width: 100%; background: var(--page); }
 th, td { padding: .8rem 1rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -82,10 +73,7 @@ details > * + * { margin-top: .6rem; }
 footer { margin-top: 6rem; padding-block: 2rem 3rem; border-top: 1px solid var(--line); font-size: .9rem; color: var(--soft); }
 
 @media (max-width: 52rem) {
-  .spread { grid-template-columns: 1fr; border-radius: 10px; }
-  .original { display: none; }
-  .translation { padding: 1.2rem .8rem; }
-  .translation button[aria-pressed=true] .under { display: block; margin-top: .6rem; font: 1rem/1.9 var(--ja); color: var(--soft); }
+  .roles { grid-template-columns: 1fr; }
   .shot { grid-template-columns: 1fr; gap: 1.2rem; }
   .downloads li { grid-template-columns: 1fr; }
 }

@@ -19,7 +19,7 @@
     </nav>
     <div class="hero">
       <h1>Read Japanese, Chinese and Korean novels in your own language.</h1>
-      <p>iveq is a desktop app that translates a whole novel with an AI model, keeps names the same from chapter to chapter, and saves it as an EPUB.</p>
+      <p>iveq is a desktop app that translates a whole novel with an AI model and saves it as an EPUB. You decide how names are written, it shows you what may be wrong, and your corrections are never overwritten.</p>
       <div class="actions">
         <a class="button" id="main-download" href="#download" data-windows="Download for Windows" data-mac="Download for Mac (experimental)" data-linux="Download for Linux" data-phone="For computers only">Download iveq</a>
         <small>Free and open source. Windows, Linux and Mac.</small>
@@ -29,44 +29,35 @@
 </header>
 <main class="wrap">
   <figure class="sample">
-    <div class="spread">
-      <div class="original" lang="ja">
-        <div class="vertical">
-        <p>自分は透き徹るほど深く見えるこの黒眼の色沢を眺めて、これでも死ぬのかと思った。それで、ねんごろに枕の傍へ口を付けて、死ぬんじゃなかろうね、大丈夫だろうね、とまた聞き返した。すると女は黒い眼を眠そうに睜たまま、やっぱり静かな声で、でも、死ぬんですもの、仕方がないわと云った。</p>
-        <p class="chosen">じゃ、私の顔が見えるかいと一心に聞くと、見えるかいって、そら、そこに、写ってるじゃありませんかと、にこりと笑って見せた。自分は黙って、顔を枕から離した。腕組をしながら、どうしても死ぬのかなと思った。</p>
-        <p>しばらくして、女がまたこう云った。</p>
-        </div>
-      </div>
-      <div class="translation">
-      <button type="button" aria-pressed="false"><span lang="en">Gazing at that sheen in her black eyes, which seemed to go down immensely deep, I wondered whether she could really die. So I leaned close to the pillow and asked again affectionately, "You're not going to die, are you? You'll be all right, won't you?" At that, keeping her black eyes open sleepily, she replied in the same quiet voice, "But I am going to die. There's nothing I can do about it."</span><span class="under" lang="ja">自分は透き徹るほど深く見えるこの黒眼の色沢を眺めて、これでも死ぬのかと思った。それで、ねんごろに枕の傍へ口を付けて、死ぬんじゃなかろうね、大丈夫だろうね、とまた聞き返した。すると女は黒い眼を眠そうに睜たまま、やっぱり静かな声で、でも、死ぬんですもの、仕方がないわと云った。</span></button>
-      <button type="button" aria-pressed="true"><span lang="en">When I asked intently, "Then can you see my face?" she smiled and said, "Can I see it? Why, it's right there, reflected, isn't it?" I said nothing and drew my face back from the pillow. With my arms still folded, I wondered whether she really was going to die.</span><span class="under" lang="ja">じゃ、私の顔が見えるかいと一心に聞くと、見えるかいって、そら、そこに、写ってるじゃありませんかと、にこりと笑って見せた。自分は黙って、顔を枕から離した。腕組をしながら、どうしても死ぬのかなと思った。</span></button>
-      <button type="button" aria-pressed="false"><span lang="en">After a while, she spoke again.</span><span class="under" lang="ja">しばらくして、女がまたこう云った。</span></button>
-      </div>
-    </div>
-    <figcaption>Choose a passage to see its original. From Natsume Sōseki's <i>Ten Nights of Dreams</i> (public domain, text from <a href="https://www.aozora.gr.jp/cards/000148/card799.html">Aozora Bunko</a>), translated by iveq with DeepSeek and not edited.</figcaption>
+    <picture>
+      <source media="(max-width: 40rem)" srcset="images/editor-flag.png">
+      <img src="images/editor.png" width="2480" height="1714" alt="The Editor view: Japanese on the left, English on the right. A passage is marked “Wrong meaning”, with a suggested correction and the buttons “Use this text” and “It is fine as it is”.">
+    </picture>
+    <figcaption>The Editor in iveq. A second AI pass questioned “about six” where the original says six, and the person reading decides. From Natsume Sōseki's <i>Ten Nights of Dreams</i> (public domain, text from <a href="https://www.aozora.gr.jp/cards/000148/card799.html">Aozora Bunko</a>), translated by iveq with DeepSeek.</figcaption>
   </figure>
 
   <section>
-    <h2>Made for reading a whole book</h2>
-    <p>Open an EPUB, TXT or HTML file and start reading while iveq translates the chapters ahead of you. Japanese, Korean and Chinese go into English; Japanese and Korean also go into Simplified Chinese. DRM-protected books are not supported.</p>
-    <div class="shot">
-      <div class="words"><h3>It asks about names once</h3><p>After the first chapter, iveq asks how a few names and terms should be written, then carries on by itself. For a series, add the earlier volumes and it picks up their names, voice and story.</p></div>
-      <img src="images/questions.png" width="2200" height="1520" loading="lazy" alt="A list of questions about how names and terms should be written in English">
+    <h2>You have the last word</h2>
+    <p>An AI model is good at translating but should not be trusted on its own. So iveq gives it only the work that needs it, leaves what can be checked exactly to ordinary code, and brings the decisions to you.</p>
+    <div class="roles">
+      <div><h3>Code checks</h3><ul><li>Protects the book's formatting and pictures</li><li>Finds missing text, broken formatting, untranslated words and names written differently</li><li>Renames a name everywhere at once</li></ul></div>
+      <div><h3>The AI model drafts</h3><ul><li>Translates, with your glossary and the story so far</li><li>Proposes how names and terms are written</li><li>Compares the result with the original and suggests corrections (you can turn this off)</li></ul></div>
+      <div><h3>You decide</h3><ul><li>How names and terms are written</li><li>Whether to take a suggestion, or write your own</li><li>When a part is approved: nothing is marked approved without you</li></ul></div>
     </div>
+    <p>In the Editor, the second pass only suggests. If you just want to read, iveq tries once to fix a serious mistake it finds, and marks what it is still unsure of.</p>
     <div class="shot">
-      <div class="words"><h3>Fix what you don't like</h3><p>The Editor puts original and translation side by side, explains likely mistakes and suggests corrections. You can also ask the AI about a passage, keep a glossary and add translator's notes.</p></div>
-      <img src="images/editor.png" width="2480" height="1714" loading="lazy" alt="The Editor view, with a mistake explained and a correction suggested">
+      <div class="words"><h3>It asks before it assumes</h3><p>After the first chapter, iveq asks how names and terms should be written. Skip what you are unsure of: unanswered names stay unconfirmed. For a series, add the earlier volumes and check the names it finds in them.</p></div>
+      <img src="images/questions.png" width="2200" height="1520" loading="lazy" alt="A list of questions about names and terms, each with a suggestion to keep, change or skip">
     </div>
   </section>
 
   <section>
-    <h2>How it works</h2>
-    <ol class="steps">
-      <li>Your book is split into chapters and parts, and its formatting is protected.</li>
-      <li>Each part is translated in order, with the glossary, a summary of the story so far and the text just before it.</li>
-      <li>iveq looks for missing text, broken formatting and wrong names. A second AI pass, which you can turn off, compares the translation with the original. It fixes what it can and shows you the rest.</li>
-      <li>The translation goes back into the original book, so pictures and links stay in place.</li>
-    </ol>
+    <h2>Or just read</h2>
+    <p>Open an EPUB, TXT or HTML file and start reading while iveq translates the chapters ahead of you. Japanese, Korean and Chinese go into English; Japanese and Korean also go into Simplified Chinese. DRM-protected books are not supported.</p>
+    <div class="shot">
+      <div class="words"><h3>The original is one click away</h3><p>Open any passage to see the original. If something is off, say what, and iveq translates it again.</p></div>
+      <img src="images/reader.png" width="2200" height="1520" loading="lazy" alt="The Reader view, with the Japanese original shown under one English passage">
+    </div>
     <p>Translations still contain mistakes, and not all of them are caught. Most testing so far was on Japanese novels with DeepSeek. Known limits are listed in the <a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">changelog</a>.</p>
   </section>
 
