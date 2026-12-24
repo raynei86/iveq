@@ -14,7 +14,8 @@ export async function session({ port, name, content, delay = 60, files = {}, env
   writeFileSync(novel, content);
   for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);
   const bridge = spawn("target/debug/examples/dev-bridge", [port, join(dir, "data"), "target/ui-bridge", novel, join(dir, "saved"), delay].map(String), { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "inherit"] });
-  await new Promise((ok, no) => { bridge.stdout.on("data", (d) => String(d).includes("provider") && ok()); bridge.on("exit", no); });
+  let printed = "";
+  await new Promise((ok, no) => { bridge.stdout.on("data", (d) => { printed += d; if (printed.includes("provider")) ok(); }); bridge.on("exit", no); });
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? ["/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync) });
   const page = await browser.newPage({ locale, viewport: { width: 1100, height: 760 } });
   page.setDefaultTimeout(8000);
@@ -31,6 +32,8 @@ export async function session({ port, name, content, delay = 60, files = {}, env
   };
   return {
     dir, page, problems, shot, call, url: `http://127.0.0.1:${port}/`,
+    /** What the app core has printed, such as what a stand-in updater did. */
+    printed: () => printed,
     see: (text) => page.getByText(text).first().waitFor(),
     async run(journey) {
       try {

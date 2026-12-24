@@ -18,8 +18,8 @@ export function forgetBook() {
 }
 
 /** What is running right now. Everything else is read from the backend on demand. */
-interface Live { book: string | null; job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null; closing: boolean; file: WaitingFile | null; over: boolean }
-let live: Live = { book: null, job: null, retryAt: null, reading: null, closing: false, file: null, over: false };
+interface Live { book: string | null; job: JobView | null; retryAt: string | null; reading: { done: number; total: number } | null; closing: boolean; file: WaitingFile | null; over: boolean; update: { done: number; total: number | null } | null }
+let live: Live = { book: null, job: null, retryAt: null, reading: null, closing: false, file: null, over: false, update: null };
 const listeners = new Set<() => void>();
 function setLive(next: Partial<Live>) {
   live = { ...live, ...next };
@@ -95,6 +95,7 @@ export function handle({ seq, projectId, event: e }: EventEnvelope) {
       client.setQueryData<LocalState>(["local"], (s) => s && { ...s, setup: e.setup });
       if (["ready", "stopped", "failed"].includes(e.setup.step)) refresh("local", "providers", "stages", "estimate");
       break;
+    case "update.progress": setLive({ update: { done: e.done, total: e.total } }); break;
     case "app.close_asked": setLive({ closing: true }); break;
     case "app.file_waiting": setLive({ file: e.file, over: false }); break;
     case "app.file_over": setLive({ over: e.over }); break;

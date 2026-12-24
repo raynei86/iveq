@@ -9,7 +9,7 @@
 #[path = "../tests/support/mod.rs"]
 mod support;
 
-use iveq_app::{App, Asked, Host, Keys, Outside, Pick};
+use iveq_app::{App, Asked, Host, Install, Keys, Outside, Pick, Progress};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -49,6 +49,29 @@ impl Host for Desk {
     }
     fn reveal(&self, file: &Path) {
         println!("reveal {}", file.display());
+    }
+    /// IVEQ_INSTALL=ok or fail: a stand-in updater.
+    fn can_update(&self) -> bool {
+        std::env::var_os("IVEQ_INSTALL").is_some()
+    }
+    fn download_update(&self, progress: Progress) -> Asked<Result<Install, String>> {
+        Box::pin(async move {
+            if std::env::var("IVEQ_INSTALL").is_ok_and(|v| v == "fail") {
+                return Err("a stand-in failure".to_string());
+            }
+            // Slow enough to be seen.
+            for done in [50, 100] {
+                progress(done, Some(100));
+                tokio::time::sleep(Duration::from_millis(1500)).await;
+            }
+            Ok(Box::new(|| {
+                println!("install");
+                Ok(())
+            }) as Install)
+        })
+    }
+    fn restart(&self) {
+        println!("restart");
     }
 }
 

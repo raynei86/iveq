@@ -149,7 +149,7 @@ export const ZH = {
   "{n} part of this book is not translated yet.|{n} parts of this book are not translated yet.": "本书还有 {n} 部分尚未翻译。",
   "You can save an unfinished draft. Those parts stay in the original language.": "你可以先保存一份草稿，未翻译的部分会保留原文。", "Save a draft": "保存草稿",
   "The higher amount applies when the provider charges more at busy hours.": "较高的金额适用于服务商在高峰时段加价的情况。",
-  "iveq {version} is available.": "iveq 有新版本：{version}。", "Skip this version": "跳过此版本", "See what's new and download": "查看更新内容并下载",
+  "iveq {version} is available.": "iveq 有新版本：{version}。", "Skip this version": "跳过此版本", "Update and restart": "更新并重启", "What's new": "更新内容", "Download it yourself": "自行下载", "Downloading…": "正在下载…", "Downloading… {percent}%": "正在下载… {percent}%", "Installing…": "正在安装…", "See what's new and download": "查看更新内容并下载",
   "The translation is finished.": "翻译已完成。", "iveq is still translating": "iveq 还在翻译", "Keep translating": "继续翻译", "Close iveq": "关闭 iveq",
   "If you close it, the translation stops. Everything finished so far is saved, and you can continue later.": "关闭后翻译会停止。已译好的内容都已保存，以后可以继续。",
   "Wait for cheaper hours": "等低价时段再翻译", "Don't wait": "不等了，继续", "Waiting until {time}, when DeepSeek is cheaper.": "等待低价时段，{time} 继续翻译。",

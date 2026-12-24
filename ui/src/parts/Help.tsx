@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { ViewMode } from "../bindings";
+import type { UpdateInfo, ViewMode } from "../bindings";
 import { call } from "../ipc/client";
 import { type Key, tr } from "../lib/i18n";
 import { explain } from "../lib/state";
 import { Drawer, Problem, useAction } from "./basics";
 import { ShortcutList } from "./Shortcuts";
+import { UpdateButton } from "./Update";
 
 const ANSWERS: [Key, Key][] = [
   ["What does a translation cost?", "iveq is free. An online service charges you directly, and iveq shows an estimate before it starts. You can set a limit for each book. A model on this computer costs nothing."],
@@ -18,11 +19,11 @@ const ANSWERS: [Key, Key][] = [
 
 export function Help({ view, close }: { view?: ViewMode; close: () => void }) {
   const about = useQuery({ queryKey: ["about"], queryFn: () => call("about", {}) });
-  const [latest, setLatest] = useState<string | null | undefined>();
+  const [latest, setLatest] = useState<UpdateInfo | null | undefined>();
   const act = useAction();
   const check = () => act.run(async () => {
     setLatest(undefined);
-    setLatest((await call("update_check", { asked: true }))?.version ?? null);
+    setLatest(await call("update_check", { asked: true }));
   });
   const link = (to: "source" | "report" | "latest_release", text: ReactNode) => <button className="link" onClick={() => void call("link_open", { link: to })}>{text}</button>;
   return (
@@ -42,7 +43,8 @@ export function Help({ view, close }: { view?: ViewMode; close: () => void }) {
         <Problem>{act.error && tr("iveq could not look for a new version. Check your internet connection.")}</Problem>
         <div className="row"><button disabled={act.busy} onClick={() => void check()}>{act.busy ? tr("Checking…") : tr("Check for updates")}</button>
           {latest === null && <span className="good" role="status">{tr("This is the newest version.")}</span>}
-          {latest && <span role="status">{tr("iveq {version} is available.", { version: latest })} {link("latest_release", tr("See what's new and download"))}</span>}</div>
+          {latest && <span role="status">{tr("iveq {version} is available.", { version: latest.version })} {link("latest_release", latest.canInstall ? tr("What's new") : tr("See what's new and download"))}</span>}</div>
+        {latest?.canInstall && <UpdateButton />}
       </section>
     </Drawer>
   );
