@@ -22,6 +22,8 @@ await run(async () => {
   const ticks = await page.locator(".chapters li").evaluateAll((all) => all.map((li) => [li.querySelector("input").checked, li.querySelector("span").textContent, li.querySelector("small").textContent.split(" · ")[0]]));
   check(ticks.map((t) => t[0]).join() === "false,true,true,false", `ticks: ${JSON.stringify(ticks)}`);
   check(ticks[0][1].startsWith("制作信息") && ticks[0][2] === "Credits" && ticks[3][2] === "Copyright", `reasons: ${JSON.stringify(ticks)}`);
+  const [out, kept] = await page.locator(".chapters span").evaluateAll((all) => all.slice(0, 2).map((s) => getComputedStyle(s).color));
+  check(out !== kept, "chapters that are translated look like those that are not");
   await shot("import");
   await button("Add to my books").click();
 
