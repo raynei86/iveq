@@ -60,13 +60,27 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
-type Counts = ((SourceLang, TargetLang), (u32, u32), Option<String>);
+type Counts = ((SourceLang, TargetLang), (u32, u32), Option<String>, Option<JobView>);
 
 /// What the shelf shows about a book.
 fn counts(store: &Store) -> Result<Counts, StoreError> {
+    let paused = paused_job(store)?;
     store.read(|db| {
         let b = repo::book(db)?;
-        Ok(((b.source_lang, b.target_lang), repo::progress(db)?, repo::reading(db)?))
+        Ok(((b.source_lang, b.target_lang), repo::progress(db)?, repo::reading(db)?, paused))
+    })
+}
+
+/// The last run, if it can go on. It is not running now.
+fn paused_job(store: &Store) -> Result<Option<JobView>, StoreError> {
+    store.read(|db| {
+        let Some((id, state, pause_reason, error_code)) = repo::unfinished_job(db)? else { return Ok(None) };
+        let policy = repo::settings(db)?.view.unwrap_or(ViewMode::Reader);
+        let (done, total) = repo::progress(db)?;
+        // A "running" row was left by a crash.
+        let state = if state == JobState::Running { JobState::Interrupted } else { state };
+        let kind = JobKind::Translate;
+        Ok(Some(JobView { id, kind, state, policy, done, total, pause_reason, error_code, waiting_until: None }))
     })
 }
 
@@ -99,6 +113,7 @@ impl App {
 
     pub(crate) fn library_list(&self) -> Result<Vec<ProjectCard>, Fail> {
         let open = self.s.open.lock().unwrap().clone();
+        let running = self.s.running.lock().unwrap().as_ref().map(|r| (r.book.clone(), r.view.clone()));
         let mut out = Vec::new();
         for b in self.s.library.books()? {
             let path = self.book_path(&b.file);
@@ -108,9 +123,11 @@ impl App {
             };
             let problem = read.as_ref().err().map(|e| problem(&path, e));
             // One damaged book must not hide the others.
-            let unknown = ((SourceLang::Ja, TargetLang::En), (0, 0), None);
-            let ((source_lang, target_lang), (done_chunks, total_chunks), reading) = read.unwrap_or(unknown);
+            let unknown = ((SourceLang::Ja, TargetLang::En), (0, 0), None, None);
+            let ((source_lang, target_lang), (done_chunks, total_chunks), reading, paused) = read.unwrap_or(unknown);
+            let live = running.as_ref().filter(|(book, _)| *book == b.id).map(|(_, view)| view.clone());
             out.push(ProjectCard {
+                job: live.or(paused),
                 id: b.id,
                 title: b.title,
                 source_lang,
@@ -146,7 +163,7 @@ impl App {
         let open = Arc::new(Open {
             id: id.clone(),
             store: Store::open(&path)?,
-            title: shelved.title,
+            title: shelved.title.into(),
             pictures: Default::default(),
             repeats: Default::default(),
         });
@@ -160,6 +177,19 @@ impl App {
         if self.s.running.lock().unwrap().is_none() {
             *self.s.open.lock().unwrap() = None;
         }
+    }
+
+    /// Changes the name on the shelf. The book itself keeps its title.
+    pub(crate) fn project_rename(&self, id: String, title: String) -> Result<(), Fail> {
+        let title = title.trim();
+        if title.is_empty() || title.chars().count() > 300 {
+            return Err(Fail::new(ErrorCode::InvalidInput, "Enter a name."));
+        }
+        self.s.library.rename_book(&id, title)?;
+        if let Some(o) = self.s.open.lock().unwrap().as_ref().filter(|o| o.id == id) {
+            *o.title.lock().unwrap() = title.into();
+        }
+        Ok(())
     }
 
     pub(crate) async fn project_delete(&self, id: String) -> Result<(), Fail> {
@@ -179,28 +209,16 @@ impl App {
 
     pub(crate) fn overview(&self, o: &Open) -> Result<ProjectOverview, Fail> {
         let live = self.s.running.lock().unwrap().as_ref().filter(|r| r.book == o.id).map(|r| r.view.clone());
+        let paused = if live.is_some() { None } else { paused_job(&o.store)? };
         let view = o.store.read(|db| {
             let (info, settings, chapters) = (repo::book(db)?, repo::settings(db)?, repo::chapter_nodes(db)?);
             let pending = repo::lore(db)?.iter().filter(|l| l.status == LoreStatus::PendingReview).count();
             let policy = settings.view.unwrap_or(ViewMode::Reader);
-            let (done, total) = repo::progress(db)?;
-            let stored = repo::unfinished_job(db)?.map(|(id, state, pause_reason, error_code)| JobView {
-                id,
-                kind: JobKind::Translate,
-                // Nothing is running, so a "running" row was left by a crash.
-                state: if state == JobState::Running { JobState::Interrupted } else { state },
-                policy,
-                done,
-                total,
-                pause_reason,
-                error_code,
-                waiting_until: None,
-            });
             let failed =
                 db.query_row("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'", [], |r| r.get(0))?;
             Ok(ProjectOverview {
                 id: o.id.clone(),
-                title: o.title.clone(),
+                title: o.title(),
                 source_lang: info.source_lang,
                 target_lang: info.target_lang,
                 source_format: info.format,
@@ -208,7 +226,7 @@ impl App {
                 chapters,
                 open_questions: repo::open_questions(db)?.len() as u32,
                 pending_lore: pending as u32,
-                resumable_job: if live.is_some() { None } else { stored },
+                resumable_job: paused,
                 spent_micros: repo::spent(db)?,
                 spending_limit_micros: settings.spending_limit_micros,
                 failed_chunks: failed,
@@ -224,7 +242,7 @@ impl App {
 
     pub(crate) async fn project_save_copy(&self) -> Result<Option<String>, Fail> {
         let book = self.current()?;
-        let Some(path) = self.s.host.pick_save(format!("{}.iveq", file_name(&book.title))).await else {
+        let Some(path) = self.s.host.pick_save(format!("{}.iveq", file_name(&book.title()))).await else {
             return Ok(None);
         };
         let to = path.clone();
@@ -408,8 +426,14 @@ impl App {
         if !blockers(&book.store, mode)?.is_empty() {
             return Err(Fail::new(ErrorCode::ExportBlocked, "Some passages are not ready."));
         }
-        let title = book.store.read(|db| Ok(repo::chapter_paragraphs(db, "ch00")?.into_iter().next()))?;
-        let title = title.and_then(|p| p.translated).map_or_else(|| book.title.clone(), |t| plain_text(&t));
+        let (imported, first) = book
+            .store
+            .read(|db| Ok((repo::book(db)?.title, repo::chapter_paragraphs(db, "ch00")?.into_iter().next())))?;
+        // A name given on the shelf says best what the person calls this book.
+        let title = match first.and_then(|p| p.translated) {
+            Some(t) if book.title() == imported => plain_text(&t),
+            _ => book.title(),
+        };
         let Some(path) = self.s.host.pick_save(format!("{}.epub", file_name(&title))).await else { return Ok(None) };
         let bytes = export_book(&book.store, mode, o.layout_override, o.chinese_quotes).await?;
         let to = path.clone();

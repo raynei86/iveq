@@ -596,7 +596,7 @@ impl App {
 
     pub(crate) async fn lore_export(&self) -> Result<Option<String>, Fail> {
         let book = self.current()?;
-        let name = format!("{} glossary.json", books::file_name(&book.title));
+        let name = format!("{} glossary.json", books::file_name(&book.title()));
         let Some(path) = self.s.host.pick_save(name).await else { return Ok(None) };
         let (info, known) = book.store.read(|db| Ok((repo::book(db)?, repo::lore(db)?)))?;
         let entries = (known.into_iter())

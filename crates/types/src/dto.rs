@@ -21,7 +21,7 @@ dto! {
     // Library and ingest
     // With a `problem`, languages and progress are not known. `backup_from` is the time of
     // the copy iveq kept before an upgrade, given when the book can be restored.
-    ProjectCard { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String>, reading: Option<String>, problem: Option<ShelfProblem>, backup_from: Option<String> }
+    ProjectCard { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String>, reading: Option<String>, problem: Option<ShelfProblem>, backup_from: Option<String>, job: Option<JobView> }
     ProjectOverview { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, wait_for_off_peak: bool, translate_through: Option<u32>, place: Option<String> }
     ChapterNode { id: String, ordinal: u32, title: Option<String>, translated_title: Option<String>, chunks: Vec<ChunkNode> }
     ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool, clean: bool }
@@ -234,6 +234,7 @@ pub const COMMANDS: &[&str] = &[
     "project_open",
     "project_close",
     "project_delete",
+    "project_rename",
     "project_save_copy",
     "project_open_copy",
     "project_restore",

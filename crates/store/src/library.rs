@@ -80,6 +80,11 @@ impl Library {
         Ok(())
     }
 
+    pub fn rename_book(&self, id: &str, title: &str) -> Result<()> {
+        self.with(|db| db.execute("UPDATE library SET title=?1 WHERE project_id=?2", [title, id]))?;
+        Ok(())
+    }
+
     pub fn remove_book(&self, id: &str) -> Result<()> {
         self.with(|db| db.execute("DELETE FROM library WHERE project_id=?1", [id]))?;
         Ok(())

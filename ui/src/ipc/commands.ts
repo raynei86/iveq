@@ -6,6 +6,7 @@ export interface Commands {
   library_list: { args: {}; result: T.ProjectCard[] };
   project_open: { args: { projectId: string }; result: T.ProjectOverview };
   project_close: { args: {}; result: null };
+  project_rename: { args: { projectId: string; title: string }; result: null };
   project_delete: { args: { projectId: string }; result: null };
   project_save_copy: { args: {}; result: string | null };
   project_open_copy: { args: {}; result: string | null };

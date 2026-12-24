@@ -16,6 +16,7 @@ struct Desk {
     open: Arc<Mutex<Option<PathBuf>>>,
     save: Arc<Mutex<Option<PathBuf>>>,
     volumes: Arc<Mutex<Vec<PathBuf>>>,
+    suggested: Arc<Mutex<Option<String>>>,
 }
 
 impl Host for Desk {
@@ -27,7 +28,8 @@ impl Host for Desk {
         let p = self.volumes.lock().unwrap().clone();
         Box::pin(async { p })
     }
-    fn pick_save(&self, _: String) -> Asked {
+    fn pick_save(&self, name: String) -> Asked {
+        *self.suggested.lock().unwrap() = Some(name);
         let p = self.save.lock().unwrap().clone();
         Box::pin(async { p })
     }
@@ -280,6 +282,37 @@ async fn excluded_chapters_stay_in_the_original_language() {
     t.until_stopped().await;
     t.call("job_resume", json!({})).await;
     assert_eq!(t.until_stopped().await.0, JobState::Succeeded);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_shelf_says_what_is_running_and_takes_new_names() {
+    let mut t = Test::new();
+    t.provider("good", 20).await;
+    let (id, other) = (t.import(&[]).await, t.import(&[]).await);
+    let card = async |id: &str| {
+        let all = t.app.call("library_list", json!({})).await.unwrap();
+        all.as_array().unwrap().iter().find(|b| b["id"] == id).unwrap().clone()
+    };
+    t.call("project_open", json!({"projectId": id})).await;
+    assert_eq!(card(&id).await["job"], Value::Null);
+    t.start().await;
+    assert_eq!(card(&id).await["job"]["state"], "running");
+    assert_eq!(card(&other).await["job"], Value::Null);
+    t.call("project_rename", json!({"projectId": id, "title": "  The Gate "})).await;
+    assert_eq!(t.call("project_open", json!({"projectId": id})).await["title"], "The Gate");
+    t.call("job_pause", json!({"id": card(&id).await["job"]["id"]})).await;
+    let paused = card(&id).await;
+    assert_eq!((&paused["title"], &paused["job"]["state"]), (&json!("The Gate"), &json!("paused")));
+    assert_eq!(paused["job"]["pauseReason"], "user");
+    assert_eq!(t.fails("project_rename", json!({"projectId": id, "title": " "})).await, ErrorCode::InvalidInput);
+    t.call("project_close", json!({})).await;
+    assert_eq!(t.call("project_open", json!({"projectId": id})).await["title"], "The Gate");
+    let file = t.dir.path().join("out.epub");
+    *t.desk.save.lock().unwrap() = Some(file);
+    let draft = json!({"allowDraft": true, "acceptAsReader": false, "layoutOverride": true, "chineseQuotes": null});
+    t.call("export_run", json!({"options": draft})).await;
+    assert_eq!(t.desk.suggested.lock().unwrap().as_deref(), Some("The Gate.epub"));
+    t.until_stopped().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

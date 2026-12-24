@@ -134,6 +134,11 @@ await run(async () => {
   await button("我的书架").click();
   await see("日文译简体中文");
   await chinese("shelf");
+  await button(/的更多操作$/).click();
+  await chinese("card-menu");
+  await page.getByRole("menuitem", { name: "重命名" }).click();
+  await chinese("rename");
+  await close();
 
   // Each language is offered by its own name, and the choice is kept.
   await button("English").click();

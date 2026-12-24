@@ -133,7 +133,7 @@ impl App {
         let again = Open {
             id: open.id.clone(),
             store: open.store.clone(),
-            title: open.title.clone(),
+            title: open.title().into(),
             pictures: Default::default(),
             repeats: Default::default(),
         };

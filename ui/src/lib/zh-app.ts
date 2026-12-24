@@ -150,4 +150,5 @@ export const ZH_APP: Record<string, string> = {
   // Formatting badges
   "image": "图片", "line break": "换行", "formula": "公式", "code": "代码", "markup": "格式", "literal text": "原样文字",
   "italic": "斜体", "bold": "粗体", "link": "链接", "raised": "上标", "lowered": "下标", "style": "样式",
+  "Enter a name.": "请输入名称。",
 };

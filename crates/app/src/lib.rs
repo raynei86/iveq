@@ -107,7 +107,7 @@ type Events = Box<dyn Fn(EventEnvelope) + Send + Sync>;
 struct Open {
     id: String,
     store: Store,
-    title: String,
+    title: Mutex<String>,
     pictures: OnceLock<Vec<reading::Placed>>,
     repeats: OnceLock<repeats::Repeats>,
 }
@@ -188,6 +188,12 @@ fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Fail> {
     serde_json::from_value(value).map_err(|_| Fail::new(ErrorCode::InvalidInput, format!("\"{name}\" is not valid")))
 }
 
+impl Open {
+    fn title(&self) -> String {
+        self.title.lock().unwrap().clone()
+    }
+}
+
 impl App {
     pub fn new(folder: PathBuf, keys: Keys, host: impl Host + 'static) -> Result<Self, StoreError> {
         Self::with(folder, keys, host, Outside { releases: Some(updates::RELEASES.into()), ..Outside::default() })
@@ -237,6 +243,7 @@ impl App {
                 "project_open" => json!(self.project_open(arg(a, "projectId")?)?),
                 "project_close" => json!(self.project_close()),
                 "project_delete" => json!(self.project_delete(arg(a, "projectId")?).await?),
+                "project_rename" => json!(self.project_rename(arg(a, "projectId")?, arg(a, "title")?)?),
                 "project_save_copy" => json!(self.project_save_copy().await?),
                 "project_open_copy" => json!(self.project_open_copy().await?),
                 "project_restore" => {

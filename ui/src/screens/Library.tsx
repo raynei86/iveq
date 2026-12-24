@@ -1,12 +1,14 @@
 import { type Key, currentLang, fromApp, rich, setLang, showDate, tr } from "../lib/i18n";
 import type { Place } from "../App";
 import type { ProjectCard, ShelfProblem, SourceLang } from "../bindings";
-import { TARGETS } from "../lib/target";
 import { call } from "../ipc/client";
-import { client, useBooks, useLive, useStages } from "../lib/state";
+import { arrange, saveSort, savedSort, type Sort, SORTS } from "../lib/shelf";
+import { client, useBooks, useStages } from "../lib/state";
 import { useState } from "react";
 import { Appearance } from "../parts/Appearance";
 import { Problem, useAction } from "../parts/basics";
+import { BookCard } from "../parts/BookCard";
+import { Menu } from "../parts/Menu";
 import { Update } from "../parts/Update";
 
 export const LANGUAGE: Record<SourceLang, Key> = { ja: "Japanese", zh: "Chinese", ko: "Korean" };
@@ -21,7 +23,8 @@ const PROBLEMS: Record<ShelfProblem, Key> = {
 export function Library({ go }: { go: (p: Place) => void }) {
   const books = useBooks();
   const stages = useStages();
-  const { job } = useLive();
+  const [sort, setSort] = useState(savedSort);
+  const [query, setQuery] = useState("");
   const act = useAction();
   const [looking, setLooking] = useState(false);
   const add = () => act.run(async () => {
@@ -42,6 +45,8 @@ export function Library({ go }: { go: (p: Place) => void }) {
     void act.run(async () => { if (await call("project_restore", { projectId: b.id, fromBackup })) await client.invalidateQueries({ queryKey: ["books"] }); });
   };
   const list = books.data ?? [];
+  const many = list.length >= 8;
+  const shown = arrange(list, sort, many ? query : "");
   return (
     <main className="page">
       <header className="page-head">
@@ -70,9 +75,16 @@ export function Library({ go }: { go: (p: Place) => void }) {
           <button className="main" onClick={() => go({ at: "book", id: list[0]!.id })}>{tr("Continue reading")}</button>
         </section>
       )}
+      {list.length > 1 && (
+        <div className="row sorting">
+          {many && <input type="search" aria-label={tr("Search your books")} placeholder={tr("Search your books")} value={query} onChange={(e) => setQuery(e.target.value)} />}
+          <span className="grow" />
+          <label>{tr("Sort by")} <select value={sort} onChange={(e) => { const s = e.target.value as Sort; setSort(s); saveSort(s); }}>{(Object.keys(SORTS) as Sort[]).map((s) => <option key={s} value={s}>{tr(SORTS[s])}</option>)}</select></label>
+        </div>
+      )}
+      {list.length > 0 && shown.length === 0 && <p role="status">{tr("No book has this name.")}</p>}
       <ul className="shelf">
-        {list.map((b) => {
-          const part = b.totalChunks ? b.doneChunks / b.totalChunks : 0;
+        {shown.map((b) => {
           const lost = b.problem === "missing" || b.problem === "damaged";
           return (
             <li key={b.id}>
@@ -85,13 +97,8 @@ export function Library({ go }: { go: (p: Place) => void }) {
                     <button disabled={act.busy} onClick={() => restore(b, false)}>{tr("Choose a saved copy")}</button>
                   </div>}
                 </div>
-              ) : <button className="book" onClick={() => go({ at: "book", id: b.id })}>
-                <strong>{b.title}</strong>
-                <span>{tr("{from} to {to}", { from: tr(LANGUAGE[b.sourceLang]), to: tr(TARGETS[b.targetLang]) })}</span>
-                <span className="meter" aria-hidden="true"><i style={{ width: `${part * 100}%` }} /></span>
-                <span>{part === 0 ? tr("Not started") : part === 1 ? tr("Finished") : tr("{n}% translated", { n: Math.floor(part * 100) })}</span>
-              </button>}
-              <button className="quiet" aria-label={tr("Delete {title}", { title: b.title })} disabled={!!job} title={job ? tr("Pause the translation first") : undefined} onClick={() => remove(b.id, b.title)}>{tr("Delete")}</button>
+              ) : <BookCard b={b} open={() => go({ at: "book", id: b.id })} remove={() => remove(b.id, b.title)} />}
+              {b.problem && <div className="under"><span className="grow" /><Menu quiet label="⋯" name={tr("More for {title}", { title: b.title })} items={[{ text: tr("Delete"), run: () => remove(b.id, b.title) }]} /></div>}
             </li>
           );
         })}
