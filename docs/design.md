@@ -636,7 +636,7 @@ Output schema:
 
 ### 3.13 Cost
 - Cost is the provider's reported usage multiplied by the price. OpenCode prices come live from its model list; other providers use a dated price table that users can override. The UI always labels it "estimated".
-- DeepSeek charges double on weekdays at 01:00–04:00 and 06:00–10:00 UTC. The estimator accounts for this and offers "wait for off-peak".
+- DeepSeek charges double on weekdays at 01:00–04:00 and 06:00–10:00 UTC. The estimator accounts for this. "Wait for cheaper hours" (`off_peak`, kept with the book) holds every request of a run back until they end; the run stays active and says until when. What a person asks for meanwhile, such as translating a passage again, is sent at once.
 - **Measured** on `deepseek-flash`, off-peak: a novel of 150 chunks (225,000 characters) costs about $1.10, or double at peak. About $0.80 of that is the critic with thinking on, and users can turn thinking off. See `docs/spikes/m2-live.md`.
 - An optional spending limit pauses the job.
 - **Staying ahead:** by default only the chapter being read and the next two are translated. The job then pauses with `read_ahead`, and `reading_at(chapterId, jump)` continues it when a later chapter is opened. This is the one pause that ends without a button, because the person chose it at the start; every other pause still waits. The furthest chapter counts, so going back changes nothing.

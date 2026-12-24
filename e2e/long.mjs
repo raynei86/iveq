@@ -1,0 +1,53 @@
+// What makes long runs easier: waiting for cheaper hours.
+// Usage: node e2e/long.mjs [SCREENSHOT_DIR]
+import { session } from "./session.mjs";
+
+const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 90;
+const chapter = (c) => `<h1>第${c}章</h1>` + Array.from({ length: 8 }, (_, p) => `<p>黒崎は第${c}の門の下で${p}度目の雨やみを待っていた。</p>`).join("");
+// It is a busy hour for the app all along.
+const { page, shot, see, run, call, url } = await session({ port: PORT, name: "novel.html", delay: 150, env: { IVEQ_BUSY: "1" }, content: `<html><body>${[1, 2, 3].map(chapter).join("")}</body></html>` });
+const button = (name, exact = true) => page.getByRole("button", { name, exact });
+const jobs = () => call("job_list");
+const done = async () => (await call("chapter_tree")).flatMap((c) => c.chunks).filter((k) => !["pending", "translating"].includes(k.status)).length;
+
+await run(async () => {
+  // The page has its own clock, for the button during a run.
+  await page.clock.setFixedTime(new Date("2026-12-22T02:00:00Z"));
+  const p = await call("provider_save", { config: { id: "", name: "Test", kind: "deepseek", baseUrl: `http://127.0.0.1:${PORT + 1}/v1`, hasKey: false, maxConcurrency: 2 } });
+  await call("provider_set_key", { id: p.id, key: "good", storage: "session" });
+  await call("provider_models", { id: p.id });
+  for (const stage of ["translator", "extractor", "critic"]) await call("stage_settings_set", { settings: { stage, providerId: p.id, model: "deepseek-flash", temperature: null, thinking: false } });
+  await page.goto(url);
+  await button("Add a book").click();
+  await button("Add to my books").click();
+
+  // Waiting leaves the busy hours out of the price.
+  await see("busy hours");
+  await page.getByLabel("Wait for cheaper hours").check();
+  await page.getByText("busy hours").waitFor({ state: "detached" });
+  await shot("choice");
+  await button("Start translating").click();
+  await see(/^Waiting until /);
+  await page.waitForTimeout(400);
+  await shot("waiting");
+  if (await done() !== 0) throw new Error("something was translated in busy hours");
+  // The window can be loaded again meanwhile.
+  await page.reload();
+  await button(/^novel/, false).click();
+  await see(/^Waiting until /);
+
+  // Going on at once, then deciding to wait after all.
+  await button("Don't wait").click();
+  await see(/^Translating/);
+  await button("Wait for cheaper hours").click();
+  await see(/^Waiting until /);
+  if ((await jobs())[0]?.waitingUntil !== "2026-12-22T04:00:00Z") throw new Error(JSON.stringify(await jobs()));
+  await button("Pause").click();
+  await see(/^Paused\./);
+  await button("Continue").click();
+  await see(/^Waiting until /);
+  await button("Don't wait").click();
+  await button(/^Continue without/).click({ timeout: 20000 });
+  await see("The next chapters are ready.").catch(() => see("Finished."));
+  console.log("long journey passed");
+});

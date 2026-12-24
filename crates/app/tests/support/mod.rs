@@ -70,7 +70,7 @@ pub async fn provider(port: u16, delay: Duration) -> String {
         let Some(r) = read(&mut s).await else { return };
         let has = |k: &str| r.head.contains(&format!("Bearer {k}"));
         if r.head.starts_with("GET") {
-            let list = json!({"data": [{"id": "mock-model"}, {"id": "other-model"}]});
+            let list = json!({"data": [{"id": "mock-model"}, {"id": "other-model"}, {"id": "deepseek-flash"}]});
             return respond(&mut s, 200, "", list.to_string().as_bytes()).await;
         }
         if has("bad") || has("broke") {

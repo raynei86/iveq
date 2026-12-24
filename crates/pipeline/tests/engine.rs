@@ -270,6 +270,61 @@ async fn spending_limit_and_cancel_stop_the_job() {
 }
 
 #[tokio::test]
+async fn waits_for_cheaper_hours_only_when_asked() {
+    // Busy hours end 60 ms after the test starts.
+    fn clock() -> jiff::Timestamp {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let passed = START.get_or_init(std::time::Instant::now).elapsed().as_millis() as i64;
+        let end: jiff::Timestamp = "2026-12-22T04:00:00Z".parse().unwrap();
+        jiff::Timestamp::from_millisecond(end.as_millisecond() - 60 + passed).unwrap()
+    }
+    let mut b = book(2, 30, false, None).await;
+    let price = iveq_llm::cost::Price { input: 1.0, cached: 1.0, output: 1.0, deepseek_peak: 2.0 };
+    for m in [&mut b.settings.translator, &mut b.settings.extractor] {
+        m.price = Some(price);
+    }
+    b.settings.critic = None;
+    b.settings.off_peak = true;
+    let mut busy = b.settings.clone();
+    busy.clock = || "2026-12-22T02:00:00Z".parse().unwrap();
+    b.settings.clock = clock;
+    let seen: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+    let (list, mock) = (seen.clone(), b.mock.clone());
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), move |e| {
+        if let AppEvent::JobState { job } = e
+            && job.state == JobState::Running
+        {
+            if job.waiting_until.is_some() {
+                assert!(mock.seen.lock().unwrap().is_empty(), "something was sent in busy hours");
+            }
+            list.lock().unwrap().push(job.waiting_until);
+        }
+    });
+    assert_eq!(engine.run().await.unwrap(), DONE);
+    assert_eq!(*seen.lock().unwrap(), [None, Some("2026-12-22T04:00:00Z".into()), None]);
+    let at_base_price = b.mock.seen.lock().unwrap().len() as i64 * 1500;
+    assert_eq!(b.store.read(repo::spent).unwrap(), at_base_price);
+
+    // What a person asks for is done at once, and a waiting run can be stopped.
+    let again = Engine::new(b.store.clone(), busy.clone(), CancellationToken::new(), |_| {});
+    let one = b.paragraphs().iter().find(|p| p.id.starts_with("ch01") && p.translated.is_some()).unwrap().id.clone();
+    let asked = tokio::time::timeout(Duration::from_secs(5), again.revise(&[one], "Shorter.")).await;
+    assert!(asked.expect("it waited").unwrap().is_ok());
+    let fresh = book(1, 5, false, None).await;
+    let mut settings = busy;
+    settings.translator = StageModel { price: Some(price), ..fresh.settings.translator.clone() };
+    let stop = CancellationToken::new();
+    let token = stop.clone();
+    let waiting = Engine::new(fresh.store.clone(), settings, stop, move |e| {
+        if matches!(&e, AppEvent::JobState { job } if job.waiting_until.is_some()) {
+            token.cancel();
+        }
+    });
+    assert_eq!(waiting.run().await.unwrap(), Outcome::Cancelled);
+    assert!(fresh.mock.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn an_edit_made_during_a_run_always_wins() {
     let b = book(1, 40, true, None).await;
     let edited: Arc<Mutex<Vec<String>>> = Arc::default();

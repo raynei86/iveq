@@ -34,8 +34,22 @@ impl Price {
 /// 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday. Chinese public holidays are
 /// off-peak too, but are not modelled, so estimates err on the high side.
 pub fn is_deepseek_peak(at: Timestamp) -> bool {
-    let at = at.to_zoned_datetime(TimeZone::UTC);
-    !matches!(at.weekday(), Weekday::Saturday | Weekday::Sunday) && matches!(at.hour(), 1..4 | 6..10)
+    deepseek_peak_end(at).is_some()
+}
+
+/// When the busy hours end, if `at` is in them. `ui/src/lib/hours.ts` has the same hours.
+pub fn deepseek_peak_end(at: Timestamp) -> Option<Timestamp> {
+    let utc = at.to_zoned_datetime(TimeZone::UTC);
+    if matches!(utc.weekday(), Weekday::Saturday | Weekday::Sunday) {
+        return None;
+    }
+    let end = match utc.hour() {
+        1..4 => 4,
+        6..10 => 10,
+        _ => return None,
+    };
+    let midnight = at.as_second() - at.as_second().rem_euclid(86_400);
+    Timestamp::from_second(midnight + end * 3600).ok()
 }
 
 /// Built-in prices, checked 2026-12-22. `None` means the cost is unknown.
@@ -63,5 +77,14 @@ mod tests {
         assert_eq!(p.cost_micros(&u, at("2026-12-22T12:00:00Z")), 136_500);
         assert_eq!(p.cost_micros(&u, at("2026-12-22T02:00:00Z")), 273_000);
         assert_eq!(p.cost_micros(&u, at("2026-12-26T02:00:00Z")), 136_500); // Saturday
+    }
+
+    #[test]
+    fn busy_hours_end_at_the_right_time() {
+        let end = |s: &str| deepseek_peak_end(s.parse().unwrap()).map(|t| t.to_string());
+        assert_eq!(end("2026-12-22T01:00:00Z").as_deref(), Some("2026-12-22T04:00:00Z"));
+        assert_eq!(end("2026-12-22T09:59:59.5Z").as_deref(), Some("2026-12-22T10:00:00Z"));
+        assert_eq!((end("2026-12-22T04:00:00Z"), end("2026-12-22T00:59:59Z")), (None, None));
+        assert_eq!(end("2026-12-27T07:00:00Z"), None); // Sunday
     }
 }

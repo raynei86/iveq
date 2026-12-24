@@ -2,7 +2,7 @@
 
 mod support;
 
-use iveq_app::{App, Asked, Host, Keys, Pick};
+use iveq_app::{App, Asked, Host, Keys, Outside, Pick};
 use iveq_types::{AppEvent, ErrorCode, EventEnvelope, JobState, LocalSetup, LocalStep};
 use serde_json::{Value, json};
 use std::{
@@ -50,7 +50,13 @@ impl Test {
     fn with(catalog: iveq_app::catalog::Catalog) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let desk = Desk::default();
-        let app = App::with_catalog(dir.path().join("data"), Keys::session_only(), desk.clone(), catalog).unwrap();
+        let app = App::with(
+            dir.path().join("data"),
+            Keys::session_only(),
+            desk.clone(),
+            Outside { catalog, ..Outside::default() },
+        )
+        .unwrap();
         let (send, events) = tokio::sync::mpsc::unbounded_channel();
         app.subscribe(move |e| drop(send.send(e))).unwrap();
         Self { dir, app, desk, events }
@@ -107,7 +113,7 @@ impl Test {
     }
 
     async fn start_with(&self, whole_book: Value) {
-        let scope = json!({"chapterIds": [], "chunkIds": [], "onlyParagraphIds": [], "waitForOffPeak": false, "spendingLimitMicros": null, "wholeBook": whole_book});
+        let scope = json!({"chapterIds": [], "chunkIds": [], "onlyParagraphIds": [], "waitForOffPeak": null, "spendingLimitMicros": null, "wholeBook": whole_book});
         self.call("job_start", json!({"kind": "translate", "scope": scope})).await;
     }
 
@@ -362,7 +368,12 @@ async fn only_one_copy_works_in_a_folder() {
     let t = Test::new();
     let start = || {
         let catalog = iveq_app::catalog::Catalog::official();
-        App::with_catalog(t.dir.path().join("data"), Keys::session_only(), Desk::default(), catalog)
+        App::with(
+            t.dir.path().join("data"),
+            Keys::session_only(),
+            Desk::default(),
+            Outside { catalog, ..Outside::default() },
+        )
     };
     assert!(matches!(start().err(), Some(iveq_store::StoreError::InUse)));
     // Closing it frees the folder. The file itself stays and means nothing.

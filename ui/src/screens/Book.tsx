@@ -175,7 +175,7 @@ function Chapter({ book, chapter, target, start, show }: { book: string; chapter
         </Fragment>
       ))}
       {missing > 0 && (
-        <p className="rest">{job ? tr("The rest of this chapter is being translated.") : missing === c.paragraphs.length ? tr("This chapter has not been translated yet.") : tr("The rest of this chapter has not been translated yet.")}</p>
+        <p className="rest">{job && !job.waitingUntil ? tr("The rest of this chapter is being translated.") : missing === c.paragraphs.length ? tr("This chapter has not been translated yet.") : tr("The rest of this chapter has not been translated yet.")}</p>
       )}
       <footer className="turn">
         {c.previousId ? <button onClick={() => show(c.previousId!)}>{tr("Previous chapter")}</button> : <span />}

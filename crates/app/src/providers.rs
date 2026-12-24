@@ -201,6 +201,8 @@ impl App {
         settings.policy = book.view.unwrap_or(ViewMode::Reader);
         settings.spending_limit_micros = book.spending_limit_micros;
         settings.follow_reader = true;
+        settings.off_peak = book.off_peak;
+        settings.clock = self.s.clock;
         Ok(settings)
     }
 
@@ -215,7 +217,7 @@ impl App {
             }
         }
         let mut total = 0.0;
-        let mut peak = 1.0f64;
+        let (mut peak, mut can_wait) = (1.0f64, false);
         let earlier = if book.store.read(series::waiting)? { book.store.read(series::volumes)? } else { vec![] };
         let mut assumptions = vec![match earlier.len() {
             0 => "Estimated from the length of the book.".to_string(),
@@ -244,16 +246,16 @@ impl App {
             let thinking = if s.thinking { 5.0 } else { 0.0 };
             total += left as f64 * (input * i + (output + thinking) * o);
             peak = peak.max(p);
+            can_wait |= p > 1.0 && self.provider(&s.provider_id)?.kind == ProviderKind::Deepseek;
         }
         assumptions.dedup();
-        if peak > 1.0 {
-            assumptions.push("The higher amount applies when the provider charges more at busy hours.".into());
-        }
         let count = chapters.len().max(1) as f64;
         Ok(CostEstimate {
             per_chapter_micros: (total / count) as i64,
             low_micros: (total * 0.7) as i64,
             high_micros: (total * 1.4 * peak) as i64,
+            peak_factor: peak,
+            can_wait,
             assumptions,
         })
     }
@@ -273,6 +275,7 @@ impl App {
                 let mut s = repo::settings(tx)?;
                 s.spending_limit_micros = limit;
                 s.whole_book = scope.whole_book.unwrap_or(s.whole_book);
+                s.off_peak = scope.wait_for_off_peak.unwrap_or(s.off_peak);
                 repo::save_settings(tx, &s)
             })
             .await?;
@@ -337,6 +340,7 @@ impl App {
                 total,
                 pause_reason: None,
                 error_code: None,
+                waiting_until: None,
             };
             *running = Some(Running { book: book.id.clone(), cancel: cancel.clone(), view });
         }
@@ -363,6 +367,7 @@ impl App {
             app.s.ended.notify_waiters();
             // Sent after the slot is free, so the page can start again at once.
             if let Some(mut view) = last {
+                view.waiting_until = None;
                 (view.state, view.pause_reason, view.error_code) = match result {
                     Ok(Outcome::Finished { .. }) => (JobState::Succeeded, None, None),
                     Ok(Outcome::Paused(p, e)) => (JobState::Paused, Some(p), e),
@@ -381,6 +386,7 @@ impl App {
                 AppEvent::JobState { job } => {
                     job.id = r.view.id.clone();
                     (r.view.done, r.view.total) = (job.done, job.total);
+                    r.view.waiting_until = job.waiting_until.clone();
                     // The final state is sent once the run has really ended.
                     if job.state != JobState::Running {
                         return;

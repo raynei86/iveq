@@ -194,6 +194,7 @@ impl App {
                 total,
                 pause_reason,
                 error_code,
+                waiting_until: None,
             });
             let failed =
                 db.query_row("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'", [], |r| r.get(0))?;
@@ -213,6 +214,7 @@ impl App {
                 failed_chunks: failed,
                 stale_chunks: repo::stale(db)?.len() as u32,
                 whole_book: settings.whole_book,
+                wait_for_off_peak: settings.off_peak,
                 translate_through: repo::translate_through(db)?,
                 place: settings.at,
             })

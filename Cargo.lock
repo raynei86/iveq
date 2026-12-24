@@ -1980,6 +1980,7 @@ dependencies = [
  "iveq-pipeline",
  "iveq-store",
  "iveq-types",
+ "jiff",
  "keyring-core",
  "reqwest",
  "serde",

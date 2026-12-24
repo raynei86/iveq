@@ -22,7 +22,7 @@ dto! {
     // With a `problem`, languages and progress are not known. `backup_from` is the time of
     // the copy iveq kept before an upgrade, given when the book can be restored.
     ProjectCard { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String>, reading: Option<String>, problem: Option<ShelfProblem>, backup_from: Option<String> }
-    ProjectOverview { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, translate_through: Option<u32>, place: Option<String> }
+    ProjectOverview { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, wait_for_off_peak: bool, translate_through: Option<u32>, place: Option<String> }
     ChapterNode { id: String, ordinal: u32, title: Option<String>, translated_title: Option<String>, chunks: Vec<ChunkNode> }
     ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool, clean: bool }
     IngestPreview { preview_id: String, title: String, format: SourceFormat, guessed_lang: Option<SourceLang>, encoding: String, chapters: Vec<DetectedChapter>, warnings: Vec<String> }
@@ -59,7 +59,9 @@ dto! {
     // Prices are USD per million tokens. `peak_factor` covers time-of-day pricing.
     ModelInfo { id: String, name: String, input_price: Option<f64>, cached_price: Option<f64>, output_price: Option<f64>, peak_factor: Option<f64>, context_tokens: Option<u32>, usable: bool, unusable_reason: Option<String>, recommended: bool }
     StageSettings { stage: Stage, provider_id: String, model: String, temperature: Option<f32>, thinking: bool }
-    CostEstimate { #[ts(type = "number")] per_chapter_micros: i64, #[ts(type = "number")] low_micros: i64, #[ts(type = "number")] high_micros: i64, assumptions: Vec<String> }
+    // `high_micros` includes busy hours, when the price is `peak_factor` times higher.
+    // `can_wait` says that iveq knows these hours.
+    CostEstimate { #[ts(type = "number")] per_chapter_micros: i64, #[ts(type = "number")] low_micros: i64, #[ts(type = "number")] high_micros: i64, peak_factor: f64, can_wait: bool, assumptions: Vec<String> }
 
     // Context
     StyleBrief { point_of_view: Option<String>, tense: Option<String>, tone: String, honorifics: String, extra_rules: Vec<String>, examples: Vec<StyleExample>, #[serde(default)] voice: Option<String>, #[serde(default)] passages: Vec<String> }
@@ -81,10 +83,12 @@ dto! {
     SummaryView { chapter_id: String, chapter_digest: Option<String>, story_so_far: Option<String>, human_edited: bool }
 
     // Jobs
-    // `whole_book` false stays a few chapters ahead of the reader; null keeps the choice made before.
-    JobScope { chapter_ids: Vec<String>, chunk_ids: Vec<String>, only_paragraph_ids: Vec<String>, wait_for_off_peak: bool, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, whole_book: Option<bool> }
+    // `whole_book` false stays a few chapters ahead of the reader. Null for this or
+    // `wait_for_off_peak` keeps the choice made before.
+    JobScope { chapter_ids: Vec<String>, chunk_ids: Vec<String>, only_paragraph_ids: Vec<String>, wait_for_off_peak: Option<bool>, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, whole_book: Option<bool> }
     // `policy` is fixed when the job starts; switching views does not change it.
-    JobView { id: String, kind: JobKind, state: JobState, policy: ViewMode, done: u32, total: u32, pause_reason: Option<PauseReason>, error_code: Option<ErrorCode> }
+    // `waiting_until` is set while a running job waits for cheaper hours.
+    JobView { id: String, kind: JobKind, state: JobState, policy: ViewMode, done: u32, total: u32, pause_reason: Option<PauseReason>, error_code: Option<ErrorCode>, waiting_until: Option<String> }
 
     // Editor view
     ChunkView { id: String, chapter_id: String, status: ChunkStatus, critic_state: CriticState, stale_reason: Option<String>, last_error: Option<ErrorCode>, paragraphs: Vec<ParagraphView> }
@@ -150,7 +154,6 @@ pub enum PauseReason {
     NoCredit,
     SpendingLimit,
     RepeatedFailures,
-    WaitingForOffPeak,
     Storage,
 }
 

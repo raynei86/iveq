@@ -121,6 +121,18 @@ struct PendingRename {
     to: String,
 }
 
+/// What tests replace with their own.
+pub struct Outside {
+    pub catalog: catalog::Catalog,
+    pub clock: fn() -> jiff::Timestamp,
+}
+
+impl Default for Outside {
+    fn default() -> Self {
+        Self { catalog: catalog::Catalog::official(), clock: jiff::Timestamp::now }
+    }
+}
+
 struct State {
     /// Keeps other copies of iveq away from this folder.
     _claimed: std::fs::File,
@@ -147,6 +159,7 @@ struct State {
     noting: Mutex<Option<CancellationToken>>,
     models: Mutex<HashMap<String, Vec<ModelInfo>>>,
     local: iveq_local::Local,
+    clock: fn() -> jiff::Timestamp,
     setup: Mutex<local::Setup>,
     exported: Mutex<Option<PathBuf>>,
     events: Mutex<Option<Events>>,
@@ -171,16 +184,10 @@ fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Fail> {
 
 impl App {
     pub fn new(folder: PathBuf, keys: Keys, host: impl Host + 'static) -> Result<Self, StoreError> {
-        Self::with_catalog(folder, keys, host, catalog::Catalog::official())
+        Self::with(folder, keys, host, Outside::default())
     }
 
-    /// Tests use their own small downloads.
-    pub fn with_catalog(
-        folder: PathBuf,
-        keys: Keys,
-        host: impl Host + 'static,
-        catalog: catalog::Catalog,
-    ) -> Result<Self, StoreError> {
+    pub fn with(folder: PathBuf, keys: Keys, host: impl Host + 'static, outside: Outside) -> Result<Self, StoreError> {
         std::fs::create_dir_all(folder.join("books"))?;
         let claimed = iveq_store::files::claim(&folder)?;
         let library = Library::open(&folder.join("app.db"))?;
@@ -189,7 +196,8 @@ impl App {
         let state = State {
             _claimed: claimed,
             library,
-            local: iveq_local::Local::new(folder.join("local"), catalog),
+            local: iveq_local::Local::new(folder.join("local"), outside.catalog),
+            clock: outside.clock,
             setup: Mutex::default(),
             folder,
             keys,

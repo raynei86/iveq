@@ -5,4 +5,4 @@ import type { JobState } from "./JobState";
 import type { PauseReason } from "./PauseReason";
 import type { ViewMode } from "./ViewMode";
 
-export type JobView = { id: string, kind: JobKind, state: JobState, policy: ViewMode, done: number, total: number, pauseReason: PauseReason | null, errorCode: ErrorCode | null, };
+export type JobView = { id: string, kind: JobKind, state: JobState, policy: ViewMode, done: number, total: number, pauseReason: PauseReason | null, errorCode: ErrorCode | null, waitingUntil: string | null, };

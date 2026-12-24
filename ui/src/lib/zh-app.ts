@@ -28,7 +28,6 @@ export const ZH_APP: Record<string, string> = {
   "Estimated from the length of the book and the earlier volume.": "根据全书和前一卷的长度估算。",
   "Estimated from the length of the book and the {n} earlier volumes.": "根据全书和前 {n} 卷的长度估算。",
   "The price of this model is not known, so the real cost may differ.": "该模型的价格未知，实际费用可能不同。",
-  "The higher amount applies when the provider charges more at busy hours.": "如果服务商在高峰时段加价，则以较高的金额为准。",
   // Local models
   "The model file is missing. Set up the model again.": "模型文件不见了，请重新设置模型。",
   "This is not a model iveq can use. Choose a file ending in .gguf.": "iveq 无法使用这个模型。请选择以 .gguf 结尾的文件。",

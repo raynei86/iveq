@@ -9,7 +9,7 @@
 #[path = "../tests/support/mod.rs"]
 mod support;
 
-use iveq_app::{App, Asked, Host, Keys, Pick};
+use iveq_app::{App, Asked, Host, Keys, Outside, Pick};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -64,7 +64,12 @@ async fn main() {
         Some(_) => iveq_app::catalog::Catalog::official(),
         None => support::local_catalog(port + 2).await,
     };
-    let app = App::with_catalog(PathBuf::from(&a[1]), Keys::session_only(), desk, catalog).unwrap();
+    // IVEQ_BUSY=1 makes it a Tuesday morning in China, when DeepSeek charges double.
+    let clock = match std::env::var_os("IVEQ_BUSY") {
+        Some(_) => || "2026-12-22T02:00:00Z".parse().unwrap(),
+        None => jiff::Timestamp::now,
+    };
+    let app = App::with(PathBuf::from(&a[1]), Keys::session_only(), desk, Outside { catalog, clock }).unwrap();
     let ui = Arc::new(PathBuf::from(&a[2]));
     let (events, _) = tokio::sync::broadcast::channel::<String>(4096);
     let snapshot = Arc::new(Mutex::new(()));

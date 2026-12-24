@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 
-export async function session({ port, name, content, delay = 60, files = {}, locale = "en-US" }) {
+export async function session({ port, name, content, delay = 60, files = {}, env = {}, locale = "en-US" }) {
   const dir = mkdtempSync(join(tmpdir(), "iveq-e2e-"));
   const shots = process.argv[2];
   if (shots) mkdirSync(shots, { recursive: true });
@@ -13,7 +13,7 @@ export async function session({ port, name, content, delay = 60, files = {}, loc
   const novel = join(dir, name);
   writeFileSync(novel, content);
   for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);
-  const bridge = spawn("target/debug/examples/dev-bridge", [port, join(dir, "data"), "target/ui-bridge", novel, join(dir, "saved"), delay].map(String), { stdio: ["ignore", "pipe", "inherit"] });
+  const bridge = spawn("target/debug/examples/dev-bridge", [port, join(dir, "data"), "target/ui-bridge", novel, join(dir, "saved"), delay].map(String), { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((ok, no) => { bridge.stdout.on("data", (d) => String(d).includes("provider") && ok()); bridge.on("exit", no); });
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? ["/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync) });
   const page = await browser.newPage({ locale, viewport: { width: 1100, height: 760 } });

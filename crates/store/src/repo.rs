@@ -994,6 +994,8 @@ pub struct BookSettings {
     pub spending_limit_micros: Option<i64>,
     /// Off: only stay a few chapters ahead of the person reading.
     pub whole_book: bool,
+    /// Translate only while the provider is cheaper.
+    pub off_peak: bool,
     /// Number of the furthest chapter the person has reached.
     pub place: u32,
     /// The passage at the top of the page when the person last read.

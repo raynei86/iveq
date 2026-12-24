@@ -4,7 +4,7 @@ import type { ChapterNode, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
 import { client, money, useEstimate } from "../lib/state";
 import { Problem, useAction } from "./basics";
-import { EMPTY_SCOPE } from "./StartPanel";
+import { EMPTY_SCOPE, highest } from "./StartPanel";
 
 const pending = (c: ChapterNode) => c.chunks.some((k) => k.status === "pending");
 
@@ -43,6 +43,14 @@ export function FarAhead({ book: b, chapter }: { book: ProjectOverview; chapter:
   );
 }
 
+/** Changes whether a run waits for cheaper hours. A run keeps the choice it started
+ *  with, so it stops for a moment. */
+export async function setWaiting(b: ProjectOverview, job: string, wait: boolean) {
+  await call("job_pause", { id: job });
+  await call("job_start", { kind: "translate", scope: { ...EMPTY_SCOPE, spendingLimitMicros: b.spendingLimitMicros, waitForOffPeak: wait } });
+  await client.invalidateQueries({ queryKey: ["book"] });
+}
+
 /** Changes how much is translated, and goes on. */
 export function WholeBook({ book: b, whole }: { book: ProjectOverview; whole: boolean }) {
   const estimate = useEstimate(b.id);
@@ -53,7 +61,7 @@ export function WholeBook({ book: b, whole }: { book: ProjectOverview; whole: bo
   });
   const e = estimate.data;
   return <>
-    {whole && !!e?.highMicros && <small>{tr("The rest costs about {low} to {high}.", { low: money(e.lowMicros), high: money(e.highMicros) })}</small>}
+    {whole && !!e?.highMicros && <small>{tr("The rest costs about {low} to {high}.", { low: money(e.lowMicros), high: money(highest(e, b.waitForOffPeak)) })}</small>}
     <button disabled={act.busy} onClick={() => void go()}>{whole ? tr("Translate the whole book") : tr("Only stay ahead of me")}</button>
     <Problem>{act.error}</Problem>
   </>;

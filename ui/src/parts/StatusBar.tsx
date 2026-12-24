@@ -2,9 +2,10 @@ import { type Key, joined, tr } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import type { ChunkNode, PauseReason, ProjectOverview } from "../bindings";
 import { call } from "../ipc/client";
-import { money, useLive } from "../lib/state";
+import { busy, busyHours, clock } from "../lib/hours";
+import { money, useEstimate, useLive } from "../lib/state";
 import { Problem, useAction } from "./basics";
-import { behind, WholeBook } from "./Ahead";
+import { behind, setWaiting, WholeBook } from "./Ahead";
 import { EMPTY_SCOPE } from "./StartPanel";
 
 const PAUSED: Record<PauseReason, Key> = {
@@ -18,7 +19,6 @@ const PAUSED: Record<PauseReason, Key> = {
   no_credit: "Your account is out of credit, or it reached a spending limit you set with the service.",
   spending_limit: "Your spending limit for this book was reached.",
   repeated_failures: "The model keeps making mistakes it cannot fix. Another model may do better.",
-  waiting_for_off_peak: "Waiting for cheaper hours.",
   storage: "iveq could not save to your disk. Free some space, then continue.",
 };
 
@@ -36,6 +36,7 @@ interface Props { book: ProjectOverview; started: boolean; openQuestions: () => 
 export function StatusBar({ book: b, started, openQuestions, openSeries, setup, editor }: Props) {
   const { job, retryAt, reading } = useLive();
   const act = useAction();
+  const estimate = useEstimate(b.id);
   const [limit, setLimit] = useState("");
   const resume = () => act.run(() => call("job_resume", {}));
   const chunks = editor?.chunks ?? b.chapters.flatMap((c) => c.chunks);
@@ -54,8 +55,13 @@ export function StatusBar({ book: b, started, openQuestions, openSeries, setup, 
     return (
       <section className="status" aria-label={tr("Progress")}>
         {reading ? <progress max={reading.total} value={reading.done} /> : <progress max={Math.max(chunks.length, 1)} value={done} />}
-        <p role="status">{retryAt ? <Countdown until={retryAt} /> : reading ? tr("Reading the earlier volumes, {n}% done", { n: Math.floor((100 * reading.done) / Math.max(reading.total, 1)) }) : b.translateThrough === null ? tr("Translating, {n}% done", { n: Math.floor((100 * done) / Math.max(chunks.length, 1)) }) : tr("Translating the next chapters")} {spent}</p>
-        <button disabled={act.busy} onClick={() => void act.run(() => call("job_pause", { id: job.id }))}>{act.busy ? tr("Pausing…") : tr("Pause")}</button>
+        <p role="status">{job.waitingUntil ? tr("Waiting until {time}, when DeepSeek is cheaper.", { time: clock(new Date(job.waitingUntil)) }) : retryAt ? <Countdown until={retryAt} /> : reading ? tr("Reading the earlier volumes, {n}% done", { n: Math.floor((100 * reading.done) / Math.max(reading.total, 1)) }) : b.translateThrough === null ? tr("Translating, {n}% done", { n: Math.floor((100 * done) / Math.max(chunks.length, 1)) }) : tr("Translating the next chapters")} {spent}</p>
+        <div className="row">
+          {job.waitingUntil ? <button disabled={act.busy} onClick={() => void act.run(() => setWaiting(b, job.id, false))}>{tr("Don't wait")}</button>
+            : !b.waitForOffPeak && estimate.data?.canWait && busy() && <button disabled={act.busy} title={tr("DeepSeek charges double during working hours in China. In your time, that is {a}–{b} and {c}–{d}.", busyHours())} onClick={() => void act.run(() => setWaiting(b, job.id, true))}>{tr("Wait for cheaper hours")}</button>}
+          <button disabled={act.busy} onClick={() => void act.run(() => call("job_pause", { id: job.id }))}>{act.busy ? tr("Pausing…") : tr("Pause")}</button>
+        </div>
+        <Problem>{act.error}</Problem>
       </section>
     );
   }

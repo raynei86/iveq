@@ -4,11 +4,12 @@
 use crate::{chunk, extract, prompt, review, ruby, series, translate};
 use iveq_llm::{
     client::{Chat, ChatReply, ChatRequest, LlmError},
-    cost::Price,
+    cost::{self, Price},
     wire::Wire,
 };
 use iveq_store::{Store, StoreError, repo};
 use iveq_types::*;
+use jiff::Timestamp;
 use serde_json::Value;
 use std::{
     sync::{
@@ -46,6 +47,10 @@ pub struct Settings {
     /// translated as a whole.
     pub follow_reader: bool,
     pub spending_limit_micros: Option<i64>,
+    /// Send nothing while DeepSeek charges more, except what a person asks for.
+    pub off_peak: bool,
+    /// Replaced in tests.
+    pub clock: fn() -> Timestamp,
     pub chunk_tokens: u32,
     pub reviews_at_once: usize,
     /// First network retry delay; it doubles each time.
@@ -63,6 +68,8 @@ impl Settings {
             pause_after_first_chapter: true,
             follow_reader: false,
             spending_limit_micros: None,
+            off_peak: false,
+            clock: Timestamp::now,
             chunk_tokens: chunk::TARGET_TOKENS,
             reviews_at_once: 3,
             backoff: Duration::from_secs(2),
@@ -101,6 +108,8 @@ pub struct Engine {
     pub(crate) settings: Arc<Settings>,
     events: Events,
     cancel: CancellationToken,
+    /// Held by the one request that waits for cheaper hours on behalf of all.
+    waiting: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// Facts about the book that hold for a whole run.
@@ -127,7 +136,7 @@ impl Engine {
         cancel: CancellationToken,
         events: impl Fn(AppEvent) + Send + Sync + 'static,
     ) -> Self {
-        Self { store, settings: Arc::new(settings), events: Arc::new(events), cancel }
+        Self { store, settings: Arc::new(settings), events: Arc::new(events), cancel, waiting: Arc::default() }
     }
 
     pub(crate) fn emit(&self, e: AppEvent) {
@@ -169,14 +178,14 @@ impl Engine {
                 repo::recover(tx)
             })
             .await?;
-        self.emit_job(&job, state, pause, error)?;
+        self.emit_job(&job, state, pause, error, None)?;
         Ok(outcome)
     }
 
     async fn work(&self, job: &str, reviews: &mut JoinSet<Result<(), Stop>>) -> Result<u32, Stop> {
         self.divide().await?;
         let mut run = Arc::new(self.facts(Some(job.into()))?);
-        self.emit_job(job, JobState::Running, None, None)?;
+        self.emit_job(job, JobState::Running, None, None, None)?;
         if self.store.read(iveq_store::series::waiting)? {
             series::prepare(self, &run).await?;
             // The voice of the earlier volumes is part of the instructions.
@@ -354,6 +363,11 @@ impl Engine {
             schema: schema.1,
         };
         for attempt_no in 1.. {
+            if let (Some(job), Some(price)) = (&run.job, &with.price)
+                && price.deepseek_peak > 1.0
+            {
+                self.cheaper_hours(job).await?;
+            }
             if let Some(limit) = self.settings.spending_limit_micros
                 && self.store.read(repo::spent)? >= limit
             {
@@ -382,6 +396,37 @@ impl Engine {
             }
         }
         unreachable!("the loop only ends by returning")
+    }
+
+    /// Returns once DeepSeek's busy hours are over, if the person wants to wait for that.
+    async fn cheaper_hours(&self, job: &str) -> Result<(), Stop> {
+        let clock = self.settings.clock;
+        if !self.settings.off_peak || !cost::is_deepseek_peak(clock()) {
+            return Ok(());
+        }
+        let _turn = tokio::select! {
+            turn = self.waiting.lock() => turn,
+            () = self.cancel.cancelled() => return Err(Stop::Cancelled),
+        };
+        let mut told = false;
+        loop {
+            let now = clock();
+            let Some(end) = cost::deepseek_peak_end(now) else { break };
+            if !told {
+                self.emit_job(job, JobState::Running, None, None, Some(end))?;
+                told = true;
+            }
+            // In short steps, because timers stand still while the computer sleeps.
+            let left = Duration::from_millis((end.as_millisecond() - now.as_millisecond()).max(1) as u64);
+            tokio::select! {
+                () = tokio::time::sleep(left.min(Duration::from_secs(30))) => {}
+                () = self.cancel.cancelled() => return Err(Stop::Cancelled),
+            }
+        }
+        if told {
+            self.emit_job(job, JobState::Running, None, None, None)?;
+        }
+        Ok(())
     }
 
     async fn wait(&self, run: &Run, attempt: u32, asked: Option<Duration>, reason: ErrorCode) -> Result<(), Stop> {
@@ -415,7 +460,7 @@ impl Engine {
     ) -> Result<(), Stop> {
         let ok = result.as_ref().ok();
         let usage = ok.map(|r| r.usage).unwrap_or_default();
-        let cost = with.price.map(|p| p.cost_micros(&usage, jiff::Timestamp::now()));
+        let cost = with.price.map(|p| p.cost_micros(&usage, (self.settings.clock)()));
         let call = repo::Call {
             job_id: run.job.clone(),
             chunk_id: chunk.map(Into::into),
@@ -467,12 +512,14 @@ impl Engine {
         state: JobState,
         pause_reason: Option<PauseReason>,
         error_code: Option<ErrorCode>,
+        waiting_until: Option<Timestamp>,
     ) -> Result<(), StoreError> {
         let (done, total) = self.store.read(repo::progress)?;
         let policy = self.settings.policy;
         let kind = JobKind::Translate;
+        let waiting_until = waiting_until.map(|t| t.to_string());
         self.emit(AppEvent::JobState {
-            job: JobView { id: id.into(), kind, state, policy, done, total, pause_reason, error_code },
+            job: JobView { id: id.into(), kind, state, policy, done, total, pause_reason, error_code, waiting_until },
         });
         Ok(())
     }
