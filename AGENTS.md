@@ -13,7 +13,7 @@ Setup and everyday commands are in [README.md](README.md).
 
 ## The website
 
-`site` is the landing page at https://raynei86.github.io/iveq/, in English and Chinese; keep the two pages saying the same, except for readings above words, which only Chinese translations have. `node site/build.mjs` puts it together in `target/site`. The workflow in `.github/workflows/pages.yml` publishes it when `site` or the pictures change on `master`, and after each release to update the download links.
+`site` is the landing page at https://www.raynei.dev/iveq/, in English and Chinese; keep the two pages saying the same, except for readings above words, which only Chinese translations have. `node site/build.mjs` puts it together in `target/site`. The workflow in `.github/workflows/pages.yml` publishes it when `site` or the pictures change on `master`, and after each release to update the download links.
 
 ## Checking exported books
 

@@ -6,7 +6,7 @@
 
 **Read Japanese, Chinese and Korean novels in your own language.**
 
-[Download](#install) · [How it works](#how-it-works) · [Changelog](CHANGELOG.md)
+[Website](https://www.raynei.dev/iveq/) · [Download](#install) · [How it works](#how-it-works) · [Changelog](CHANGELOG.md)
 
 </div>
 
