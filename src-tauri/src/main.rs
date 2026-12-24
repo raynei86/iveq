@@ -3,6 +3,8 @@
 //! The desktop window. It passes commands and events along, and does the few
 //! things only a desktop can: file dialogs, opening links, showing a folder.
 
+mod place;
+
 use iveq_app::{App, Asked, Host, Keys, Pick};
 use iveq_store::StoreError;
 use iveq_types::{AppError, EventEnvelope, Snapshot};
@@ -115,6 +117,7 @@ fn subscribe(app: tauri::State<'_, App>, channel: Channel<EventEnvelope>) -> Res
 #[tauri::command]
 fn close_answer(app: tauri::AppHandle, closing: tauri::State<'_, Closing>, close: bool) {
     if close {
+        place::save(&app);
         app.exit(0);
     } else {
         closing.0.store(false, Ordering::SeqCst);
@@ -194,6 +197,11 @@ fn main() {
         .manage(Early(Mutex::new(started_with)))
         .on_window_event(|window, event| {
             let app = window.app_handle();
+            match event {
+                WindowEvent::Resized(_) | WindowEvent::Moved(_) => place::moved(app),
+                WindowEvent::CloseRequested { .. } => place::save(app),
+                _ => {}
+            }
             if let WindowEvent::CloseRequested { api, .. } = event
                 && !app.state::<Closing>().0.load(Ordering::SeqCst)
                 && app.try_state::<App>().is_some_and(|core| core.ask_close())
@@ -232,7 +240,7 @@ fn main() {
                 Some(f) => f,
                 None => app.path().app_data_dir()?,
             };
-            match App::new(folder, Keys::system(), Desk(app.handle().clone(), stay_awake())) {
+            match App::new(folder.clone(), Keys::system(), Desk(app.handle().clone(), stay_awake())) {
                 Ok(core) => {
                     core.log_panics();
                     app.manage(core)
@@ -254,6 +262,7 @@ fn main() {
             let early = std::mem::take(&mut *app.state::<Early>().0.lock().unwrap());
             files_came(app.handle(), early);
             if !selftest() {
+                place::restore(app.handle(), &folder);
                 app.get_webview_window("main").expect("main window").show()?;
             }
             Ok(())
