@@ -1,11 +1,11 @@
-// What makes long runs easier: waiting for cheaper hours.
+// What makes long runs easier: waiting for cheaper hours. Also the notice about updates.
 // Usage: node e2e/long.mjs [SCREENSHOT_DIR]
 import { session } from "./session.mjs";
 
 const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 90;
 const chapter = (c) => `<h1>第${c}章</h1>` + Array.from({ length: 8 }, (_, p) => `<p>黒崎は第${c}の門の下で${p}度目の雨やみを待っていた。</p>`).join("");
 // It is a busy hour for the app all along.
-const { page, shot, see, run, call, url } = await session({ port: PORT, name: "novel.html", delay: 150, env: { IVEQ_BUSY: "1" }, content: `<html><body>${[1, 2, 3].map(chapter).join("")}</body></html>` });
+const { page, shot, see, run, call, url } = await session({ port: PORT, name: "novel.html", delay: 150, env: { IVEQ_BUSY: "1", IVEQ_UPDATE: "1" }, content: `<html><body>${[1, 2, 3].map(chapter).join("")}</body></html>` });
 const button = (name, exact = true) => page.getByRole("button", { name, exact });
 const jobs = () => call("job_list");
 const done = async () => (await call("chapter_tree")).flatMap((c) => c.chunks).filter((k) => !["pending", "translating"].includes(k.status)).length;
@@ -18,6 +18,14 @@ await run(async () => {
   await call("provider_models", { id: p.id });
   for (const stage of ["translator", "extractor", "critic"]) await call("stage_settings_set", { settings: { stage, providerId: p.id, model: "deepseek-flash", temperature: null, thinking: false } });
   await page.goto(url);
+  // A newer version is offered until it is skipped, also after a restart.
+  await see("iveq 99.0.1 is available.");
+  await shot("update");
+  await button("Skip this version").click();
+  await page.reload();
+  await button("Add a book").waitFor();
+  await page.waitForTimeout(500);
+  if (await page.getByText("99.0.1").count()) throw new Error("the skipped version is offered again");
   await button("Add a book").click();
   await button("Add to my books").click();
 

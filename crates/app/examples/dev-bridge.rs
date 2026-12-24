@@ -69,7 +69,10 @@ async fn main() {
         Some(_) => || "2026-12-22T02:00:00Z".parse().unwrap(),
         None => jiff::Timestamp::now,
     };
-    let app = App::with(PathBuf::from(&a[1]), Keys::session_only(), desk, Outside { catalog, clock }).unwrap();
+    // IVEQ_UPDATE=1 offers a newer version.
+    let releases = std::env::var_os("IVEQ_UPDATE").map(|_| provider.replace("/v1", "/release"));
+    let app =
+        App::with(PathBuf::from(&a[1]), Keys::session_only(), desk, Outside { catalog, clock, releases }).unwrap();
     let ui = Arc::new(PathBuf::from(&a[2]));
     let (events, _) = tokio::sync::broadcast::channel::<String>(4096);
     let snapshot = Arc::new(Mutex::new(()));

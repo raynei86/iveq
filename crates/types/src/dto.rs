@@ -133,7 +133,7 @@ dto! {
     ExportCheck { blockers: Vec<ExportProblem>, warnings: Vec<ExportProblem>, uncertain: u32, readings: u32 }
     ExportProblem { chunk_id: Option<String>, message: String, allows_draft: bool }
     ExportOptions { allow_draft: bool, accept_as_reader: bool, layout_override: bool, chinese_quotes: Option<ChineseQuotes> }
-    UpdateInfo { version: String, notes: String, can_self_install: bool }
+    UpdateInfo { version: String }
     Snapshot { seq: u32, open_project: Option<ProjectOverview>, jobs: Vec<JobView>, update: Option<UpdateInfo> }
     EventEnvelope { seq: u32, project_id: Option<String>, event: AppEvent }
 }

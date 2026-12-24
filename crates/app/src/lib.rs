@@ -14,6 +14,7 @@ mod reader;
 mod reading;
 mod repeats;
 mod series;
+mod updates;
 
 pub use iveq_local::catalog;
 pub use keys::Keys;
@@ -125,11 +126,13 @@ struct PendingRename {
 pub struct Outside {
     pub catalog: catalog::Catalog,
     pub clock: fn() -> jiff::Timestamp,
+    /// Where to look for a newer version, if anywhere.
+    pub releases: Option<String>,
 }
 
 impl Default for Outside {
     fn default() -> Self {
-        Self { catalog: catalog::Catalog::official(), clock: jiff::Timestamp::now }
+        Self { catalog: catalog::Catalog::official(), clock: jiff::Timestamp::now, releases: None }
     }
 }
 
@@ -160,6 +163,7 @@ struct State {
     models: Mutex<HashMap<String, Vec<ModelInfo>>>,
     local: iveq_local::Local,
     clock: fn() -> jiff::Timestamp,
+    releases: Option<String>,
     setup: Mutex<local::Setup>,
     exported: Mutex<Option<PathBuf>>,
     events: Mutex<Option<Events>>,
@@ -184,7 +188,7 @@ fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Fail> {
 
 impl App {
     pub fn new(folder: PathBuf, keys: Keys, host: impl Host + 'static) -> Result<Self, StoreError> {
-        Self::with(folder, keys, host, Outside::default())
+        Self::with(folder, keys, host, Outside { releases: Some(updates::RELEASES.into()), ..Outside::default() })
     }
 
     pub fn with(folder: PathBuf, keys: Keys, host: impl Host + 'static, outside: Outside) -> Result<Self, StoreError> {
@@ -198,6 +202,7 @@ impl App {
             library,
             local: iveq_local::Local::new(folder.join("local"), outside.catalog),
             clock: outside.clock,
+            releases: outside.releases,
             setup: Mutex::default(),
             folder,
             keys,
@@ -353,7 +358,7 @@ impl App {
                     Value::Null
                 }
                 "link_open" => json!(self.link_open(arg(a, "link")?)?),
-                "update_check" => Value::Null,
+                "update_check" => json!(self.update_check().await),
                 n if COMMANDS.contains(&n) => {
                     return Err(Fail::new(ErrorCode::InvalidInput, "This is not available in this version."));
                 }
@@ -394,6 +399,7 @@ impl App {
         let url = match link.as_str() {
             "opencode_keys" => "https://opencode.ai/auth",
             "deepseek_keys" => "https://platform.deepseek.com/api_keys",
+            "latest_release" => "https://github.com/raynei86/iveq/releases/latest",
             "ollama_download" => "https://ollama.com/download",
             _ => return Err(Fail::new(ErrorCode::InvalidInput, "Unknown link.")),
         };

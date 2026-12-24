@@ -69,6 +69,9 @@ pub async fn provider(port: u16, delay: Duration) -> String {
     let address = serve(port, move |mut s| async move {
         let Some(r) = read(&mut s).await else { return };
         let has = |k: &str| r.head.contains(&format!("Bearer {k}"));
+        if r.head.starts_with("GET /release") {
+            return respond(&mut s, 200, "", br#"{"tag_name": "v99.0.1", "body": "New."}"#).await;
+        }
         if r.head.starts_with("GET") {
             let list = json!({"data": [{"id": "mock-model"}, {"id": "other-model"}, {"id": "deepseek-flash"}]});
             return respond(&mut s, 200, "", list.to_string().as_bytes()).await;

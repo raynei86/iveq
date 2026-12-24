@@ -7,6 +7,7 @@ import { client, useBooks, useLive, useStages } from "../lib/state";
 import { useState } from "react";
 import { Appearance } from "../parts/Appearance";
 import { Problem, useAction } from "../parts/basics";
+import { Update } from "../parts/Update";
 
 export const LANGUAGE: Record<SourceLang, Key> = { ja: "Japanese", zh: "Chinese", ko: "Korean" };
 
@@ -52,6 +53,7 @@ export function Library({ go }: { go: (p: Place) => void }) {
         </div>
       </header>
       <Problem>{act.error}</Problem>
+      <Update />
       {books.isSuccess && list.length === 0 && (
         <section className="welcome">
           <h2>{tr("Read Japanese, Chinese and Korean novels in English or Chinese")}</h2>

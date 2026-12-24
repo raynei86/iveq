@@ -468,13 +468,13 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `question_list(state)`, `question_answer(id, answer) -> RenamePreview?`, `question_dismiss(id)`
 - `rename_preview(entryId?, from, to) -> {matches[], lockedSkipped}`, `rename_apply(previewId)`, `rename_undo(renameId)`
 - `uncertain_list() -> UncertainPassage[]`
-- `export_reveal()` (shows the saved file in its folder), `link_open(link)` (one of three fixed links, never an address from the page)
+- `export_reveal()` (shows the saved file in its folder), `link_open(link)` (one of four fixed links, never an address from the page)
 - `view_set('reader'|'editor')`
 
 **Export and app**
 - `export_check() -> {blockers[], warnings[]}`
 - `export_run({allowDraft, acceptAsReader, layoutOverride, chineseQuotes}) -> path?` (native save dialog)
-- `update_check()`, `update_install()`, `app_subscribe(channel) -> Snapshot`
+- `update_check()` (asks GitHub for the latest release), `update_install()` (not built), `app_subscribe(channel) -> Snapshot`
 
 ### 2.7 Events (on the `app_subscribe` channel)
 Each is `{seq, projectId?, type, payload}`:
@@ -487,7 +487,7 @@ Each is `{seq, projectId?, type, payload}`:
 - `paragraph.changed`: `{paragraphId, revision}`
 - `questions.changed`: `{openCount}`
 - `lore.changed`: `{pendingCount}`; `summary.changed`: `{chapterId}`
-- `update.available`: `{version, notes, canSelfInstall}`
+- `update.available`: `{version}`, not sent yet
 
 ---
 
@@ -788,7 +788,8 @@ Short explanations of wordplay, customs and references for the reader of the sav
 - **Linux x64 (secondary):** AppImage, `.deb` and `.rpm`, built on Ubuntu 22.04 for the oldest practical glibc and WebKitGTK 4.1. ARM64 later.
 - **CI on every change:** format, lint, Rust and UI tests on all three OSes, `cargo deny` for licenses and advisories, and a generated-types check.
 - **Release:** version tag → builds (signed once a certificate exists) → draft GitHub release → smoke test on a clean Windows machine → manual publish.
-- **Updates:** a static `latest.json` on the release page with `stable` and `beta` channels. Updates never install during a running job.
+- **Until iveq can update itself**, "Your books" says when there is a newer version and links to its page. It asks GitHub at the start and once a day, and stays silent if that fails. A version can be skipped.
+- **Updates (planned):** a static `latest.json` on the release page with `stable` and `beta` channels. Updates never install during a running job.
 - **Linux updates:** AppImage self-updates. `.deb` and `.rpm` users get a notice and a link; I have not confirmed self-update support for those formats.
 - **Updater signing key:** separate from OS signing. If it is lost, installed copies can never update again, so keep an offline backup from day one.
 - **SmartScreen:** unsigned installers can trigger a warning, and Smart App Control blocks unknown unsigned apps with no per-app exception. Signing avoids the block, but a newly signed release can still show a warning until reputation builds. The build has a signing step that stays off until a certificate is configured. Publish a SHA-256 checksum so recipients can verify the file.

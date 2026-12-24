@@ -66,7 +66,7 @@ As a guide to cost, a 293,000-character Japanese text took one to two hours with
 
 ### Privacy
 
-Your books stay on your computer. With an online service, the text being translated is sent to that service and nowhere else. API keys are kept in your system's password store, or only until you close `iveq` if you prefer.
+Your books stay on your computer. With an online service, the text being translated is sent to that service and nowhere else. `iveq` also asks GitHub once a day whether there is a newer version, which sends nothing about you or your books. API keys are kept in your system's password store, or only until you close `iveq` if you prefer.
 
 ## How it works
 

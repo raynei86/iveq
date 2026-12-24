@@ -118,7 +118,7 @@ export interface Commands {
   export_check: { args: {}; result: T.ExportCheck };
   export_run: { args: { options: T.ExportOptions }; result: string | null };
   export_reveal: { args: {}; result: null };
-  link_open: { args: { link: "opencode_keys" | "deepseek_keys" | "ollama_download" }; result: null };
+  link_open: { args: { link: "opencode_keys" | "deepseek_keys" | "ollama_download" | "latest_release" }; result: null };
   update_check: { args: {}; result: T.UpdateInfo | null };
   update_install: { args: {}; result: null };
   app_subscribe: { args: { channel: unknown }; result: T.Snapshot };
