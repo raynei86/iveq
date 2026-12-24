@@ -707,6 +707,87 @@ async fn answers_that_cannot_be_used_do_no_harm() {
     }
 }
 
+/// Where these words stand in the visible text.
+fn mark(p: &repo::ParagraphRow, words: &str) -> MarkedWords {
+    let plain = plain_text(p.translated.as_deref().unwrap());
+    let start = plain[..plain.find(words).unwrap()].chars().count() as u32;
+    MarkedWords { start, end: start + words.chars().count() as u32, revision: p.revision }
+}
+
+#[tokio::test]
+async fn marked_words_are_translated_again_and_nothing_else() {
+    let b = book(1, 20, false, None).await;
+    assert_eq!(b.run().await, DONE);
+    let before = b.paragraphs();
+    let p = before.iter().find(|p| p.id == "ch01_p010").unwrap();
+    let old = p.translated.clone().unwrap();
+    let last = plain_text(&old).split(' ').next_back().unwrap().to_string();
+    let at = old.rfind(&last).unwrap();
+    let plain = plain_text(&old);
+    let start = plain[..plain.rfind(&last).unwrap()].chars().count() as u32;
+    let marked = MarkedWords { start, end: start + 2, revision: p.revision };
+
+    let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+    let new = engine.redo_words(&p.id, &marked, "Softer.").await.unwrap().unwrap().unwrap();
+    assert_eq!((new.text, new.revision), (format!("{}anew {}", &old[..at], &old[at..]), p.revision));
+    let sent = b.mock.requests("new_words").pop().unwrap();
+    assert_eq!((&sent["marked"], &sent["editor_wish"]), (&last.into(), &"Softer.".into()), "whole words");
+    assert_eq!(sent["before"].as_array().unwrap().last().unwrap()["id"], "ch01_p009");
+    assert_eq!(sent["after"][0]["id"], "ch01_p011");
+
+    // Whole passages, in two parts of the chapter.
+    let ids = ["ch01_p002".to_string(), "ch01_p018".to_string()];
+    let new = engine.redo_passages(&ids, "Shorter.").await.unwrap().unwrap();
+    assert_eq!(new.iter().map(|n| &n.paragraph_id).collect::<Vec<_>>(), ids.iter().collect::<Vec<_>>());
+    assert!(new.iter().all(|n| n.text.starts_with("Revised. ")));
+    let sent = b.mock.requests("translation").pop().unwrap();
+    assert_eq!(sent["translate"].as_array().unwrap().len(), 1, "only what was asked for");
+    assert!(sent["translate"][0]["reviewer_comments"][0].as_str().unwrap().ends_with("Shorter."));
+    assert!(sent["read_only"].as_array().unwrap().len() > 1);
+
+    // Nothing is saved, not even for a person to find later.
+    let same =
+        |x: &repo::ParagraphRow, y: &repo::ParagraphRow| (&x.translated, x.revision) == (&y.translated, y.revision);
+    assert!(before.iter().zip(&b.paragraphs()).all(|(x, y)| same(x, y)));
+}
+
+#[tokio::test]
+async fn new_words_that_do_not_fit_are_refused() {
+    fn say(r: &ChatRequest, text: &str) -> Option<Result<ChatReply, LlmError>> {
+        (r.schema_name == "new_words").then(|| Ok(reply(text.into())))
+    }
+    let cases: [(Hook, bool); 5] = [
+        (|r, _| say(r, r#"{"replacement":"a <t9>gate</t9>"}"#), false),
+        (|r, _| say(r, r#"{"replacement":" "}"#), false),
+        (|r, _| say(r, "Sure!"), false),
+        // Corrected when told what is wrong.
+        (
+            |r, _| {
+                say(
+                    r,
+                    if r.user.contains("\"problem\"") {
+                        r#"{"replacement":"a gate"}"#
+                    } else {
+                        r#"{"replacement":"a 門"}"#
+                    },
+                )
+            },
+            true,
+        ),
+        (|_, _| None, true),
+    ];
+    for (n, (said, fits)) in cases.into_iter().enumerate() {
+        let b = book(1, 3, false, Some(said)).await;
+        assert_eq!(b.run().await, DONE);
+        let p = b.paragraphs().into_iter().find(|p| p.id == "ch01_p002").unwrap();
+        let word = plain_text(p.translated.as_deref().unwrap()).split(' ').next().unwrap().to_string();
+        let engine = Engine::new(b.store.clone(), b.settings.clone(), CancellationToken::new(), |_| {});
+        let new = engine.redo_words(&p.id, &mark(&p, &word), "").await.unwrap().unwrap();
+        assert_eq!(new.is_some(), fits, "case {n}");
+        assert!(new.is_none_or(|t| validate(&p.source_text, &t.text).is_empty() && !t.text.contains('門')));
+    }
+}
+
 #[tokio::test]
 async fn meaningful_readings_are_kept_for_chinese_books() {
     let html = "<title>剣</title><h1>第1章　剣士</h1><p>彼は<ruby>単独<rt>ソロ</rt></ruby>で<ruby>歩<rt>ある</rt></ruby>いていた。長い道だった。</p><p>朝の道を静かに歩いていた。</p>";

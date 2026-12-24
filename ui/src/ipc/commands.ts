@@ -66,6 +66,9 @@ export interface Commands {
   chapter_view: { args: { chapterId: string }; result: T.ChunkView[] };
   /** Every passage with this text in the original or the translation. */
   text_find: { args: { query: string }; result: T.TextHits };
+  /** New texts to compare with the old ones, for whole passages or words in one. Nothing
+   *  is saved. Waits for the model; `chunk_retry_stop` ends it. */
+  passage_redo: { args: { paragraphIds: string[]; marked: T.MarkedWords | null; wish: string }; result: T.NewText[] };
   /** Waits for the model and keeps the answer. Only one question at a time; the text does not change. */
   passage_ask: { args: { paragraphId: string; marked: string | null; question: string }; result: T.PassageQuestion };
   /** For display only. In the order of `texts`, `null` where the model gave no usable

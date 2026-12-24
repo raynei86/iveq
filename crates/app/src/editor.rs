@@ -5,9 +5,12 @@ use iveq_pipeline::{Engine, Outcome, lore};
 use iveq_store::{Store, annotations, editor, repo};
 use iveq_types::*;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 const PAGE: usize = 100;
+/// About as many as a part has.
+const MOST_AGAIN: usize = 40;
 const MAX_IMPORT: u64 = 5 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10_000;
 
@@ -47,6 +50,28 @@ fn invalid(message: &str) -> Fail {
 }
 fn conflict() -> Fail {
     Fail::new(ErrorCode::RevisionConflict, "This was changed in the meantime.")
+}
+
+/// Emptied even if the window stops waiting for the answer.
+struct Retrying(App);
+
+impl Drop for Retrying {
+    fn drop(&mut self) {
+        *self.0.s.retrying.lock().unwrap() = None;
+        self.0.s.ended.notify_waiters();
+    }
+}
+
+fn not_now(outcome: Outcome) -> Fail {
+    match outcome {
+        Outcome::Paused(_, Some(ErrorCode::BudgetReached)) => {
+            Fail::new(ErrorCode::BudgetReached, "Your spending limit for this book was reached.")
+        }
+        Outcome::Paused(_, code) => {
+            Fail::new(code.unwrap_or(ErrorCode::Internal), "The provider could not do this right now.")
+        }
+        _ => Fail::new(ErrorCode::InvalidInput, "Stopped."),
+    }
 }
 
 fn tidy(s: Option<String>) -> Option<String> {
@@ -254,6 +279,45 @@ impl App {
     /// Translates parts again, taking open comments into account. Each part is
     /// saved as soon as it is done. Returns how many passages changed.
     pub(crate) async fn chunk_retry(&self, chunks: Vec<String>) -> Result<u32, Fail> {
+        let (_, engine, _slot) = self.retry_engine().await?;
+        Ok(engine.retry(&chunks).await?.map_err(not_now)? as u32)
+    }
+
+    /// New texts to compare and choose from, for whole passages or for some words in
+    /// one. Passages without a new text are left out.
+    pub(crate) async fn passage_redo(
+        &self,
+        passages: Vec<String>,
+        marked: Option<MarkedWords>,
+        wish: String,
+    ) -> Result<Vec<NewText>, Fail> {
+        if passages.len() > MOST_AGAIN {
+            return Err(invalid("Please mark fewer passages at once."));
+        }
+        let wish: String = wish.trim().chars().take(1000).collect();
+        let (book, engine, _slot) = self.retry_engine().await?;
+        for id in &passages {
+            let p = book.store.read(|db| repo::find_paragraph(db, id))?;
+            // The words were counted in this version of the text.
+            if marked.as_ref().is_some_and(|m| m.revision != p.revision) {
+                return Err(conflict());
+            }
+            let waiting = |c: &String| book.store.read(|db| Ok(repo::chunk_state(db, c)?.0));
+            let state = p.chunk_id.as_ref().map(waiting).transpose()?;
+            if p.translated.is_none() && state != Some(ChunkStatus::QaFailedDeterministic) {
+                return Err(Fail::new(ErrorCode::NotFound, "This passage has not been translated yet."));
+            }
+        }
+        let done = match (&marked, passages.as_slice()) {
+            (Some(m), [id]) => engine.redo_words(id, m, &wish).await?.map(|t| t.into_iter().collect()),
+            (None, [_, ..]) => engine.redo_passages(&passages, &wish).await?,
+            _ => return Err(invalid("Mark some words in the translation first.")),
+        };
+        done.map_err(not_now)
+    }
+
+    /// An engine for translating again on request, one at a time.
+    async fn retry_engine(&self) -> Result<(Arc<Open>, Engine, Retrying), Fail> {
         let book = self.current()?;
         let settings = self.engine_settings(&book.store).await?;
         let stop = CancellationToken::new();
@@ -264,24 +328,10 @@ impl App {
             }
             *slot = Some(stop.clone());
         }
-        // Emptied even if the window stops waiting for the answer.
-        struct Slot(App);
-        impl Drop for Slot {
-            fn drop(&mut self) {
-                *self.0.s.retrying.lock().unwrap() = None;
-                self.0.s.ended.notify_waiters();
-            }
-        }
-        let _slot = Slot(self.clone());
+        let slot = Retrying(self.clone());
         let (app, name) = (self.clone(), book.id.clone());
         let engine = Engine::new(book.store.clone(), settings, stop, move |e| app.emit(&name, e));
-        match engine.retry(&chunks).await? {
-            Ok(n) => Ok(n as u32),
-            Err(Outcome::Paused(_, code)) => {
-                Err(Fail::new(code.unwrap_or(ErrorCode::Internal), "The provider could not do this right now."))
-            }
-            Err(_) => Err(Fail::new(ErrorCode::InvalidInput, "Stopped.")),
-        }
+        Ok((book, engine, slot))
     }
 
     pub(crate) fn chunk_retry_stop(&self) {

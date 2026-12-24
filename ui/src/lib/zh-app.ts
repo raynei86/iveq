@@ -118,6 +118,7 @@ export const ZH_APP: Record<string, string> = {
   "This passage does not exist.": "没有这个段落。",
   "Some formatting is missing or damaged.": "部分格式丢失或损坏。",
   "Please write what should change.": "请写明需要修改什么。",
+  "Please mark fewer passages at once.": "请一次少选一些段落。",
   "Another passage is still being translated again.": "另一个段落正在重新翻译。",
   "This term is no longer in the glossary.": "术语表中已没有这个词。",
   "This term is already in the glossary.": "术语表中已有这个词。",

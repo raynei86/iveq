@@ -90,6 +90,10 @@ dto! {
     // A line that `others` more passages have. `differs`: at least one translates it differently.
     Repeat { line: String, others: u32, differs: bool }
     Bookmark { paragraph_id: String, source: String, translation: Option<String> }
+    // Characters of the visible translation, counted without formatting, in this version of it.
+    MarkedWords { start: u32, end: u32, revision: u32 }
+    // A proposal. It is saved like an edit, and only if the passage still has this revision.
+    NewText { paragraph_id: String, revision: u32, text: String }
     TokenBadge { token: String, label: String, paired: bool }
     QaIssue { id: u32, paragraph_id: Option<String>, category: String, severity: Severity, explanation: String, suggested_revision: Option<String>, can_accept: bool, resolution: IssueResolution }
     ReviewComment { id: u32, paragraph_id: String, category: NoteCategory, body: String, state: CommentState }
@@ -267,6 +271,7 @@ pub const COMMANDS: &[&str] = &[
     "chapter_tree",
     "chapter_view",
     "text_find",
+    "passage_redo",
     "passage_ask",
     "passage_ask_stop",
     "passage_question_delete",

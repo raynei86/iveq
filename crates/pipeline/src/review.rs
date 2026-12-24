@@ -70,7 +70,7 @@ pub(crate) async fn chunk(e: &Engine, run: &Run, chapter: &str, id: &str) -> Res
 
 /// What the translator knew about the scene. Without it, neither the critic nor a
 /// second translation can tell whom a sentence without an object is about.
-fn surroundings(e: &Engine, run: &Run, chunk: &str, rows: &[ParagraphRow]) -> Result<Context, Stop> {
+pub(crate) fn surroundings(e: &Engine, run: &Run, chunk: &str, rows: &[ParagraphRow]) -> Result<Context, Stop> {
     let sources: Vec<&str> = rows.iter().map(|p| p.source_text.as_str()).collect();
     let (all, memory, lore, book) = e.store.read(|db| {
         let sql = "SELECT c.id,c.ordinal FROM chunks k JOIN chapters c ON c.id=k.chapter_id WHERE k.id=?1";
@@ -155,7 +155,7 @@ fn about(i: &NewIssue, paragraph: &str) -> bool {
 }
 
 const FOLLOW_GLOSSARY: &str = "Names and pronouns must follow the glossary. Keep everything else as it is.";
-const AGAIN: &str = "Translate this again. The earlier version was not good enough.";
+pub(crate) const AGAIN: &str = "Translate this again. The earlier version was not good enough.";
 
 /// Does one part over because a person asked. Comments say what to change; without
 /// any, outdated or doubtful paragraphs are redone, and otherwise all of them.

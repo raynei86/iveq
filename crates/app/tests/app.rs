@@ -545,6 +545,24 @@ async fn an_editor_checks_corrects_and_approves_a_book() {
     assert_eq!(notes().await, json!([]));
     assert_eq!(t.fails("note_change", json!({"id": added["id"], "body": "x"})).await, ErrorCode::NotFound);
 
+    // Some words translated again: a proposal that only an edit saves.
+    let old = about["translatedText"].as_str().unwrap();
+    let redo = |ids: Value, marked: Value| json!({"paragraphIds": ids, "marked": marked, "wish": ""});
+    let first = json!({"start": 0, "end": 1, "revision": about["revision"]});
+    let new = t.call("passage_redo", redo(json!([about["id"]]), first)).await;
+    assert_eq!(new[0]["text"], format!("anew {old}"));
+    let new = t.call("passage_redo", redo(json!([about["id"], p["id"]]), Value::Null)).await;
+    assert_eq!(new.as_array().unwrap().len(), 2, "also for text a person wrote, since nothing is replaced");
+    let now = t.call("chapter_view", json!({"chapterId": "ch02"})).await[0]["paragraphs"][3].take();
+    assert_eq!(now["translatedText"], old);
+    let late = json!({"start": 0, "end": 1, "revision": 99});
+    assert_eq!(t.fails("passage_redo", redo(json!([about["id"]]), late)).await, ErrorCode::RevisionConflict);
+    assert_eq!(t.fails("passage_redo", redo(json!([]), Value::Null)).await, ErrorCode::InvalidInput);
+    assert_eq!(
+        t.fails("passage_redo", redo(json!(vec![&about["id"]; 41]), Value::Null)).await,
+        ErrorCode::InvalidInput
+    );
+
     // A comment and another try for one passage.
     let other = rows[0]["paragraphs"][2]["id"].clone();
     t.call("comment_add", json!({"paragraphId": other, "category": "other", "body": "Softer."})).await;
@@ -887,6 +905,8 @@ async fn a_question_can_be_stopped_and_never_holds_a_book_open() {
     };
     assert_eq!(asked("passage_ask_stop", json!({})).await, ErrorCode::InvalidInput);
     let notes = json!({"texts": ["He left."], "into": "zh-Hans"});
+    let redo = json!({"paragraphIds": ["ch01_p002"], "marked": null, "wish": ""});
+    assert_eq!(t.fails("passage_redo", redo).await, ErrorCode::NotFound, "nothing to translate again yet");
     let (stopped, ()) = tokio::join!(t.fails("notes_translate", notes), async {
         tokio::time::sleep(Duration::from_millis(200)).await;
         t.app.shutdown().await;

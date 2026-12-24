@@ -12,6 +12,7 @@ mod names;
 mod notes;
 pub mod prompt;
 pub mod qa;
+mod redo;
 pub mod rename;
 mod review;
 pub mod ruby;

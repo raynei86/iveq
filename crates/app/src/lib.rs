@@ -273,6 +273,9 @@ impl App {
                 "chapter_tree" => json!(self.chapter_tree()?),
                 "chapter_view" => json!(self.chapter_view(arg(a, "chapterId")?).await?),
                 "text_find" => json!(self.text_find(arg(a, "query")?)?),
+                "passage_redo" => {
+                    json!(self.passage_redo(arg(a, "paragraphIds")?, arg(a, "marked")?, arg(a, "wish")?).await?)
+                }
                 "passage_ask" => {
                     json!(self.passage_ask(arg(a, "paragraphId")?, arg(a, "marked")?, arg(a, "question")?).await?)
                 }

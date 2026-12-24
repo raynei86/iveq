@@ -116,6 +116,7 @@ pub fn answer(r: &ChatRequest, imperfect: bool) -> Value {
             }
             json!({"readings": readings})
         }
+        "new_words" => json!({"replacement": format!("anew {}", input["marked"].as_str().unwrap_or(""))}),
         "note_draft" => json!({"note": format!("A note about {}.", input["words"].as_str().unwrap_or(""))}),
         "translated_notes" => {
             let chinese = r.system.contains("into Simplified Chinese");
