@@ -34,10 +34,11 @@ Not included: changing books already on the shelf, asking a model to sort pages,
 
 ## Rules that matter
 
-- A page over 1,500 characters, or with a line of dialogue, is never unticked.
+- A page over 1,500 characters, with a chapter heading, or with a line of dialogue, is never unticked. The exception is a page that opens with a name such as 目次 or 初出一覧, where quotation marks hold titles.
 - If every page of a file matches, none is unticked.
-- Opening a page that was left out never makes iveq translate up to it.
-- If "Translate this page" fails or is stopped before any text arrives, the page stays left out. It never stops the book from being saved.
+- Opening a page that was left out never makes iveq translate up to it, also not after it has been translated.
+- If "Translate this page" fails or is stopped before the whole page is translated, the page stays left out, and trying again goes on from there. It never stops the book from being saved.
+- The button appears once the translation of the book has begun.
 - Translating a page that iveq recognised does not count as the first chapter and adds nothing to the story so far.
 - Colour illustrations between these pages appear at the start of the first story chapter, so that nobody misses them.
 
