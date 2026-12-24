@@ -74,6 +74,7 @@ await run(async () => {
   same(await field("朽木").inputValue(), "Kutsuki", "a correction was lost");
   await page.keyboard.press("Escape");
   await button("Reader").click();
+  await page.locator(".reader:not(.editor)").waitFor();
   await button("Check the names").click();
   const recap = page.getByLabel(/^The story so far/);
   if (!(await recap.inputValue()).startsWith("Earlier")) throw new Error("no recap");

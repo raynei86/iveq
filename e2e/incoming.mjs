@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { session } from "./session.mjs";
 
-const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 100;
+const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 110;
 const novel = (n) => [1, 2, 3].map((c) => `第${c}章　雨の夜\n\n` + Array.from({ length: 10 }, (_, p) => `　黒崎は${n}の門の下で${p}度目の雨やみを静かに待っていた。\n\n`).join("")).join("");
 const { page, shot, see, run, call, url, dir } = await session({ port: PORT, name: "novel.txt", delay: 400, content: novel(1), files: { "second.txt": novel(2), "third.txt": novel(3), "cover.png": "" } });
 const button = (name, exact = true) => page.getByRole("button", { name, exact });

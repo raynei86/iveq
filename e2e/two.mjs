@@ -46,6 +46,7 @@ await run(async () => {
   await page.locator(".pair").first().waitFor();
   await see("iveq is translating “Busy”. It translates one book at a time.");
   await button("Reader").click();
+  await page.locator(".reader:not(.editor)").waitFor();
 
   // A reload finds everything as it was.
   await page.reload();

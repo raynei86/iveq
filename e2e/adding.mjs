@@ -47,6 +47,7 @@ await run(async () => {
   await button("Add 1 chapter").click();
   await page.locator(".drawer").waitFor({ state: "detached" });
   await button("Reader").click();
+  await page.locator(".reader:not(.editor)").waitFor();
 
   // Nothing new: there is nothing to add.
   await button("Add chapters").click();
