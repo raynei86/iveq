@@ -9,6 +9,13 @@
     "devUrl": "http://localhost:5183",
     "frontendDist": "../dist"
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU3RTBGMTMxQkJFQjQ2MjMKUldRalJ1dTdNZkhnNTNYTXJFYzdvck9IR2RuYmc3RFRUSnI0M1kvU09sczdzdEgrWDRSMjJkNEQK",
+      "endpoints": ["https://github.com/raynei86/iveq/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  },
   "app": {
     "windows": [{ "label": "main", "title": "iveq", "width": 1100, "height": 760, "minWidth": 720, "minHeight": 480, "visible": false }],
     "security": {

@@ -5,7 +5,7 @@
 
 mod place;
 
-use iveq_app::{App, Asked, Host, Keys, Pick};
+use iveq_app::{App, Asked, Host, Install, Keys, Pick, Progress};
 use iveq_store::StoreError;
 use iveq_types::{AppError, EventEnvelope, Snapshot};
 use std::{
@@ -16,10 +16,16 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::{Sender, channel},
     },
+    time::Duration,
 };
-use tauri::{DragDropEvent, Manager, RunEvent, WindowEvent, ipc::Channel};
+use tauri::{
+    DragDropEvent, Manager, RunEvent, WindowEvent,
+    ipc::Channel,
+    utils::{config::BundleType, platform::bundle_type},
+};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_updater::UpdaterExt;
 
 struct Desk(tauri::AppHandle, Sender<bool>);
 
@@ -97,6 +103,37 @@ impl Host for Desk {
     }
     fn working(&self, on: bool) {
         let _ = self.1.send(on);
+    }
+    /// Only a packaged copy says what it came as.
+    fn can_update(&self) -> bool {
+        matches!(
+            bundle_type(),
+            Some(BundleType::AppImage | BundleType::Deb | BundleType::Rpm | BundleType::Nsis | BundleType::App)
+        )
+    }
+    fn download_update(&self, progress: Progress) -> Asked<Result<Install, String>> {
+        let app = self.0.clone();
+        Box::pin(async move {
+            let said = |e: tauri_plugin_updater::Error| e.to_string();
+            let updater = app.updater_builder().timeout(Duration::from_secs(30)).build().map_err(said)?;
+            let mut update = updater.check().await.map_err(said)?.ok_or("latest.json names no newer version")?;
+            // So that a connection that stalls does not keep the button busy for good.
+            update.timeout = Some(Duration::from_secs(30 * 60));
+            let mut done = 0;
+            let count = |piece: usize, total| {
+                done += piece as u64;
+                progress(done, total);
+            };
+            let bytes = update.download(count, || {}).await.map_err(said)?;
+            Ok(Box::new(move || {
+                place::save(&app);
+                update.install(bytes).map_err(said)
+            }) as Install)
+        })
+    }
+    /// The new copy starts after this one has let go of its books.
+    fn restart(&self) {
+        self.0.request_restart();
     }
 }
 
@@ -193,6 +230,7 @@ fn main() {
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Closing::default())
         .manage(Early(Mutex::new(started_with)))
         .on_window_event(|window, event| {

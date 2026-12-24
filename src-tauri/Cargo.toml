@@ -21,4 +21,5 @@ tauri-plugin-dialog = "2.9"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2.5"
+tauri-plugin-updater = "2.14"
 tokio.workspace = true
