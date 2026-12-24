@@ -11,6 +11,36 @@ pub fn normalize(s: &str) -> String {
     s.nfkc().flat_map(char::to_lowercase).collect()
 }
 
+/// A first-person word translated as one, such as 僕 as "I". The translator needs no
+/// entry for it, and nobody should be asked for its pronouns. The same word used as
+/// a name, such as a character called Boku, is kept.
+pub(crate) fn is_self_reference(source: &str, target: &str) -> bool {
+    const SOURCE: [&str; 20] = [
+        "私",
+        "わたし",
+        "わたくし",
+        "あたし",
+        "僕",
+        "ぼく",
+        "ボク",
+        "俺",
+        "おれ",
+        "オレ",
+        "自分",
+        "わし",
+        "我",
+        "咱",
+        "自己",
+        "나",
+        "저",
+        "내",
+        "제",
+        "우리",
+    ];
+    const TARGET: [&str; 6] = ["i", "me", "myself", "oneself", "我", "自己"];
+    SOURCE.contains(&source.trim()) && TARGET.contains(&normalize(target.trim()).as_str())
+}
+
 pub(crate) fn is_hangul(c: char) -> bool {
     matches!(c, '\u{ac00}'..='\u{d7a3}')
 }

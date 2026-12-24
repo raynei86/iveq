@@ -7,7 +7,7 @@
 use crate::{
     chunk::estimate_tokens,
     engine::{Engine, Run, StageModel, Stop, new_id},
-    lore::{is_hangul, normalize},
+    lore::{is_hangul, is_self_reference, normalize},
     prompt::{default_style, parse_reply},
     qa::{is_han, is_traditional},
     series_prompt::{
@@ -678,7 +678,7 @@ fn proposals(
     let mut out = Vec::new();
     for m in found {
         let term = normalize(&m.name.term);
-        if taken.contains(&term) {
+        if taken.contains(&term) || is_self_reference(&m.name.term, &options(volumes, &m.written, &m.also)[0].name) {
             continue;
         }
         let options = options(volumes, &m.written, &m.also);

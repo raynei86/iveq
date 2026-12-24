@@ -3,7 +3,7 @@
 use crate::{
     chunk::estimate_tokens,
     engine::{Engine, Run, Stop, new_id},
-    lore::normalize,
+    lore::{is_self_reference, normalize},
     prompt::{ExtractEntry, ExtractInput, ExtractReply, ReadOnly, extractor, extractor_schema, parse_reply},
     titles,
 };
@@ -143,7 +143,8 @@ fn parts(rows: &[ParagraphRow]) -> Vec<Vec<ReadOnly>> {
 }
 
 /// Code, not the model, decides what is believable: the term must really occur in
-/// the chapter, and anything already known or rejected is dropped.
+/// the chapter, and anything already known or rejected is dropped, as are the words
+/// people use for themselves.
 fn accept(rows: &[ParagraphRow], known: &[LoreEntry], found: Vec<ExtractEntry>) -> Vec<LoreEntry> {
     let texts: Vec<(&str, String)> =
         rows.iter().map(|p| (p.id.as_str(), normalize(&plain_text(&p.source_text)))).collect();
@@ -159,7 +160,12 @@ fn accept(rows: &[ParagraphRow], known: &[LoreEntry], found: Vec<ExtractEntry>) 
         } else {
             texts.iter().find(|t| t.1.contains(&term)).map(|t| t.0.to_string())
         };
-        if term.is_empty() || entry_type == LoreType::StyleRule || evidence.is_none() || !seen.insert(term.clone()) {
+        if term.is_empty()
+            || entry_type == LoreType::StyleRule
+            || is_self_reference(&f.source_term, &target)
+            || evidence.is_none()
+            || !seen.insert(term.clone())
+        {
             continue;
         }
         let same = |l: &&LoreEntry| std::iter::once(&l.source_term).chain(&l.aliases).any(|t| normalize(t) == term);
@@ -219,4 +225,47 @@ fn question(l: &LoreEntry) -> NewQuestion {
         _ => (QuestionKind::TermChoice, vec![term.clone()], term),
     };
     NewQuestion { entry_id: l.id.clone(), kind, options, best_guess }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kept(source: &str, target: &str) -> bool {
+        let row = ParagraphRow {
+            id: "p1".into(),
+            chunk_id: None,
+            ordinal: 0,
+            kind: ParagraphKind::Body,
+            source_text: format!("{source}は黙っていた。"),
+            source_hash: String::new(),
+            token_map: Default::default(),
+            doc_path: String::new(),
+            span: 0..0,
+            translated: None,
+            human_edited: false,
+            revision: 0,
+        };
+        let found = ExtractEntry {
+            entry_type: "character".into(),
+            source_term: source.into(),
+            target_term: Some(target.into()),
+            aliases: vec![],
+            pronouns: None,
+            speech_style: None,
+            evidence_paragraph_id: "p1".into(),
+            reason: None,
+        };
+        !accept(&[row], &[], vec![found]).is_empty()
+    }
+
+    #[test]
+    fn the_narrators_word_for_themselves_is_no_name() {
+        assert!(!kept("自分", "我"));
+        assert!(!kept("僕", "I"));
+        assert!(!kept("俺", "me"));
+        // A character who is called Boku has a name.
+        assert!(kept("僕", "Boku"));
+        assert!(kept("黒崎", "Kurosaki"));
+    }
 }
