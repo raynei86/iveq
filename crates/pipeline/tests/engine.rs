@@ -292,8 +292,8 @@ async fn a_page_that_cannot_be_translated_stays_left_out() {
         let engine = Engine::new(b.store.clone(), b.settings.clone(), stop.clone(), |_| {});
         assert_eq!(engine.translate_page("ch01").await.unwrap(), Err(outcome));
         assert_eq!(b.count("SELECT count(*) FROM chapters WHERE id='ch01' AND left_out='chosen'"), 1);
-        assert_eq!(b.count("SELECT count(*) FROM chunks"), 0);
-        assert_eq!(b.count("SELECT count(*) FROM paragraphs WHERE translated_text IS NOT NULL"), 0);
+        let (nodes, progress) = b.store.read(|db| Ok((repo::chapter_nodes(db)?, repo::progress(db)?))).unwrap();
+        assert_eq!((nodes[0].chunks.len(), progress), (0, (0, 0)));
     }
 }
 
@@ -317,6 +317,85 @@ async fn a_run_leaves_a_page_alone_while_it_is_translated() {
     ids.dedup();
     assert!(all > 0 && ids.len() == all, "nothing is asked for twice");
     assert_eq!(b.count("SELECT count(*) FROM chunks WHERE status<>'translated'"), 0);
+}
+
+#[tokio::test]
+async fn a_translated_back_page_does_not_pull_the_rest_of_the_book_along() {
+    let mut b = book_without(&[8], 8, 2, false, None).await;
+    b.settings.follow_reader = true;
+    let ahead = Outcome::Paused(PauseReason::ReadAhead, None);
+    assert_eq!(b.run().await, ahead);
+    let waiting = "SELECT count(DISTINCT chapter_id) FROM chunks WHERE status='pending' AND chapter_id<>'ch00'";
+    assert_eq!(b.count(waiting), 4);
+    assert_eq!(b.engine().translate_page("ch08").await.unwrap(), Ok(()));
+    // Looking at it again is not reading up to it.
+    assert!(!b.store.write(|tx| repo::read_to(tx, "ch08", false)).await.unwrap());
+    assert_eq!(b.store.read(repo::translate_through).unwrap(), Some(3));
+    assert_eq!(b.run().await, ahead);
+    assert_eq!(b.count(waiting), 4);
+    // Asked for, it still means everything up to there.
+    assert!(b.store.write(|tx| repo::read_to(tx, "ch08", true)).await.unwrap());
+    assert_eq!(b.run().await, DONE);
+}
+
+#[tokio::test]
+async fn a_page_is_taken_in_only_as_a_whole() {
+    // One paragraph never comes back.
+    fn one_missing(r: &ChatRequest, _: usize) -> Option<Result<ChatReply, LlmError>> {
+        if r.schema_name != "translation" {
+            return None;
+        }
+        let mut v = answer(r, false);
+        v["paragraphs"].as_array_mut().unwrap().retain(|p| p["id"] != "ch01_p009");
+        Some(Ok(reply(v.to_string())))
+    }
+    let mut b = book_without(&[1], 2, 20, false, None).await;
+    assert_eq!(b.run().await, DONE);
+    let all = b.store.read(repo::progress).unwrap();
+    b.settings.translator.chat = Arc::new(Mock { hook: Some(Box::new(one_missing)), ..Mock::default() });
+    assert_eq!(b.engine().translate_page("ch01").await.unwrap(), Err(Outcome::Finished { failed: 1 }));
+    assert_eq!(b.count("SELECT count(*) FROM chapters WHERE id='ch01' AND left_out='chosen'"), 1);
+    assert!(b.count("SELECT count(*) FROM paragraphs WHERE chapter_id='ch01' AND translated_text IS NOT NULL") > 10);
+
+    // Nothing else in the book notices.
+    assert_eq!(b.store.read(repo::progress).unwrap(), all);
+    assert_eq!(b.store.read(repo::failed).unwrap(), 0);
+    assert!(!b.store.read(repo::pending_ahead).unwrap());
+    assert!(b.store.read(repo::uncertain).unwrap().iter().all(|(id, _)| !id.starts_with("ch01")));
+    b.store.write(|tx| Ok(tx.execute("UPDATE chunks SET stale_reason='lore_changed'", [])?)).await.unwrap();
+    assert!(b.store.read(repo::stale).unwrap().iter().all(|id| !id.starts_with("ch01")));
+    b.store.write(|tx| Ok(tx.execute("UPDATE chunks SET stale_reason=NULL", [])?)).await.unwrap();
+    assert_eq!(b.run().await, DONE);
+    export_book(&b.store, ExportMode::AcceptAsReader, false, None).await.unwrap();
+
+    // Trying again asks only for what is missing.
+    b.mock = Arc::new(Mock::default());
+    b.settings.translator.chat = b.mock.clone();
+    assert_eq!(b.engine().translate_page("ch01").await.unwrap(), Ok(()));
+    let sent = b.mock.requests("translation");
+    let ids: Vec<_> = sent.iter().flat_map(|r| r["translate"].as_array().unwrap()).map(|p| &p["id"]).collect();
+    assert_eq!(ids, ["ch01_p009"]);
+    export_book(&b.store, ExportMode::AcceptAsReader, false, None).await.unwrap();
+}
+
+#[tokio::test]
+async fn small_doubts_do_not_keep_an_editor_from_a_page() {
+    // Usable, but far too long: the Editor view makes a chapter wait for a person then.
+    fn wordy(r: &ChatRequest, _: usize) -> Option<Result<ChatReply, LlmError>> {
+        if r.schema_name != "translation" {
+            return None;
+        }
+        let mut v = answer(r, false);
+        for p in v["paragraphs"].as_array_mut().unwrap() {
+            p["text"] = format!("{}{}", p["text"].as_str().unwrap(), " and so on".repeat(200)).into();
+        }
+        Some(Ok(reply(v.to_string())))
+    }
+    let mut b = book_without(&[1], 2, 3, false, Some(wordy)).await;
+    b.settings.policy = ViewMode::Editor;
+    assert!(matches!(b.run().await, Outcome::Finished { failed: 1.. }));
+    assert_eq!(b.engine().translate_page("ch01").await.unwrap(), Ok(()));
+    assert!(b.store.read(repo::uncertain).unwrap().iter().any(|(id, _)| id.starts_with("ch01")), "but it is marked");
 }
 
 #[tokio::test]
@@ -1033,6 +1112,16 @@ async fn meaningful_readings_are_kept_for_chinese_books() {
         assert_eq!(b.mock.requests("readings").len(), 1);
         let now = b.store.read(|db| iveq_store::annotations::readings(db, None)).unwrap();
         assert!(!now[&id][0].placed, "its words are gone");
+
+        // A page that is translated later has them at once, without another run.
+        let made = import_html(html.as_bytes().to_vec(), "r", &|_| None).unwrap();
+        let store = Store::open(&dir.path().join("s.iveq")).unwrap();
+        save_new(&store, "s", (SourceLang::Ja, target), made, &[1]).await.unwrap();
+        let mut settings = b.settings.clone();
+        settings.extractor.chat = Arc::new(Mock::default());
+        let later = Engine::new(store.clone(), settings, CancellationToken::new(), |_| {});
+        assert_eq!(later.translate_page("ch01").await.unwrap(), Ok(()));
+        assert_eq!(store.read(|db| iveq_store::annotations::readings(db, None)).unwrap().len(), 1);
 
         // One that was removed does not come back when the text is new.
         b.store.write(move |tx| iveq_store::annotations::remove(tx, found.id)).await.unwrap();

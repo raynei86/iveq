@@ -242,10 +242,7 @@ impl Engine {
         }
         review::refresh_stale(self, &run).await?;
         ruby::find(self, &run, None).await?;
-        let failed = self.store.read(|db| {
-            Ok(db.query_row("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'", [], |r| r.get(0))?)
-        })?;
-        Ok(failed)
+        Ok(self.store.read(repo::failed)?)
     }
 
     /// Translates some paragraphs of one chunk again because a person asked, and
@@ -291,8 +288,9 @@ impl Engine {
     }
 
     /// Translates a page that was left out, because a person asked. Works while a job is
-    /// running: jobs pass over the page until it has a text. If it gets none, it stays left
-    /// out. `Finished` is then the outcome when the model gave nothing usable.
+    /// running: jobs pass over the page until all of it is translated. If that fails or is
+    /// stopped, it stays left out, and the next try goes on from there. `Finished` is the
+    /// outcome when the model could not do some of it.
     pub async fn translate_page(&self, chapter: &str) -> Result<Result<(), Outcome>, StoreError> {
         let result = self.page(chapter).await;
         let id = chapter.to_string();
@@ -312,11 +310,15 @@ impl Engine {
         let c = chapter.id.clone();
         self.store.write(move |tx| repo::begin_again(tx, &c)).await?;
         let run = self.facts(None)?;
+        // Small doubts become remarks, as for readers. In the Editor view they would make the
+        // part wait for a person, who cannot get at it while the page is left out.
+        let mut lenient = self.clone();
+        Arc::make_mut(&mut lenient.settings).policy = ViewMode::Reader;
         for c in self.store.read(|db| repo::chunks(db, id))?.iter().filter(|c| c.status == ChunkStatus::Pending) {
             if self.cancel.is_cancelled() {
                 return Err(Stop::Cancelled);
             }
-            let status = translate::chunk(self, &run, &chapter, &c.id).await?;
+            let status = translate::chunk(&lenient, &run, &chapter, &c.id).await?;
             if status == ChunkStatus::Translated && self.settings.critic.is_some() {
                 review::chunk(self, &run, id, &c.id).await?;
             }

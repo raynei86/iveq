@@ -254,15 +254,13 @@ pub fn chapter(db: &Connection, id: &str) -> Result<(ChapterRow, Option<LeftOut>
     .ok_or_else(|| StoreError::NotFound(id.into()))
 }
 
-/// Makes a left-out page part of the book's translation, if it has any text by now.
-/// Otherwise it stays as it was. Only what a person left out can hold names to learn.
+/// Makes a left-out page part of the book's translation once all of it is translated.
+/// Until then it stays left out and keeps what it has, because a page with gaps would
+/// stop the book from being saved. Only what a person left out can hold names to learn.
 pub fn take_in(tx: &Transaction, id: &str) -> Result<bool> {
-    // Scene breaks and known titles are filled in without the model, which is no translation yet.
-    let any = "SELECT EXISTS(SELECT 1 FROM paragraphs WHERE chapter_id=?1 AND translated_text IS NOT NULL AND text_origin<>'memory')
-        OR EXISTS(SELECT 1 FROM chunks WHERE chapter_id=?1 AND status NOT IN ('pending','translating','qa_failed_deterministic'))";
-    if !tx.query_row(any, [id], |r| r.get(0))? {
-        tx.execute("DELETE FROM chunks WHERE chapter_id=?1", [id])?;
-        tx.execute("UPDATE paragraphs SET translated_text=NULL, text_origin=NULL WHERE chapter_id=?1", [id])?;
+    let open = "SELECT count(*)=0 OR sum(status IN ('pending','translating','qa_failed_deterministic'))>0
+        FROM chunks WHERE chapter_id=?1";
+    if tx.query_row(open, [id], |r| r.get(0))? {
         return Ok(false);
     }
     tx.execute(
@@ -270,8 +268,6 @@ pub fn take_in(tx: &Transaction, id: &str) -> Result<bool> {
          WHERE id=?1 AND left_out IS NOT NULL",
         [id],
     )?;
-    let half_done = "UPDATE chunks SET status='pending', attempt_id=NULL WHERE chapter_id=?1 AND status='translating'";
-    tx.execute(half_done, [id])?;
     Ok(true)
 }
 
@@ -590,6 +586,12 @@ pub fn reset_failed(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute("UPDATE chunks SET status='pending' WHERE status='qa_failed_deterministic'", [])?)
 }
 
+/// How many parts need another try or a person.
+pub fn failed(db: &Connection) -> Result<u32> {
+    let sql = format!("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic' AND {TRANSLATED}");
+    Ok(db.query_row(&sql, [], |r| r.get(0))?)
+}
+
 /// (finished or failed, total)
 pub fn progress(db: &Connection) -> Result<(u32, u32)> {
     Ok(db.query_row(
@@ -699,7 +701,9 @@ pub(crate) fn settle(tx: &Transaction, chunk: &str) -> Result<()> {
 }
 
 pub fn stale(db: &Connection) -> Result<Vec<String>> {
-    let mut q = db.prepare("SELECT id FROM chunks WHERE stale_reason IS NOT NULL AND status<>'pending' ORDER BY id")?;
+    let mut q = db.prepare(&format!(
+        "SELECT id FROM chunks WHERE stale_reason IS NOT NULL AND status<>'pending' AND {TRANSLATED} ORDER BY id"
+    ))?;
     Ok(q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -770,7 +774,8 @@ pub fn uncertain(db: &Connection) -> Result<Vec<(String, String)>> {
     let mut q = db.prepare(
         "SELECT p.id, i.explanation FROM qa_issues i JOIN paragraphs p ON p.id=i.paragraph_id JOIN chapters c ON c.id=p.chapter_id
          JOIN chunks k ON k.id=p.chunk_id
-         WHERE i.resolution='open' AND i.severity='major' AND k.approved_via IS NOT 'reviewed' ORDER BY c.ordinal, p.ordinal",
+         WHERE i.resolution='open' AND i.severity='major' AND k.approved_via IS NOT 'reviewed' AND c.left_out IS NULL
+         ORDER BY c.ordinal, p.ordinal",
     )?;
     Ok(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
 }
@@ -1134,6 +1139,15 @@ pub fn paragraph_places(db: &Connection) -> Result<Vec<ParagraphPlace>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Whether something is still to be translated from the start of the story to here.
+fn pending_up_to(db: &Connection, ordinal: u32) -> Result<bool> {
+    let sql = format!(
+        "SELECT EXISTS(SELECT 1 FROM chunks WHERE status='pending' AND {TRANSLATED}
+           AND (SELECT ordinal FROM chapters WHERE id=chapter_id) BETWEEN 1 AND ?1)"
+    );
+    Ok(db.query_row(&sql, [ordinal], |r| r.get(0))?)
+}
+
 pub fn chapter_pending(db: &Connection, chapter: &str) -> Result<bool> {
     let sql = "SELECT EXISTS(SELECT 1 FROM chunks WHERE chapter_id=?1 AND status='pending')";
     Ok(db.query_row(sql, [chapter], |r| r.get(0))?)
@@ -1141,18 +1155,19 @@ pub fn chapter_pending(db: &Connection, chapter: &str) -> Result<bool> {
 
 /// Whether a run would find something to translate now.
 pub fn pending_ahead(db: &Connection) -> Result<bool> {
-    let through = translate_through(db)?;
-    Ok(db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM chunks c JOIN chapters h ON h.id=c.chapter_id
-           WHERE c.status='pending' AND (?1 IS NULL OR h.ordinal BETWEEN 1 AND ?1))",
-        [through],
-        |r| r.get(0),
-    )?)
+    match translate_through(db)? {
+        Some(through) => pending_up_to(db, through),
+        None => {
+            let sql = format!("SELECT EXISTS(SELECT 1 FROM chunks WHERE status='pending' AND {TRANSLATED})");
+            Ok(db.query_row(&sql, [], |r| r.get(0))?)
+        }
+    }
 }
 
 /// Remembers that the person opened this chapter. Without `jump`, a chapter far
 /// past the translated ones does not count, because everything up to it would be
-/// translated. Returns whether they got further.
+/// translated. That it is translated itself says nothing: it may be a page from the
+/// end of the book that they asked for. Returns whether they got further.
 pub fn read_to(tx: &Transaction, chapter: &str, jump: bool) -> Result<bool> {
     let (ordinal, left_out): (u32, bool) =
         tx.query_row("SELECT ordinal,left_out IS NOT NULL FROM chapters WHERE id=?1", [chapter], |r| {
@@ -1164,7 +1179,7 @@ pub fn read_to(tx: &Transaction, chapter: &str, jump: bool) -> Result<bool> {
     }
     let mut s = settings(tx)?;
     let near = translate_through(tx)?.is_none_or(|t| ordinal <= t);
-    if ordinal <= s.place.max(1) || !(jump || near || !chapter_pending(tx, chapter)?) {
+    if ordinal <= s.place.max(1) || !(jump || near || !pending_up_to(tx, ordinal)?) {
         return Ok(false);
     }
     s.place = ordinal;
@@ -1235,7 +1250,7 @@ pub fn chapter_tree(db: &Connection) -> Result<Vec<ChapterNode>> {
             id,
             ordinal: r.get(1)?,
             title: r.get(2)?,
-            translated_title: r.get::<_, Option<String>>(3)?.map(|t| plain_text(&t)),
+            translated_title: r.get::<_, Option<String>>(3)?.filter(|_| left_out.is_none()).map(|t| plain_text(&t)),
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

@@ -233,8 +233,6 @@ impl App {
             let (info, settings, chapters) = (repo::book(db)?, repo::settings(db)?, repo::chapter_nodes(db)?);
             let pending = repo::lore(db)?.iter().filter(|l| l.status == LoreStatus::PendingReview).count();
             let policy = settings.view.unwrap_or(ViewMode::Reader);
-            let failed =
-                db.query_row("SELECT count(*) FROM chunks WHERE status='qa_failed_deterministic'", [], |r| r.get(0))?;
             Ok(ProjectOverview {
                 id: o.id.clone(),
                 title: o.title(),
@@ -248,7 +246,7 @@ impl App {
                 resumable_job: paused,
                 spent_micros: repo::spent(db)?,
                 spending_limit_micros: settings.spending_limit_micros,
-                failed_chunks: failed,
+                failed_chunks: repo::failed(db)?,
                 stale_chunks: repo::stale(db)?.len() as u32,
                 whole_book: settings.whole_book,
                 wait_for_off_peak: settings.off_peak,

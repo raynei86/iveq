@@ -293,7 +293,7 @@ impl App {
             Ok(()) => Ok(true),
             Err(Outcome::Cancelled) => Ok(false),
             Err(Outcome::Finished { .. }) => {
-                let text = "The model gave no usable text. Try again, or choose another model.";
+                let text = "Some of this page could not be translated. Try again, or choose another model.";
                 Err(Fail::new(ErrorCode::Internal, text))
             }
             Err(outcome) => Err(not_now(outcome)),
