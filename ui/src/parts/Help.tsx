@@ -37,6 +37,7 @@ export function Help({ view, close }: { view?: ViewMode; close: () => void }) {
       <section className="stack">
         <h3>{tr("About iveq")}</h3>
         {about.data && <p>{tr("Version {version}, {system}", { version: about.data.version, system: about.data.system })}</p>}
+        {about.data?.system.startsWith("macOS") && <p className="note">{tr("The Mac version is experimental and much less tested than the ones for Windows and Linux. Please report what does not work.")}</p>}
         <p>{tr("iveq is free software under the MIT license. It is built with other open source software, listed with its source code.")} {link("source", tr("Source code and licenses"))}</p>
         <Problem>{act.error && tr("iveq could not look for a new version. Check your internet connection.")}</Problem>
         <div className="row"><button disabled={act.busy} onClick={() => void check()}>{act.busy ? tr("Checking…") : tr("Check for updates")}</button>
