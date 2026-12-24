@@ -4,6 +4,7 @@
 mod adding;
 mod asking;
 mod books;
+mod covers;
 mod editor;
 mod find;
 mod keys;
@@ -186,6 +187,8 @@ struct State {
     setup: Mutex<local::Setup>,
     exported: Mutex<Option<PathBuf>>,
     log: log::Log,
+    /// Held while a cover is made, and while a book's files are replaced or removed.
+    covers: tokio::sync::Mutex<()>,
     events: Mutex<Option<Events>>,
     seq: AtomicU32,
 }
@@ -247,6 +250,7 @@ impl App {
             noting: Mutex::default(),
             models: Mutex::default(),
             exported: Mutex::default(),
+            covers: Default::default(),
             events: Mutex::default(),
             seq: AtomicU32::new(0),
         };
@@ -268,6 +272,7 @@ impl App {
                 "project_restore" => {
                     json!(self.project_restore(arg(a, "projectId")?, arg(a, "fromBackup")?).await?)
                 }
+                "cover_get" => json!(self.cover_get(arg(a, "projectId")?).await?),
                 "ingest_pick_file" => json!(self.ingest_pick_file().await?),
                 "ingest_commit" => json!(self.ingest_commit(arg(a, "previewId")?, arg(a, "options")?).await?),
 

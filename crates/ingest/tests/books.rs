@@ -214,6 +214,51 @@ fn pictures_are_found_where_they_are() {
 }
 
 #[test]
+fn the_named_cover_is_offered_before_other_pictures() {
+    // Every picture consists of its own name.
+    let files: [(&str, &[u8]); 6] = [
+        (
+            "a.xhtml",
+            br#"<html><body><p><img src="one.png"/></p><p><img src="one.png"/><img src="gone.png"/></p></body></html>"#,
+        ),
+        ("b.xhtml", br#"<html><body><p><img src="two.png"/></p></body></html>"#),
+        ("front.xhtml", br#"<html><body><svg xmlns:xlink="x"><image xlink:href="front%201.jpg"/></svg></body></html>"#),
+        ("one.png", b"one"),
+        ("two.png", b"two"),
+        ("front 1.jpg", b"front"),
+    ];
+    let e = Epub::open(epub(&files)).unwrap();
+    let offered = |manifest: &str, rest: &str| {
+        let opf = e.opf.replace("</metadata>", &format!("{rest}</metadata>"));
+        let opf = opf.replace("</manifest>", &format!("{manifest}</manifest>"));
+        let book = e.write(&[(e.opf_path.clone(), opf)].into(), &Default::default()).unwrap();
+        let mut seen = vec![];
+        let none = iveq_ingest::pictures::cover(book, &Default::default(), |b, named| {
+            seen.push(format!("{}{}", String::from_utf8_lossy(b), if named { "!" } else { "" }));
+            None::<()>
+        });
+        assert_eq!(none.unwrap(), None);
+        seen.retain(|s| !s.starts_with('<'));
+        seen
+    };
+    assert_eq!(offered("", ""), ["one", "two", "front"]);
+    let item = |more: &str| format!(r#"<item id="c" href="front%201.jpg" media-type="image/jpeg"{more}/>"#);
+    let named = ["front!", "one", "two"];
+    assert_eq!(offered(&item(r#" properties="cover-image""#), ""), named);
+    assert_eq!(offered(&item(""), r#"<meta content="c" name="cover"/>"#), named);
+    assert_eq!(offered(&item(""), r#"<meta name="cover" content="front%201.jpg"/>"#), named);
+    // A page instead of a picture.
+    assert_eq!(offered("", r#"<meta name="cover" content="p2"/>"#), named);
+    assert_eq!(offered("", r#"<guide><reference type="cover" href="front.xhtml#x"/></guide>"#), named);
+    // A name that leads nowhere is no name.
+    assert_eq!(offered("", r#"<meta name="cover" content=""/>"#), ["one", "two", "front"]);
+    let missing = r#"<item id="c" href="no.jpg" media-type="image/jpeg" properties="cover-image"/>"#;
+    assert_eq!(offered(missing, ""), ["one", "two", "front"]);
+    let drawn = r#"<item id="c" href="c.svg" media-type="image/svg+xml" properties="cover-image"/>"#;
+    assert!(offered(drawn, "").is_empty());
+}
+
+#[test]
 fn chapters_are_added_without_touching_the_old_ones() {
     let page =
         |t: &str| format!("<html><head><title>x</title></head><body><h1>{t}</h1><p>{t}の本文。</p></body></html>");

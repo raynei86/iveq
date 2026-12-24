@@ -1,23 +1,9 @@
 // Reading in the app: illustrations, coming back to the same passage, and how the
 // text looks. Usage: node e2e/reading.mjs [SCREENSHOT_DIR]
-import { crc32, deflateSync } from "node:zlib";
+import { png } from "./png.mjs";
 import { session } from "./session.mjs";
 
 const PORT = Number(process.env.IVEQ_PORT ?? 18950) + 30;
-function png(w, h, [r, g, b]) {
-  const part = (type, data) => {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(crc32(body), body.length + 4);
-    return out;
-  };
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 2], 8);
-  const line = Buffer.concat([Buffer.from([0]), Buffer.concat(Array(w).fill(Buffer.from([r, g, b])))]);
-  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), part("IHDR", head), part("IDAT", deflateSync(Buffer.concat(Array(h).fill(line)))), part("IEND", Buffer.alloc(0))]);
-}
 const chapter = (c) => `<h1>第${c}章　雨の夜</h1>` + Array.from({ length: 24 }, (_, p) =>
   `<p>黒崎は${c}の門の下で${p}度目の雨やみを静かに待っていた。朽木は何も言わずに空を見上げている。</p>${p === 5 ? `<p><img src="art.png"/></p>` : ""}${p === 8 ? `<p><img src="dot.png"/></p>` : ""}`).join("");
 const { page, shot, see, run, call, url } = await session({
@@ -78,6 +64,7 @@ await run(async () => {
   await at(id, "scrolling");
   await button("Your books").click();
   await button("Continue reading").waitFor();
+  await page.locator(".book .cover").waitFor();
   await shot("shelf");
   await button("Continue reading").click();
   await at(id, "from the shelf");

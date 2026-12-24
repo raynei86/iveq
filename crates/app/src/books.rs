@@ -1,6 +1,6 @@
 //! The shelf, importing, and exporting.
 
-use crate::{App, Fail, Open, Pick, new_id};
+use crate::{App, Fail, Open, Pick, covers, new_id};
 use iveq_ingest::book::{Book, TextRules, import_epub, import_html, import_text};
 use iveq_pipeline::book::{ExportMode, blockers, export_book, save_new};
 use iveq_store::{Store, StoreError, files, repo, verify_project};
@@ -107,7 +107,7 @@ fn can_restore(p: ShelfProblem) -> bool {
 }
 
 impl App {
-    fn book_path(&self, file: &str) -> PathBuf {
+    pub(crate) fn book_path(&self, file: &str) -> PathBuf {
         self.s.folder.join("books").join(file)
     }
 
@@ -201,6 +201,8 @@ impl App {
             self.job_pause(None).await;
         }
         if let Some(b) = self.s.library.books()?.into_iter().find(|b| b.id == id) {
+            // A cover being made now would be written after its book is gone.
+            let _still = self.s.covers.lock().await;
             files::remove_book(&self.book_path(&b.file))?;
             self.s.library.remove_book(&id)?;
         }
@@ -300,6 +302,9 @@ impl App {
         if !lost {
             return Err(Fail::new(ErrorCode::InvalidInput, "This book does not need to be restored."));
         }
+        let _still = self.s.covers.lock().await;
+        // The copy can have another cover.
+        let _ = std::fs::remove_file(covers::kept_at(&path));
         match blocking(move || files::restore_book(&path, &copy, &shelved.title)).await? {
             None => Ok(true),
             Some(other) => {

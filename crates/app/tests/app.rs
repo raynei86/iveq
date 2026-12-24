@@ -941,6 +941,121 @@ async fn pictures_and_the_place_are_kept() {
     assert_eq!(t.call("project_open", json!({"projectId": id})).await["place"], json!(at));
 }
 
+/// A whole picture in one colour.
+fn picture(width: u32, height: u32, colour: [u8; 3], format: image::ImageFormat) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(vec![]);
+    image::RgbImage::from_pixel(width, height, image::Rgb(colour)).write_to(&mut out, format).unwrap();
+    out.into_inner()
+}
+
+impl Test {
+    /// Adds an HTML book with these pictures in its text.
+    async fn import_pictures(&self, pictures: &[&[u8]]) -> String {
+        let mut html = String::from("<h1>第1章</h1>");
+        for (i, bytes) in pictures.iter().enumerate() {
+            std::fs::write(self.dir.path().join(format!("{i}.png")), bytes).unwrap();
+            html += &format!("<p>黒崎は門の下で雨やみを静かに待っていた。</p><p><img src=\"{i}.png\"/></p>");
+        }
+        let path = self.dir.path().join("pictures.html");
+        std::fs::write(&path, html + "<p>終わり。</p>").unwrap();
+        *self.desk.open.lock().unwrap() = Some(path);
+        let preview = self.call("ingest_pick_file", json!({})).await;
+        let rules = json!({"headingPattern": null, "blankLineParagraphs": null, "excludedChapters": []});
+        let options = json!({"title": "Rain", "sourceLang": "ja", "targetLang": "en", "chapterRules": rules});
+        let id = self.call("ingest_commit", json!({"previewId": preview["previewId"], "options": options})).await;
+        id.as_str().unwrap().into()
+    }
+
+    /// Size and colour of a book's cover.
+    async fn cover(&self, id: &str) -> Option<(u32, u32, [u8; 3])> {
+        use base64::Engine as _;
+        let shown = self.call("cover_get", json!({"projectId": id})).await;
+        let data = shown.as_str()?.strip_prefix("data:image/jpeg;base64,").unwrap();
+        let p = image::load_from_memory(&base64::engine::general_purpose::STANDARD.decode(data).unwrap()).unwrap();
+        Some((p.width(), p.height(), p.to_rgb8().get_pixel(9, 9).0))
+    }
+
+    fn kept_cover(&self, id: &str) -> PathBuf {
+        self.dir.path().join(format!("data/books/{id}.cover"))
+    }
+}
+
+fn close(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) < 8)
+}
+
+const PNG: image::ImageFormat = image::ImageFormat::Png;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cover_is_made_once_and_goes_with_its_book() {
+    let t = Test::new();
+    let (red, blue) = ([200, 30, 30], [30, 30, 200]);
+    let broken = [&picture(400, 600, red, PNG)[..60], &[7; 50]].concat();
+    let id = t
+        .import_pictures(&[
+            &picture(900, 80, red, PNG),
+            &broken,
+            b"no picture",
+            &png(60_000, 60_000),
+            &picture(1000, 1500, blue, image::ImageFormat::Jpeg),
+            &picture(400, 600, red, PNG),
+        ])
+        .await;
+    // Nothing is made before a card asks, as with books from older versions.
+    assert!(!t.kept_cover(&id).exists());
+    let (w, h, colour) = t.cover(&id).await.unwrap();
+    assert!((w, h) == (360, 540) && close(colour, blue), "{w} {h} {colour:?}");
+
+    // The second time the small file is enough, also while the book is open.
+    let small = picture(20, 30, red, image::ImageFormat::Jpeg);
+    std::fs::write(t.kept_cover(&id), &small).unwrap();
+    t.call("project_open", json!({"projectId": id})).await;
+    assert_eq!(t.cover(&id).await.unwrap().0, 20);
+    std::fs::write(t.kept_cover(&id), "spoilt").unwrap();
+    assert_eq!(t.cover(&id).await.unwrap().0, 360);
+
+    // A copy finds its own.
+    std::fs::write(t.kept_cover(&id), &small).unwrap();
+    let copy = t.dir.path().join("copy.iveq");
+    *t.desk.save.lock().unwrap() = Some(copy.clone());
+    t.call("project_save_copy", json!({})).await;
+    t.call("project_close", json!({})).await;
+    *t.desk.open.lock().unwrap() = Some(copy);
+    let second = t.call("project_open_copy", json!({})).await;
+    assert_eq!(t.cover(second.as_str().unwrap()).await.unwrap().0, 360);
+
+    // A book brought back does too.
+    let file = t.dir.path().join(format!("data/books/{id}.iveq"));
+    std::fs::remove_file(&file).unwrap();
+    t.call("project_restore", json!({"projectId": id, "fromBackup": false})).await;
+    assert_eq!(t.cover(&id).await.unwrap().0, 360);
+
+    for id in [json!(id), second] {
+        t.call("project_delete", json!({"projectId": id})).await;
+        assert_eq!(t.fails("cover_get", json!({"projectId": id})).await, ErrorCode::NotFound);
+    }
+    assert_eq!(std::fs::read_dir(t.dir.path().join("data/books")).unwrap().count(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_book_without_a_cover_is_remembered_too() {
+    let t = Test::new();
+    let text = t.import(&[]).await;
+    let ornaments = t.import_pictures(&[&picture(900, 80, [0; 3], PNG), &png(60_000, 60_000), b"no picture"]).await;
+    for id in [&text, &ornaments] {
+        assert_eq!(t.cover(id).await, None);
+        assert_eq!(std::fs::read(t.kept_cover(id)).unwrap(), b"");
+        assert_eq!(t.cover(id).await, None);
+    }
+    // Asking makes no new, empty book in the place of a lost one.
+    let file = t.dir.path().join(format!("data/books/{text}.iveq"));
+    std::fs::remove_file(&file).unwrap();
+    std::fs::remove_file(t.kept_cover(&text)).unwrap();
+    assert_eq!(t.fails("cover_get", json!({"projectId": text})).await, ErrorCode::NotFound);
+    assert!(!file.exists());
+    assert_eq!(t.call("library_list", json!({})).await.as_array().unwrap().len(), 2);
+}
+
 impl Test {
     /// Picks a file with these chapters, as `import` writes them.
     async fn pick_more(&self, chapters: &[u32], edit: impl Fn(String) -> String) -> Value {

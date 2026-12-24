@@ -12,6 +12,8 @@ export interface Commands {
   project_open_copy: { args: {}; result: string | null };
   /** For a missing or damaged book. False if the person chose no file. */
   project_restore: { args: { projectId: string; fromBackup: boolean }; result: boolean };
+  /** A small picture of the cover as a data URL. Made on first use, then kept. */
+  cover_get: { args: { projectId: string }; result: string | null };
   ingest_pick_file: { args: {}; result: T.IngestPreview | null };
   ingest_commit: { args: { previewId: string; options: T.IngestOptions }; result: string };
 

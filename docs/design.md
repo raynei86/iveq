@@ -422,6 +422,7 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `project_open(projectId) -> ProjectOverview`, `project_close()`, `project_delete(projectId)`
 - `project_save_copy() -> path?`, `project_open_copy() -> projectId?` (native dialogs)
 - `project_restore(projectId, fromBackup) -> bool` for a missing or damaged book, from the copy kept before an upgrade or a file the person chooses
+- `cover_get(projectId) -> data URL?` (made on first use, then kept)
 - `ingest_pick_file() -> IngestPreview?` (detected chapters, encoding, warnings)
 - `ingest_commit(previewId, {title, sourceLang: 'ja'|'zh'|'ko', chapterRules}) -> projectId`
 
@@ -731,6 +732,9 @@ Doing a whole part over is too much when one sentence or phrase is wrong. In the
 
 ### 4.1 Screens
 - **Library:** book cards with progress, plus Import.
+  - A card shows the cover the EPUB names, or else its first large picture. A named SVG cover is not shown. Without a cover the card is plain.
+  - The first time a card comes into view, a small JPEG is made and kept beside the book as `ID.cover`; an empty file means there is no cover. So listing the shelf reads no pictures, and books from older versions need no migration.
+  - Covers are made one at a time. Pictures over 40 megapixels are never unpacked.
 - **Setup wizard:** provider (OpenCode first) → key, with a link to where it is created → Test Connection → sample cost.
 - **Import preview:** detected chapters, language, encoding, warnings.
 - **Book setup:** term scan, lorebook import. There is no choice of tone: models take it from the original, and the presets hardly changed the text (`docs/spikes/tone.md`).

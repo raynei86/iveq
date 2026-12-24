@@ -239,6 +239,7 @@ pub const COMMANDS: &[&str] = &[
     "project_save_copy",
     "project_open_copy",
     "project_restore",
+    "cover_get",
     "ingest_pick_file",
     "ingest_commit",
     "provider_list",

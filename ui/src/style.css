@@ -66,7 +66,6 @@ fieldset { gap: .35rem; }
 .welcome h2 { font-size: 2rem; }
 .shelf { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 1.5rem; }
 .shelf li { display: grid; gap: .25rem; justify-items: start; }
-.shelf li { align-content: start; }
 .answers { display: grid; gap: .5rem; }
 .answers details { border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); padding: .6rem .9rem; }
 .answers summary { cursor: pointer; font-weight: 600; }
@@ -84,6 +83,11 @@ fieldset { gap: .35rem; }
 .book span { font-size: .875rem; color: var(--soft); }
 .book.lost { background: var(--sheet); border: 1px solid var(--line); border-left: 8px solid var(--amber); }
 .book.lost .stack { gap: .4rem; }
+/* Cards in a row are as tall as the tallest, with everything below the title in line. */
+.shelf li { grid-template-rows: 1fr auto; }
+.cover { flex: none; width: calc(100% + 2.6rem); aspect-ratio: 1; padding: .8rem; object-fit: contain; margin: -1.25rem -1.1rem .5rem -1.5rem; border-radius: 0 7px 0 0; background: var(--wash); }
+.cover-spot { position: absolute; }
+.cover + strong { -webkit-line-clamp: 3; }
 .meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--indigo); }
 .choices { display: grid; gap: .5rem; width: 100%; }

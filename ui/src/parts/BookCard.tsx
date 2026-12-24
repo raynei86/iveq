@@ -8,6 +8,7 @@ import { client, useLive } from "../lib/state";
 import { TARGETS } from "../lib/target";
 import { LANGUAGE } from "../screens/Library";
 import { Drawer, Problem, useAction } from "./basics";
+import { Cover } from "./Cover";
 import { Menu } from "./Menu";
 
 /** What a paused book waits for. Reading on is enough for the rest. */
@@ -36,6 +37,7 @@ export function BookCard({ b, open, remove }: { b: ProjectCard; open: () => void
   return (
     <>
       <button className="book" onClick={open}>
+        <Cover book={b.id} />
         <strong>{b.title}</strong>
         <span>{tr("{from} to {to}", { from: tr(LANGUAGE[b.sourceLang]), to: tr(TARGETS[b.targetLang]) })}</span>
         <span className="meter" aria-hidden="true"><i style={{ width: `${part * 100}%` }} /></span>

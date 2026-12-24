@@ -3,11 +3,11 @@
 
 use crate::{
     IngestError,
-    epub::{Epub, resolve},
+    epub::{Document, Epub, attributes, resolve},
     repair::decode_markup,
     xhtml::tag_spans,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Picture {
@@ -23,20 +23,72 @@ pub fn pages(
     repaired: &BTreeMap<String, String>,
 ) -> Result<Vec<(String, Vec<Picture>)>, IngestError> {
     let epub = Epub::open(container)?;
-    let nav = epub.nav.as_ref().map(|(p, _)| p.as_str());
-    let mut out = Vec::new();
-    for d in &epub.documents {
-        if Some(d.path.as_str()) == nav {
+    Ok(epub.documents.iter().filter_map(|d| Some((d.path.clone(), on_page(&epub, repaired, d)?))).collect())
+}
+
+/// `None` for the contents page, and for a page that is not in the book.
+fn on_page(epub: &Epub, repaired: &BTreeMap<String, String>, d: &Document) -> Option<Vec<Picture>> {
+    if epub.nav.as_ref().is_some_and(|(p, _)| *p == d.path) {
+        return None;
+    }
+    let text = match (repaired.get(&d.path), &d.bytes) {
+        (Some(t), _) => t.clone(),
+        (None, Some(b)) => decode_markup(b.clone()).map(|t| t.0).unwrap_or_default(),
+        (None, None) => return None,
+    };
+    Some(find(&d.path, &text))
+}
+
+/// Offers the pictures that could be the cover until `take` accepts one: first those
+/// the book names as its cover (`true`), then all others in reading order.
+pub fn cover<T>(
+    container: Vec<u8>,
+    repaired: &BTreeMap<String, String>,
+    mut take: impl FnMut(&[u8], bool) -> Option<T>,
+) -> Result<Option<T>, IngestError> {
+    let epub = Epub::open(container)?;
+    let Some(named) = named_covers(&epub)? else { return Ok(None) };
+    let named = named.into_iter().map(|f| (f, true));
+    let others = epub.documents.iter().filter_map(|d| on_page(&epub, repaired, d)).flatten().map(|p| (p.file, false));
+    let mut seen = BTreeSet::new();
+    for (file, named) in named.chain(others) {
+        if !seen.insert(file.clone()) {
             continue;
         }
-        let text = match (repaired.get(&d.path), &d.bytes) {
-            (Some(t), _) => t.clone(),
-            (None, Some(b)) => decode_markup(b.clone()).map(|t| t.0).unwrap_or_default(),
-            (None, None) => continue,
-        };
-        out.push((d.path.clone(), find(&d.path, &text)));
+        // One unreadable picture says nothing about the next.
+        if let Some(found) = epub.read(&file).ok().flatten().and_then(|b| take(&b, named)) {
+            return Ok(Some(found));
+        }
     }
-    Ok(out)
+    Ok(None)
+}
+
+/// What the package calls the cover: a picture, or a page with one. `None` if the
+/// cover is a drawing, which cannot be shown.
+fn named_covers(epub: &Epub) -> Result<Option<Vec<String>>, IngestError> {
+    let items = attributes(&epub.opf, "item", &["id", "href", "media-type", "properties"])?;
+    let metas = attributes(&epub.opf, "meta", &["name", "content"])?;
+    let old = metas.iter().find(|m| m[0] == "cover").map(|m| m[1].as_str());
+    let marked = items.iter().filter(|i| i[3].split_whitespace().any(|p| p == "cover-image"));
+    // Some books give the file here instead of its ID.
+    let by_id = items.iter().filter(|i| old.is_some_and(|c| !c.is_empty() && (i[0] == c || i[1] == c)));
+    let mut out = Vec::new();
+    let mut pages = Vec::new();
+    for i in marked.chain(by_id) {
+        let path = resolve(&epub.opf_path, &i[1]);
+        match i[2].as_str() {
+            "image/svg+xml" => return Ok(None),
+            "application/xhtml+xml" | "text/html" => pages.push(path),
+            _ => out.push(path),
+        }
+    }
+    let guide = attributes(&epub.opf, "reference", &["type", "href"])?;
+    pages.extend(guide.iter().filter(|r| r[0] == "cover").map(|r| resolve(&epub.opf_path, &r[1])));
+    for page in pages {
+        let text = epub.read(&page).ok().flatten().and_then(|b| decode_markup(b).ok());
+        out.extend(text.and_then(|t| find(&page, &t.0).into_iter().next()).map(|p| p.file));
+    }
+    Ok(Some(out))
 }
 
 fn find(page: &str, text: &str) -> Vec<Picture> {
