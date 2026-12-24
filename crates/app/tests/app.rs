@@ -1216,6 +1216,32 @@ impl Test {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_import_list_says_what_is_not_story() {
+    let t = Test::new();
+    let story = "黒崎は門の下で雨やみを静かに待っていた。".repeat(5);
+    let html = format!(
+        "<p>雨の夜に　</p><p>{story}</p><h1>制作信息</h1><p>作者：橘</p><h1>第1章</h1><p>{story}</p><h1>奥付</h1><p>2015年</p>"
+    );
+    let path = t.dir.path().join("novel.html");
+    std::fs::write(&path, html).unwrap();
+    *t.desk.open.lock().unwrap() = Some(path);
+    let check = |preview: &Value| {
+        let list = preview["chapters"].as_array().unwrap();
+        let why: Vec<_> = list.iter().map(|c| c["leftOut"].as_str()).collect();
+        assert_eq!(why, [None, Some("credits"), None, Some("copyright")]);
+        assert_eq!((&list[0]["title"], &list[2]["title"]), (&Value::Null, &json!("第1章")));
+        let opening = list[0]["opening"].as_str().unwrap();
+        assert!(opening.starts_with("雨の夜に 黒崎は") && opening.chars().count() == 60, "{opening}");
+    };
+    check(&t.call("ingest_pick_file", json!({})).await);
+    // The same when the file is added to a book.
+    let id = t.import(&[]).await;
+    t.call("project_open", json!({"projectId": id})).await;
+    *t.desk.open.lock().unwrap() = Some(t.dir.path().join("novel.html"));
+    check(&t.call("chapters_pick", json!({})).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn new_chapters_follow_a_left_out_last_page() {
     let t = Test::new();
     let page = |title: &str| {

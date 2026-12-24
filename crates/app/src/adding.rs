@@ -2,7 +2,7 @@
 
 use crate::{
     App, Fail, Open,
-    books::{blocking, read_book},
+    books::{blocking, opening, read_book},
     new_id,
 };
 use iveq_ingest::{
@@ -74,6 +74,8 @@ impl App {
             let listed = file.chapters[1..].iter().zip(&known).enumerate().map(|(i, (c, k))| AddedChapter {
                 index: i as u32 + 1,
                 title: c.title.clone(),
+                opening: opening(c),
+                left_out: c.left_out,
                 characters: plain(c).iter().map(|p| p.chars().count() as u32).sum(),
                 state: match k {
                     Known::New => AddedState::New,

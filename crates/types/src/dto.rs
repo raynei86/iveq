@@ -26,14 +26,16 @@ dto! {
     ChapterNode { id: String, ordinal: u32, title: Option<String>, translated_title: Option<String>, left_out: Option<LeftOut>, chunks: Vec<ChunkNode> }
     ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool, clean: bool }
     IngestPreview { preview_id: String, title: String, format: SourceFormat, guessed_lang: Option<SourceLang>, encoding: String, chapters: Vec<DetectedChapter>, warnings: Vec<String> }
-    DetectedChapter { title: Option<String>, paragraphs: u32, characters: u32, include: bool }
+    // `opening` is the first words, for pages without a title. `left_out` says why iveq
+    // would not translate the page.
+    DetectedChapter { title: Option<String>, opening: String, paragraphs: u32, characters: u32, left_out: Option<LeftOut> }
     IngestOptions { title: String, source_lang: SourceLang, target_lang: TargetLang, chapter_rules: ChapterRules }
     // Heading pattern applies to TXT imports only.
     ChapterRules { heading_pattern: Option<String>, blank_line_paragraphs: Option<bool>, excluded_chapters: Vec<u32> }
 
     // New chapters for a book on the shelf. `index` counts from 1 in the file.
     AddPreview { preview_id: String, last_chapter: Option<String>, chapters: Vec<AddedChapter>, warnings: Vec<String> }
-    AddedChapter { index: u32, title: Option<String>, characters: u32, state: AddedState }
+    AddedChapter { index: u32, title: Option<String>, opening: String, characters: u32, left_out: Option<LeftOut>, state: AddedState }
     // Either `same` paragraphs without a change, or one paragraph as it was and as it is now.
     DiffRow { same: u32, old: Option<Vec<DiffPiece>>, new: Option<Vec<DiffPiece>> }
     DiffPiece { text: String, changed: bool }

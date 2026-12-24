@@ -1,12 +1,11 @@
-import { fromApp, listed, tr } from "../lib/i18n";
+import { fromApp, joined, listed, tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { AddedChapter, AddPreview, DiffPiece } from "../bindings";
 import { call } from "../ipc/client";
 import { client, explain } from "../lib/state";
 import { Drawer, Problem, useAction } from "./basics";
-
-const name = (c: AddedChapter) => c.title || tr("Untitled section");
+import { ChapterTicks, leftOutAtFirst, nameOf, toggled } from "./ChapterTicks";
 
 /** The button, and the check before anything is added. */
 export function AddChapters() {
@@ -22,9 +21,9 @@ export function AddChapters() {
 function Review({ p, close }: { p: AddPreview; close: () => void }) {
   const of = (s: AddedChapter["state"]) => p.chapters.filter((c) => c.state === s);
   const fresh = of("new"), same = of("same"), changed = of("changed"), unplaced = of("unplaced");
-  const [skip, setSkip] = useState<ReadonlySet<number>>(new Set());
+  const items = fresh.map((c) => ({ ...c, key: c.index }));
+  const [skip, setSkip] = useState(() => leftOutAtFirst(items));
   const act = useAction();
-  const toggle = (n: number) => setSkip((s) => { const t = new Set(s); if (!t.delete(n)) t.add(n); return t; });
   const chosen = fresh.filter((c) => !skip.has(c.index)).map((c) => c.index);
   const add = () => act.run(async () => {
     await call("chapters_add", { previewId: p.previewId, indexes: chosen });
@@ -37,20 +36,15 @@ function Review({ p, close }: { p: AddPreview; close: () => void }) {
       {fresh.length === 0 ? <p>{tr("This file has no new chapters for the end of your book.")}</p> : (
         <fieldset>
           <legend>{tr("{n} new chapter|{n} new chapters", { n: fresh.length })}</legend>
-          {p.lastChapter && <p className="hint">{tr("Your book ends with “{title}”. These come after it. Untick anything you don't need.", { title: p.lastChapter })}</p>}
-          <ol className="chapters">
-            {fresh.map((c) => (
-              <li key={c.index}><label>
-                <input type="checkbox" checked={!skip.has(c.index)} onChange={() => toggle(c.index)} />
-                <span>{name(c)}</span>
-                <small>{tr("{n} character|{n} characters", { n: c.characters })}</small>
-              </label></li>
-            ))}
-          </ol>
+          <p className="hint">{joined([
+            p.lastChapter && tr("Your book ends with “{title}”. These come after it. Untick anything you don't need.", { title: p.lastChapter }),
+            items.some((c) => c.leftOut) && tr("iveq has unticked pages that are not part of the story."),
+          ])}</p>
+          <ChapterTicks items={items} skip={skip} toggle={(n) => setSkip(toggled(n))} />
         </fieldset>
       )}
       {same.length > 0 && <p>{tr("{n} chapter is already in your book.|{n} chapters are already in your book.", { n: same.length })}</p>}
-      {unplaced.length > 0 && <p className="note">{tr("iveq can only add chapters at the end, so it leaves out {titles}.", { titles: listed(unplaced.map((c) => tr("“{title}”", { title: name(c) }))) })}</p>}
+      {unplaced.length > 0 && <p className="note">{tr("iveq can only add chapters at the end, so it leaves out {titles}.", { titles: listed(unplaced.map((c) => tr("“{title}”", { title: nameOf(c) }))) })}</p>}
       {changed.length > 0 && (
         <section className="changes">
           <h3>{tr("{n} chapter is different in this file|{n} chapters are different in this file", { n: changed.length })}</h3>
@@ -72,7 +66,7 @@ function Changed({ preview, c }: { preview: string; c: AddedChapter }) {
   const q = useQuery({ queryKey: ["diff", preview, c.index], enabled: open, queryFn: () => call("chapters_diff", { previewId: preview, index: c.index }) });
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{name(c)}</summary>
+      <summary>{nameOf(c)}</summary>
       <Problem>{q.error && explain(q.error)}</Problem>
       {q.data && (
         <div className="diff">

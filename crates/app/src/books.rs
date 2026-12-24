@@ -1,7 +1,7 @@
 //! The shelf, importing, and exporting.
 
 use crate::{App, Fail, Open, Pick, covers, new_id};
-use iveq_ingest::book::{Book, TextRules, import_epub, import_html, import_text};
+use iveq_ingest::book::{Book, Chapter, TextRules, import_epub, import_html, import_text};
 use iveq_pipeline::book::{ExportMode, blockers, export_book, save_new};
 use iveq_store::{Store, StoreError, files, repo, verify_project};
 use iveq_types::*;
@@ -11,6 +11,8 @@ use std::{
 };
 
 const MAX_FILE: u64 = 500 * 1024 * 1024;
+/// Characters that fill about one line of the list.
+const OPENING: usize = 60;
 
 pub(crate) struct Import {
     path: PathBuf,
@@ -35,6 +37,13 @@ pub(crate) fn read_book(path: &Path, rules: &TextRules) -> Result<Book, Fail> {
         })?,
         _ => return Err(Fail::new(ErrorCode::UnsupportedFile, "iveq opens EPUB, TXT and HTML files.")),
     })
+}
+
+/// The first words of a page, to recognise it by.
+pub(crate) fn opening(c: &Chapter) -> String {
+    let start = c.paragraphs.iter().take(OPENING).map(|p| plain_text(&p.block.source_text));
+    let words = start.collect::<Vec<_>>().join(" ");
+    words.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(OPENING).collect()
 }
 
 pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
@@ -337,9 +346,10 @@ impl App {
         let chapters = (book.chapters.iter().skip(1))
             .map(|c| DetectedChapter {
                 title: c.title.clone(),
+                opening: opening(c),
                 paragraphs: c.paragraphs.len() as u32,
                 characters: c.paragraphs.iter().map(|p| plain_text(&p.block.source_text).chars().count() as u32).sum(),
-                include: true,
+                left_out: c.left_out,
             })
             .collect();
         let preview = IngestPreview {

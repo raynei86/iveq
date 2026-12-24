@@ -1,4 +1,4 @@
-import { fromApp, tr } from "../lib/i18n";
+import { fromApp, joined, tr } from "../lib/i18n";
 import { useState } from "react";
 import type { Place } from "../App";
 import type { IngestPreview, SourceLang, TargetLang } from "../bindings";
@@ -6,6 +6,7 @@ import { call } from "../ipc/client";
 import { client } from "../lib/state";
 import { lastTarget, rememberTarget, TARGETS, targetsFor } from "../lib/target";
 import { Problem, useAction } from "../parts/basics";
+import { ChapterTicks, leftOutAtFirst, toggled } from "../parts/ChapterTicks";
 
 export function Import({ preview: p, go }: { preview: IngestPreview; go: (p: Place) => void }) {
   const [title, setTitle] = useState(p.title);
@@ -13,9 +14,9 @@ export function Import({ preview: p, go }: { preview: IngestPreview; go: (p: Pla
   const [wish, setWish] = useState<TargetLang>(lastTarget);
   const offered = targetsFor(lang);
   const target = offered.includes(wish) ? wish : "en";
-  const [skip, setSkip] = useState<ReadonlySet<number>>(new Set());
+  const items = p.chapters.map((c, key) => ({ ...c, key }));
+  const [skip, setSkip] = useState(() => leftOutAtFirst(items));
   const act = useAction();
-  const toggle = (n: number) => setSkip((s) => { const t = new Set(s); if (!t.delete(n)) t.add(n); return t; });
   const save = () => act.run(async () => {
     const options = {
       title, sourceLang: lang as SourceLang, targetLang: target,
@@ -46,16 +47,11 @@ export function Import({ preview: p, go }: { preview: IngestPreview; go: (p: Pla
         {p.warnings.map((w) => <p className="note" key={w}>{fromApp(w)}</p>)}
         <fieldset>
           <legend>{tr("Chapters")}</legend>
-          <p className="hint">{tr("Untick anything you don't need, such as adverts. It stays in the original language.")}</p>
-          <ol className="chapters">
-            {p.chapters.map((c, i) => (
-              <li key={i}><label>
-                <input type="checkbox" checked={!skip.has(i)} onChange={() => toggle(i)} />
-                <span>{c.title || tr("Untitled section")}</span>
-                <small>{tr("{n} character|{n} characters", { n: c.characters })}</small>
-              </label></li>
-            ))}
-          </ol>
+          <p className="hint">{joined([
+            items.some((c) => c.leftOut) && tr("iveq has unticked pages that are not part of the story."),
+            tr("Untick anything you don't need, such as adverts. It stays in the original language, and you can still translate it later."),
+          ])}</p>
+          <ChapterTicks items={items} skip={skip} toggle={(n) => setSkip(toggled(n))} />
         </fieldset>
         <Problem>{act.error}</Problem>
         <div className="row">
