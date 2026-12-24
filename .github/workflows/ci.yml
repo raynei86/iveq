@@ -46,9 +46,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
-  windows-installer:
+  # What people download. Each package is started once, as they would get it.
+  packages:
     needs: test
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, os: windows-latest, bundles: nsis }
+          - { system: linux, os: ubuntu-22.04, bundles: "appimage,deb,rpm" }
+          - { system: mac, os: macos-latest, bundles: "app,dmg" }
+    name: package (${{ matrix.system }})
+    runs-on: ${{ matrix.os }}
     env: { RUSTUP_TOOLCHAIN: 1.95.0 }
     steps:
       - uses: actions/checkout@v7
@@ -58,13 +67,29 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: rustup toolchain install 1.95.0 --profile minimal --component clippy --component rustfmt
       - uses: Swatinem/rust-cache@v2
+      # The oldest Ubuntu that has WebKitGTK 4.1, so the packages also run on older systems.
+      - if: matrix.system == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev xvfb rpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri build --bundles nsis
+      - run: pnpm tauri build --bundles ${{ matrix.bundles }}
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir out
+          find target/release/bundle -maxdepth 2 -type f \( -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' \) -exec cp {} out/ \;
+          ls -l out
+          [ "$(ls out | wc -l)" = ${{ matrix.system == 'linux' && 3 || 1 }} ]
+      - name: The Linux packages start
+        if: matrix.system == 'linux'
+        run: scripts/try-linux.sh out
+      - name: The Mac app starts
+        if: matrix.system == 'mac'
+        run: scripts/try-mac.sh out
       - name: Checksum
         shell: bash
-        run: cd target/release/bundle/nsis && sha256sum *.exe > SHA256SUMS.txt
+        run: cd out && (command -v sha256sum >/dev/null && sha256sum * || shasum -a 256 *) > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt .
       - uses: actions/upload-artifact@v7
         with:
-          name: iveq-windows-setup
-          path: target/release/bundle/nsis/*
+          name: iveq-${{ matrix.system }}
+          path: out/*
           if-no-files-found: error
