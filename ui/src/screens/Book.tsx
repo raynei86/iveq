@@ -1,4 +1,4 @@
-import { tr } from "../lib/i18n";
+import { joined, tr } from "../lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Place } from "../App";
@@ -155,7 +155,8 @@ function useFullScreen() {
 function Tools({ b, setPanel, started, bookmarks, full, hide, children }: { b: ProjectOverview; setPanel: (p: Panel) => void; started: boolean; bookmarks: number; full: () => void; hide: (() => void) | null; children: ReactNode }) {
   const uncertain = b.chapters.reduce((n, c) => n + c.chunks.reduce((m, k) => m + k.openIssues, 0), 0);
   const act = useAction();
-  const copy = () => act.run(async () => { await call("project_save_copy", {}); });
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = () => act.run(async () => { const path = await call("project_save_copy", {}); if (path) setCopied(path); });
   const view = <><ViewSwitch view="reader" />{children}<span className="grow" />{started && <button onClick={() => setPanel("find")}>{tr("Find")}</button>}<button onClick={() => setPanel("look")}>{tr("Appearance")}</button></>;
   const more = <Menu label={tr("More")} items={[
     bookmarks > 0 && { text: tr("Bookmarks ({n})", { n: bookmarks }), run: () => setPanel("bookmarks") },
@@ -173,6 +174,8 @@ function Tools({ b, setPanel, started, bookmarks, full, hide, children }: { b: P
       <button onClick={() => setPanel("export")}>{tr("Save as EPUB")}</button>
       {more}
       <Problem>{act.error}</Problem>
+      {copied && <div className="notice saved-copy"><p role="status">{joined([tr("Saved to {path}", { path: copied }), tr("You can open this file in iveq on another computer.")])}</p>
+        <div className="row small"><button onClick={() => void call("export_reveal", {})}>{tr("Show in folder")}</button><button className="quiet" onClick={() => setCopied(null)}>{tr("Close")}</button></div></div>}
     </div>
   );
 }

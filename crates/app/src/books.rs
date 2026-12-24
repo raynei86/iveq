@@ -235,6 +235,7 @@ impl App {
             Ok::<_, Fail>(())
         })
         .await?;
+        *self.s.exported.lock().unwrap() = Some(path.clone());
         Ok(Some(path.display().to_string()))
     }
 

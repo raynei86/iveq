@@ -140,6 +140,10 @@ await run(async () => {
   await page.keyboard.press("Escape");
   await page.locator(".bars").waitFor();
   await at(id, "after full screen");
+  await choose("Save a copy");
+  await see(/Saved to .*\.iveq/);
+  await shot("saved-copy");
+  await page.locator(".saved-copy").getByRole("button", { name: "Close" }).click();
   await button("More").click();
   await shot("menu");
   await page.keyboard.press("End");
