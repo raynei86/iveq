@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChapterNode, ProjectOverview, SummaryKind } from "../bindings";
 import { call } from "../ipc/client";
 import { useNote } from "../lib/notes";
+import { command } from "../lib/keys";
 import { client, explain, useLive, useProviders, useRows, useStages, useTree } from "../lib/state";
 import { chapterOf, placeIn } from "../lib/place";
 import { Drawer, Problem, useAction } from "../parts/basics";
@@ -14,6 +15,7 @@ import { SeriesNames } from "../parts/Series";
 import { Translated } from "../parts/Note";
 import { StartPanel } from "../parts/StartPanel";
 import { StatusBar } from "../parts/StatusBar";
+import { Shortcuts } from "../parts/Shortcuts";
 import { ViewSwitch } from "../parts/ViewSwitch";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
 import { Chapter } from "./Chapter";
@@ -49,9 +51,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
   }, []);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      // On a Mac, Ctrl+F moves the cursor.
-      const mod = /Mac/.test(navigator.platform) ? e.metaKey : e.ctrlKey;
-      if (!mod || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f" || document.querySelector("dialog[open]")) return;
+      if (!command(e) || e.key.toLowerCase() !== "f" || document.querySelector("dialog[open]")) return;
       e.preventDefault();
       find(marked());
     };
@@ -128,7 +128,7 @@ export function Workspace({ book: b, back, setup }: { book: ProjectOverview; bac
       {panel === "summary" && chapter && <Summary chapter={chapter} title={name(all.find((c) => c.id === chapter)!)} close={() => setPanel(null)} />}
       {panel === "approve" && chapter && <ApproveClean tree={all} chapter={chapter} close={() => setPanel(null)} />}
       {panel === "export" && <Export source={b.sourceLang} editor={show} close={() => setPanel(null)} />}
-      {panel === "keys" && <Keys close={() => setPanel(null)} />}
+      {panel === "keys" && <Shortcuts view="editor" close={() => setPanel(null)} />}
     </div>
   );
 }
@@ -218,15 +218,4 @@ function SummaryText({ chapter, kind, label, start }: { chapter: string; kind: S
       <div className="row"><button className="main" disabled={act.busy || body === saved}>{tr("Save")}</button>{done && body === saved && <span className="good" role="status">{tr("Saved")}</span>}{foreign && <button type="button" onClick={() => setCorrecting(false)}>{tr("Show translation")}</button>}</div>
     </form>
   );
-}
-
-const KEYS: [string, Key][] = [
-  ["↑ ↓", "Move between passages"], ["Enter", "Edit the passage"], ["N", "Next problem"], ["C", "Comment"], ["A", "Approve this part and go on"],
-  ["T", "Translate the passage or the marked words again"], ["R", "Translate this part again"], ["Q", "Ask AI about the passage or the marked words"], ["B", "Bookmark, or remove it"], ["G", "Add the marked words to the glossary"], ["F", "Find this line elsewhere"], ["Ctrl+F", "Find the marked text"], ["[ ]", "Previous or next chapter"], ["?", "Show this list"],
-];
-const EDITING: [string, Key][] = [["Enter", "Save"], ["Ctrl+Enter", "Save and approve this part"], ["Esc", "Stop editing and keep a draft"], ["Ctrl+Z", "Undo"]];
-
-function Keys({ close }: { close: () => void }) {
-  const table = (rows: [string, Key][]) => <dl className="keys">{rows.map(([k, what]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{tr(what)}</dd></div>)}</dl>;
-  return <Drawer title={tr("Keyboard shortcuts")} onClose={close}><h3>{tr("On a passage")}</h3>{table(KEYS)}<h3>{tr("While editing")}</h3>{table(EDITING)}<p className="hint">{tr("On a Mac, use Command instead of Ctrl.")}</p></Drawer>;
 }

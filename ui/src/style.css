@@ -95,6 +95,14 @@ progress { width: 100%; height: 6px; accent-color: var(--indigo); }
 .reader > nav li small { flex: none; font-size: .78rem; }
 .reader > nav .waiting span { color: var(--soft); }
 .reader > nav [aria-current] { background: var(--wash); font-weight: 600; }
+.reader.alone { grid-template-columns: minmax(0, 1fr); }
+.leave { position: fixed; top: .75rem; right: 1.5rem; z-index: 2; opacity: .25; }
+.leave:hover, .leave:focus-visible { opacity: 1; }
+.passage.marked::before { content: ""; position: absolute; left: -.35rem; top: .75rem; width: .5rem; height: 1.1rem; background: var(--indigo); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
+.menu { position: relative; display: inline-block; }
+.menu [role=menu] { position: absolute; right: 0; top: calc(100% + .3rem); z-index: 4; min-width: 13rem; max-width: 80vw; padding: .3rem; display: grid; background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgb(10 16 24 / .18); }
+.menu [role=menu] button { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .45rem .7rem; border-color: transparent; background: none; text-align: left; font-size: .95rem; }
+.menu [role=menu] button:hover:not(:disabled), .menu [role=menu] button:focus { background: var(--wash); outline-offset: -2px; }
 .content { overflow: auto; background: var(--sheet); scroll-behavior: smooth; }
 .content:focus-visible { outline-offset: -2px; }
 .tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: .75rem 1.25rem; }

@@ -9,10 +9,11 @@ import { Drawer, Problem } from "../parts/basics";
 import { drafts } from "./logic";
 import { Edit } from "./Row";
 
-interface Props { book: string; query: string; setQuery: (q: string) => void; title: (chapter: string) => string; close: () => void; show: (chapter: string, paragraph: string) => void }
+interface Props { book: string; query: string; setQuery: (q: string) => void; title: (chapter: string) => string; close: () => void; show: (chapter: string, paragraph: string) => void; reading?: boolean }
 
-/** Every place with the same line, original beside translation. */
-export function Find({ book, query, setQuery, title, close, show }: Props) {
+/** Every place with the same line, original beside translation. While reading, nothing
+ *  can be corrected here, and only translated passages can be opened. */
+export function Find({ book, query, setQuery, title, close, show, reading }: Props) {
   const field = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState(query);
   useEffect(() => { field.current?.focus(); field.current?.select(); }, []);
@@ -35,7 +36,7 @@ export function Find({ book, query, setQuery, title, close, show }: Props) {
       <Problem>{list.error && explain(list.error)}</Problem>
       {found && <p role="status">{found.total === 0 ? tr("This text is not in the book.") : tr("In {n} passage|In {n} passages", { n: found.total })}</p>}
       <ul className="found">
-        {found?.hits.map((h) => <Hit key={h.paragraphId} book={book} h={h} title={title} show={show} gone={() => field.current?.focus()} />)}
+        {found?.hits.map((h) => <Hit key={h.paragraphId} book={book} h={h} title={title} show={show} reading={reading} gone={() => field.current?.focus()} />)}
       </ul>
       {found && found.total > found.hits.length && <p className="hint">{tr("Only the first {n} are listed. A longer text finds fewer.", { n: found.hits.length })}</p>}
     </Drawer>
@@ -43,7 +44,7 @@ export function Find({ book, query, setQuery, title, close, show }: Props) {
 }
 
 /** One place, which can be corrected without leaving the list. */
-function Hit({ book, h, title, show, gone }: { book: string; h: TextHit; title: Props["title"]; show: Props["show"]; gone: () => void }) {
+function Hit({ book, h, title, show, reading, gone }: { book: string; h: TextHit; title: Props["title"]; show: Props["show"]; reading?: boolean; gone: () => void }) {
   const lang = useTarget();
   const [editing, setEditing] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -54,8 +55,8 @@ function Hit({ book, h, title, show, gone }: { book: string; h: TextHit; title: 
   return (
     <li>
       <div className="row small"><small>{title(chapter)}</small><span className="grow" />
-        {h.translation && !editing && <button ref={button} onClick={() => setEditing(true)}>{drafts.get(book, h.paragraphId) ? tr("Continue editing") : tr("Edit")}</button>}
-        <button onClick={() => show(chapter, h.paragraphId)}>{tr("See in the text")}</button></div>
+        {h.translation && !editing && !reading && <button ref={button} onClick={() => setEditing(true)}>{drafts.get(book, h.paragraphId) ? tr("Continue editing") : tr("Edit")}</button>}
+        {(h.translation || !reading) && <button onClick={() => show(chapter, h.paragraphId)}>{tr("See in the text")}</button>}</div>
       <p lang="und"><Pieces of={h.source} /></p>
       {editing ? <EditHere book={book} chapter={chapter} id={h.paragraphId} close={close} />
         : h.translation ? <p lang={lang}><Pieces of={h.translation} /></p> : <p className="hint">{tr("Not translated yet")}</p>}

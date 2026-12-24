@@ -13,18 +13,20 @@ const REASONS: { id: NoteCategory; text: Key }[] = [
   { id: "other", text: "Something else" },
 ];
 
-export function Passage({ p, selected, select }: { p: ReaderParagraph; selected: boolean; select: () => void }) {
+interface Mark { on: boolean; toggle: () => void }
+
+export function Passage({ p, selected, select, mark }: { p: ReaderParagraph; selected: boolean; select: () => void; mark: Mark }) {
   const Tag = p.kind === "heading" ? "h2" : "p";
   const [open, setOpen] = useState<number | null>(null);
   const note = p.parts.find((x) => x.note && x.note.number === open)?.note;
   return (
-    <div id={p.id} className={`passage ${p.kind}${selected ? " selected" : ""}`}>
-      <Tag>{p.uncertain && <span className="unsure" title={tr("iveq is not sure about this passage")}><span className="sr">{tr("Uncertain: ")}</span></span>}{p.parts.length === 0 ? p.text : p.parts.map((x, i) => (
+    <div id={p.id} className={`passage ${p.kind}${selected ? " selected" : ""}${mark.on ? " marked" : ""}`}>
+      <Tag>{mark.on && <span className="sr">{tr("Bookmarked")}: </span>}{p.uncertain && <span className="unsure" title={tr("iveq is not sure about this passage")}><span className="sr">{tr("Uncertain: ")}</span></span>}{p.parts.length === 0 ? p.text : p.parts.map((x, i) => (
         <Fragment key={i}>{x.reading ? <ruby>{x.text}<rp>（</rp><rt>{x.reading}</rt><rp>）</rp></ruby> : x.text}{x.note && <Ref n={x.note.number} open={open === x.note.number} toggle={() => setOpen((o) => (o === x.note!.number ? null : x.note!.number))} />}</Fragment>
       ))}</Tag>
       {note && <div className="foot" role="note"><span><b>{note.words}</b> {note.body}</span><button className="quiet" onClick={() => setOpen(null)}>{tr("Close")}</button></div>}
       <button className="handle" aria-expanded={selected} aria-label={tr("Original and corrections")} title={tr("Original and corrections")} onClick={select}>⋯</button>
-      {selected && <Details p={p} close={select} />}
+      {selected && <Details p={p} mark={mark} close={select} />}
     </div>
   );
 }
@@ -34,13 +36,13 @@ function Ref({ n, open, toggle }: { n: number; open: boolean; toggle: () => void
   return <sup className="ref"><button aria-expanded={open} aria-label={tr("Footnote {n}", { n })} onClick={toggle}>{n}</button></sup>;
 }
 
-function Details({ p, close }: { p: ReaderParagraph; close: () => void }) {
+function Details({ p, mark, close }: { p: ReaderParagraph; mark: Mark; close: () => void }) {
   const [noting, setNoting] = useState(false);
   return (
     <aside>
       <blockquote>{p.source}</blockquote>
       {noting ? <Note p={p} close={close} /> : (
-        <div className="row"><button className="main" onClick={() => setNoting(true)}>{tr("Something's off")}</button><button onClick={close}>{tr("Close")}</button></div>
+        <div className="row"><button className="main" onClick={() => setNoting(true)}>{tr("Something's off")}</button><button onClick={mark.toggle}>{mark.on ? tr("Remove bookmark") : tr("Bookmark")}</button><button onClick={close}>{tr("Close")}</button></div>
       )}
     </aside>
   );

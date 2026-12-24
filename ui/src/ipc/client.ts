@@ -17,7 +17,7 @@ export const call: Invoke = async (name, args) => {
 };
 
 /** Things only the desktop window can do. The bridge build lists them for tests. */
-interface Desktop { notify: { title: string; body: string }; close_answer: { close: boolean } }
+interface Desktop { notify: { title: string; body: string }; close_answer: { close: boolean }; fullscreen: { on: boolean } }
 export function desktop<N extends keyof Desktop>(name: N, args: Desktop[N]) {
   if (BRIDGE) ((window as { desktopCalls?: unknown[] }).desktopCalls ??= []).push({ name, ...args });
   else void invoke(name, { ...args }).catch(() => undefined);

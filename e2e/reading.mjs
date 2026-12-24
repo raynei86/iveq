@@ -92,6 +92,72 @@ await run(async () => {
   await button("Reader").click();
   await at(id, "back from the Editor view");
 
+  const choose = async (name) => { await button("More").click(); await page.getByRole("menuitem", { name }).click(); };
+  const lines = await page.locator(".tools").evaluate((e) => new Set([...e.children].filter((c) => c.offsetWidth).map((c) => Math.round(c.getBoundingClientRect().top))).size);
+  if (lines > 1) throw new Error("the bar with the buttons wraps");
+
+  // Finding a passage and coming back to it.
+  await page.keyboard.press("Control+f");
+  await page.getByLabel("Text to find").fill("朽木");
+  await page.locator(".found li").first().waitFor();
+  if (await page.locator(".found").getByRole("button", { name: "Edit", exact: true }).count()) throw new Error("the Reader offers to edit");
+  await shot("find");
+  const hit = page.locator(".found li").nth(44);
+  await hit.getByRole("button", { name: "See in the text" }).click();
+  await page.locator(".drawer").waitFor({ state: "detached" });
+  await page.waitForTimeout(700);
+  const inside = await page.evaluate(() => { const b = document.querySelector(".content").getBoundingClientRect(); return [...document.querySelectorAll(".passage")].some((x) => { const r = x.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom; }); });
+  if (!inside) throw new Error("the found passage is not in sight");
+  await page.locator(`#${id}`).evaluate((e) => e.scrollIntoView({ block: "start", behavior: "instant" }));
+  await at(id, "before the bookmark");
+  await page.keyboard.press("b");
+  await page.locator(`#${id}.marked`).waitFor();
+  await shot("bookmark");
+  const title = () => page.locator("nav [aria-current=page]").innerText();
+  const chapterNow = await title();
+  await page.keyboard.press("]");
+  await page.waitForFunction((t) => document.querySelector("nav [aria-current=page]").innerText !== t, chapterNow);
+  await choose("Bookmarks (1)");
+  await button("See in the text").click();
+  await page.locator(`#${id}.marked`).waitFor();
+  if (await title() !== chapterNow) throw new Error("the bookmark opened another chapter");
+  await page.locator(".drawer").waitFor({ state: "detached" });
+  await page.locator(`#${id}`).evaluate((e) => e.scrollIntoView({ block: "start", behavior: "instant" }));
+  await page.waitForTimeout(500);
+  await page.keyboard.press("b");
+  await page.locator(".passage.marked").waitFor({ state: "detached" });
+
+  // More room: without the chapters, and with nothing but the text.
+  await choose("Hide chapters");
+  await page.locator("nav").waitFor({ state: "detached" });
+  await at(id, "without the chapters");
+  await button("Show chapters").click();
+  await page.locator("nav").waitFor();
+  await page.keyboard.press("F11");
+  await page.locator(".bars").waitFor({ state: "detached" });
+  await at(id, "in full screen");
+  await shot("full-screen");
+  await page.keyboard.press("Escape");
+  await page.locator(".bars").waitFor();
+  await at(id, "after full screen");
+  await button("More").click();
+  await shot("menu");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await see("Previous or next chapter");
+  await shot("shortcuts");
+  await page.keyboard.press("Escape");
+  await page.locator(".drawer").waitFor({ state: "detached" });
+  // Typing in the search field turns no pages and sets no bookmarks.
+  await button("Find").click();
+  await page.getByLabel("Text to find").fill("");
+  await page.keyboard.type("b]?");
+  if (await page.locator(".passage.marked").count() || await title() !== chapterNow) throw new Error("typing worked as a shortcut");
+  await page.keyboard.press("Escape");
+  await page.locator(".drawer").waitFor({ state: "detached" });
+  await page.locator(`#${id}`).evaluate((e) => e.scrollIntoView({ block: "start", behavior: "instant" }));
+  await at(id, "after the search");
+
   const size = () => page.locator(".passage.body > p").first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
   const before = await size();
   await button("Appearance").click();

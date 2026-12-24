@@ -119,6 +119,11 @@ fn close_answer(app: tauri::AppHandle, closing: tauri::State<'_, Closing>, close
     }
 }
 
+#[tauri::command]
+fn fullscreen(window: tauri::WebviewWindow, on: bool) {
+    let _ = window.set_fullscreen(on);
+}
+
 /// The page writes the text, because it knows the language and what happened.
 #[tauri::command]
 fn notify(app: tauri::AppHandle, title: String, body: String) {
@@ -173,7 +178,15 @@ fn main() {
                 come_forward(app);
             }
         })
-        .invoke_handler(tauri::generate_handler![call, subscribe, close_answer, notify, selftest, selftest_report])
+        .invoke_handler(tauri::generate_handler![
+            call,
+            subscribe,
+            close_answer,
+            fullscreen,
+            notify,
+            selftest,
+            selftest_report
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             app.notification().on_action(move |_| come_forward(&handle))?;
