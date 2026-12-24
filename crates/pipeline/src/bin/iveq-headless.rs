@@ -11,7 +11,11 @@
 //! uses IVEQ_BASE_URL and IVEQ_API_KEY, and IVEQ_MODEL if set.
 
 use iveq_ingest::book::{TextRules, import_epub, import_html, import_text};
-use iveq_llm::{client::HttpChat, cost::known_price};
+use iveq_llm::{
+    client::HttpChat,
+    cost::{Price, known_price},
+    models,
+};
 use iveq_pipeline::{
     Engine, Outcome, Settings, StageModel,
     book::{ExportMode, export_book, save_new},
@@ -82,9 +86,27 @@ async fn main() -> Result<(), AnyError> {
                 u if u.contains(":11434") => ProviderKind::Ollama,
                 _ => ProviderKind::OpenaiCompatible,
             };
-            let model = std::env::var("IVEQ_MODEL").unwrap_or_else(|_| "deepseek-flash".into());
+            let default = if kind == ProviderKind::Opencode { "deepseek-v4.1-flash" } else { "deepseek-flash" };
+            let model = std::env::var("IVEQ_MODEL").unwrap_or_else(|_| default.into());
+            // OpenCode publishes its prices with its model list; `--limit` needs them.
+            let price = if kind == ProviderKind::Opencode {
+                let listed = models::list(kind, &url, None).await?.into_iter().find(|m| m.id == model);
+                listed.and_then(|m| {
+                    Some(Price {
+                        input: m.input_price?,
+                        cached: m.cached_price?,
+                        output: m.output_price?,
+                        deepseek_peak: 1.0,
+                    })
+                })
+            } else {
+                known_price(kind, &model)
+            };
+            if price.is_none() && option("--limit").is_some() {
+                return Err(format!("no price is known for {model}, so --limit cannot work").into());
+            }
             StageModel {
-                price: known_price(kind, &model),
+                price,
                 chat: Arc::new(HttpChat::new(kind, &url, std::env::var("IVEQ_API_KEY").ok())?),
                 model,
                 thinking: false,

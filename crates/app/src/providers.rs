@@ -7,7 +7,7 @@ use iveq_llm::{
     models,
     translate::{SourceParagraph, check_reply, reply_schema},
 };
-use iveq_pipeline::{Engine, Outcome, Settings, StageModel, chunk::estimate_tokens, prompt};
+use iveq_pipeline::{Engine, Outcome, Settings, StageModel, chunk::estimate_tokens};
 use iveq_store::{Store, library::Provider, repo, series};
 use iveq_types::*;
 use std::sync::Arc;
@@ -256,15 +256,6 @@ impl App {
             high_micros: (total * 1.4 * peak) as i64,
             assumptions,
         })
-    }
-
-    pub(crate) fn style_get(&self) -> Result<StyleBrief, Fail> {
-        let info = self.current()?.store.read(repo::book)?;
-        Ok(info.style.unwrap_or_else(|| prompt::default_style(info.source_lang, info.target_lang)))
-    }
-
-    pub(crate) async fn style_set(&self, brief: StyleBrief) -> Result<(), Fail> {
-        Ok(self.current()?.store.write(move |tx| repo::set_style(tx, &brief)).await?)
     }
 
     pub(crate) fn jobs(&self) -> Result<Vec<JobView>, Fail> {

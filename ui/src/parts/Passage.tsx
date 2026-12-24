@@ -74,23 +74,15 @@ function Note({ p, close }: { p: ReaderParagraph; close: () => void }) {
 
 function Redone({ result, close }: { result: Extract<NoteOutcome, { fix: "retranslated" }>; close: () => void }) {
   const act = useAction();
-  const [toneSet, setToneSet] = useState(false);
   if (!result.changed) return <><p>{tr("iveq could not make a better version. The text is unchanged.")}</p><button onClick={close}>{tr("Close")}</button></>;
   const restore = () => act.run(async () => {
     await call("paragraph_restore", { versionId: result.previousVersion! });
     await client.invalidateQueries({ queryKey: ["chapter"] });
     close();
   });
-  const loosen = () => act.run(async () => {
-    const brief = await call("style_brief_get", {});
-    await call("style_brief_set", { brief: { ...brief, tone: `${brief.tone} Readers found earlier chapters stiff: use contractions and natural, relaxed phrasing.` } });
-    setToneSet(true);
-  });
   return (
     <>
       <p role="status">{tr("This passage has been translated again. The new text is shown above.")}</p>
-      {result.suggestTone && (toneSet ? <p className="good">{tr("Chapters from now on will sound more relaxed.")}</p>
-        : <p>{tr("Several passages felt stiff to you.")} <button className="link" onClick={() => void loosen()}>{tr("Make the remaining chapters more relaxed")}</button></p>)}
       <Problem>{act.error}</Problem>
       <div className="row"><button className="main" onClick={close}>{tr("Keep it")}</button>{result.previousVersion !== null && <button disabled={act.busy} onClick={() => void restore()}>{tr("Go back to the old version")}</button>}</div>
     </>

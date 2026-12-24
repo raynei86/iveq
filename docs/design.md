@@ -435,7 +435,6 @@ All return `Result<T, AppError>`, where `AppError = {code, message, retryable, d
 - `cost_estimate() -> {perChapter, total, low, high, assumptions}`
 
 **Context and lorebook**
-- `style_brief_get()`, `style_brief_set(brief)`
 - `lore_list({status?, type?, query?, page})`, `lore_upsert(entry, expectedRevision)`
 - `lore_review(ids, 'approve'|'reject')`, `lore_delete(id)`
 - `lore_impact(id) -> chunkIds[]`, `lore_import() -> ImportPreview?`, `lore_import_commit(previewId, approveAll)`, `lore_export() -> path?`
@@ -627,7 +626,7 @@ Output schema:
 - The job records which policy applied when it started. Switching views mid-run never changes a running job. A paused job continues under the view that is open then.
 - **Questions:** code builds them from pending lorebook entries using fixed templates, with the extractor's proposal as the best guess. At most 10 after chapter 1 and 3 per later chapter, most frequent terms first.
 - Answering approves the entry, so it is still a human decision. Unanswered questions stay pending and are used only as hints.
-- **"Something's off" notes** map to fixes: wrong name → rename; wrong speaker, confusing or too stiff → re-translate that paragraph with the note. If the same complaint recurs, the app offers a style brief change.
+- **"Something's off" notes** map to fixes: wrong name → rename; wrong speaker, confusing or too stiff → re-translate that paragraph with the note. There is no offer to change the tone of later chapters: such an instruction hardly changes the text (`docs/spikes/tone.md`).
 - **Rename everywhere** is deterministic: whole-word replacement, including possessives, in unlocked paragraphs and never inside tokens. It shows a preview, saves history and can be undone.
 - A pronoun change cannot be done by find-and-replace. The passages that mention the person are translated again when the run continues, or from an "Update the text" button once the book is finished.
 - A remark redoes one paragraph at once, even while the book is being translated. The old version can be restored, which locks it like an edit.

@@ -16,7 +16,7 @@ A blind judge (`deepseek-flash` with thinking) saw 16 pairs per comparison, each
 
 "Light and casual" showed only in a few more contractions and phrases such as "pull a stunt".
 
-**Change:** the choice is gone. New books are told to match the original's own tone, which fits every book; "modern fiction" did not fit Akutagawa. Readers can still say that a passage is too stiff, and after several such notes the app offers to relax the tone.
+**Change:** the choice is gone. New books are told to match the original's own tone, which fits every book; "modern fiction" did not fit Akutagawa. Readers can still say that a passage is too stiff, and it is translated again. (Until 0.8.2, several such notes also led to an offer to relax the tone. It added one more line of the kind tested here, so it went too.)
 
 ## Limits
 

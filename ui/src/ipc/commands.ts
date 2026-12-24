@@ -30,8 +30,6 @@ export interface Commands {
   stage_settings_set: { args: { settings: T.StageSettings }; result: null };
   cost_estimate: { args: {}; result: T.CostEstimate };
 
-  style_brief_get: { args: {}; result: T.StyleBrief };
-  style_brief_set: { args: { brief: T.StyleBrief }; result: null };
   lore_list: { args: { filter: T.LoreFilter }; result: T.LorePage };
   lore_upsert: { args: { entry: T.LoreEntry; expectedRevision: number }; result: T.LoreEntry };
   lore_review: { args: { ids: string[]; decision: "approve" | "reject" }; result: null };

@@ -38,7 +38,7 @@ def crit(a):
         i=x['paragraph_id']
         if i not in plant and i in g: notes.append((name,dict(c)[i][:160],g[i][:260],x['explanation'][:260]))
     return name,{x['paragraph_id'] for x in iss},plant,c
-V=[('spec/flash',C,'deepseek-flash',False),('spec/pro',C,'deepseek-v4-pro',False),('focused/flash',C2,'deepseek-flash',False),('focused/pro',C2,'deepseek-v4-pro',False),('focused/flash+think',C2,'deepseek-flash',True)]
+V=[('spec/flash',C,'deepseek-v4.1-flash',False),('spec/pro',C,'deepseek-v4-pro',False),('focused/flash',C2,'deepseek-v4.1-flash',False),('focused/pro',C2,'deepseek-v4-pro',False),('focused/flash+think',C2,'deepseek-v4.1-flash',True)]
 notes=[]
 R=collections.defaultdict(collections.Counter)
 with cf.ThreadPoolExecutor(24) as ex:

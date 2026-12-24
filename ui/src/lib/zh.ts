@@ -108,7 +108,6 @@ export const ZH = {
   "You chose this version yourself. Replace it with a new translation?": "这个版本是你自己选定的。要用新的译文替换吗？", "Translating again…": "正在重新翻译…", "Replace it": "替换", "Keep mine": "保留我的版本",
   "What is wrong?": "哪里有问题？", "What should change?": "需要修改什么？", "Anything to add?": "还有要补充的吗？", "optional": "可不填", "Next": "下一步", "Translate it again": "重新翻译",
   "iveq could not make a better version. The text is unchanged.": "iveq 没能给出更好的译文，文字保持不变。", "This passage has been translated again. The new text is shown above.": "这一段已重新翻译，新译文显示在上方。",
-  "Chapters from now on will sound more relaxed.": "之后的章节会更轻松自然。", "Several passages felt stiff to you.": "你觉得有好几段比较生硬。", "Make the remaining chapters more relaxed": "让其余章节更轻松自然",
   "Keep it": "保留", "Go back to the old version": "恢复旧版本",
   "Which name?": "哪个名字？", "Another name": "其他名字", "As it is written now": "现在的写法", "It should be": "应改为", "Find it in the book": "在书中查找",
   "Changed “{from}” to “{to}” in {n} passage.|Changed “{from}” to “{to}” in {n} passages.": "已在 {n} 个段落中将“{from}”改为“{to}”。",

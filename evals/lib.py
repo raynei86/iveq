@@ -5,7 +5,7 @@ HERE=os.path.dirname(os.path.abspath(__file__))
 for l in open(os.path.join(HERE,'..','.env')):
     k,v=l.strip().split('=',1); os.environ.setdefault(k,v)
 use={}; lock=threading.Lock()
-def chat(system,user,model='deepseek-flash',think=False,js=False,mx=12000,tag=''):
+def chat(system,user,model='deepseek-v4.1-flash',think=False,js=False,mx=12000,tag=''):
     b=dict(model=model,messages=[dict(role='system',content=system),dict(role='user',content=user)],max_tokens=mx,thinking=dict(type='enabled' if think else 'disabled'))
     if think: b['reasoning_effort']='low'
     if js: b['response_format']=dict(type='json_object')

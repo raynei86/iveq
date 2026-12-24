@@ -169,7 +169,7 @@ pub enum NoteOutcome {
     /// The reader picks which name and how it should be written.
     Rename { candidates: Vec<NameChoice> },
     /// Already done. `previous_version` restores the old text.
-    Retranslated { paragraph: ReaderParagraph, changed: bool, previous_version: Option<u32>, suggest_tone: bool },
+    Retranslated { paragraph: ReaderParagraph, changed: bool, previous_version: Option<u32> },
     /// The paragraph is locked by a human edit; ask before replacing it.
     NeedsUnlock { paragraph_id: String },
 }
@@ -243,8 +243,6 @@ pub const COMMANDS: &[&str] = &[
     "stage_settings_get",
     "stage_settings_set",
     "cost_estimate",
-    "style_brief_get",
-    "style_brief_set",
     "lore_list",
     "lore_upsert",
     "lore_review",

@@ -1183,15 +1183,13 @@ pub fn unfinished_job(db: &Connection) -> Result<Option<UnfinishedJob>> {
 }
 
 /// Stores what a reader reported. Returns how often this kind was reported before.
-pub fn add_note(tx: &Transaction, paragraph: &str, category: NoteCategory, body: &str) -> Result<u32> {
-    let before =
-        tx.query_row("SELECT count(*) FROM review_comments WHERE category=?1", [category.as_str()], |r| r.get(0))?;
+pub fn add_note(tx: &Transaction, paragraph: &str, category: NoteCategory, body: &str) -> Result<()> {
     tx.execute(
         "INSERT INTO review_comments(chunk_id,paragraph_id,category,body,state,created_at)
          SELECT chunk_id,id,?1,?2,'applied',?3 FROM paragraphs WHERE id=?4 AND chunk_id IS NOT NULL",
         params![category.as_str(), body, now(), paragraph],
     )?;
-    Ok(before)
+    Ok(())
 }
 
 /// Versions of one paragraph, newest first.

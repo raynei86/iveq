@@ -5,4 +5,4 @@ import type { ReaderParagraph } from "./ReaderParagraph";
 /**
  * What the app will do about a "Something's off" note.
  */
-export type NoteOutcome = { "fix": "rename", candidates: Array<NameChoice>, } | { "fix": "retranslated", paragraph: ReaderParagraph, changed: boolean, previousVersion: number | null, suggestTone: boolean, } | { "fix": "needs_unlock", paragraphId: string, };
+export type NoteOutcome = { "fix": "rename", candidates: Array<NameChoice>, } | { "fix": "retranslated", paragraph: ReaderParagraph, changed: boolean, previousVersion: number | null, } | { "fix": "needs_unlock", paragraphId: string, };

@@ -248,9 +248,6 @@ impl App {
                 "stage_settings_set" => json!(self.stage_settings_set(arg(a, "settings")?)?),
                 "cost_estimate" => json!(self.cost_estimate()?),
 
-                "style_brief_get" => json!(self.style_get()?),
-                "style_brief_set" => json!(self.style_set(arg(a, "brief")?).await?),
-
                 "series_get" => json!(self.series_get()?),
                 "series_add" => json!(self.series_add().await?),
                 "series_arrange" => json!(self.series_arrange(arg(a, "keep")?).await?),

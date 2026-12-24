@@ -7,9 +7,6 @@ use iveq_types::*;
 use std::collections::BTreeSet;
 use tokio_util::sync::CancellationToken;
 
-/// After this many "too stiff" notes the app offers a different tone.
-const TONE_HINT: u32 = 2;
-
 fn readable(p: &ParagraphRow, uncertain: bool) -> ReaderParagraph {
     ReaderParagraph {
         id: p.id.clone(),
@@ -100,15 +97,10 @@ impl App {
             Err(_) => false,
         };
         let (note, paragraph) = (said, id.clone());
-        let before = book.store.write(move |tx| repo::add_note(tx, &paragraph, category, &note)).await?;
+        book.store.write(move |tx| repo::add_note(tx, &paragraph, category, &note)).await?;
         let paragraph = self.read_paragraph(&book, &id)?;
         let changed = changed && paragraph.text != Some(plain_text(text));
-        Ok(NoteOutcome::Retranslated {
-            paragraph,
-            changed,
-            previous_version: previous_version.filter(|_| changed),
-            suggest_tone: category == NoteCategory::TooStiff && before >= TONE_HINT,
-        })
+        Ok(NoteOutcome::Retranslated { paragraph, changed, previous_version: previous_version.filter(|_| changed) })
     }
 
     pub(crate) fn questions(&self, state: Option<QuestionState>) -> Result<Vec<ReaderQuestion>, Fail> {
