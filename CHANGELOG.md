@@ -7,6 +7,8 @@ Safer books, and a few words translated again.
 - **Translate just a few words again.** In the Editor view, mark the words you don't like and choose "Translate again" (or press T). Only those words change. Without a marking it is the whole passage, and marking across several passages does them all. You can say what should change, and you see the new text next to the old one before you use it.
 - **Missing and damaged books say so.** They used to look like books you had just added. You can now bring one back from a copy you saved, or from the backup iveq makes before an update, if there is one.
 - **iveq opens only once.** Starting it again brings its window to the front. Before, a second copy could translate the same book at the same time, and you could pay twice.
+- **Footnotes are easier to add.** The button in the Editor view is now called "Add footnote", and it is also there while you edit the text. You can mark the words before or after you press it. In the saved book they are EPUB 3 footnotes, as before.
+- Fixed: marking words with the mouse could mark the wrong ones, because the page moved. Double-clicking a word for a footnote opened the text field instead.
 - Fixed: deleting a book could leave a backup of it on your computer. Backups left over from books you deleted earlier are removed the first time you start this version.
 - Fixed: Page Down, Space and the arrow keys did nothing in the Reader view until you clicked into the text.
 - After several "It sounds stiff" notes, iveq no longer offers to make the remaining chapters more relaxed. In our test, such an instruction hardly changed the text. The passage itself is still translated again.

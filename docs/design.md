@@ -772,7 +772,8 @@ Doing a whole part over is too much when one sentence or phrase is wrong. In the
 
 ### 3.20 Translator's notes
 Short explanations of wordplay, customs and references for the reader of the saved book, in English and Chinese.
-- **Only a person adds them.** iveq never writes one by itself and has no setting for it, because a reader cannot tell when a note is wrong. In the Editor view, a person marks words, chooses "Add note" and writes it.
+- **Only a person adds them.** iveq never writes one by itself and has no setting for it, because a reader cannot tell when a note is wrong. In the Editor view, a person marks words, chooses "Add footnote" and writes it. The words can be marked before or after pressing the button, or in the text field, where changes are saved first.
+- **Selecting a passage waits until the mouse is released.** It hides the buttons of the passage before, so the page moved while words were being marked, and other words ended up marked. `e2e/footnotes.mjs` marks with a real mouse for this reason.
 - "Draft with AI" asks the critic's model for a text (`draft.rs`). It goes into the empty field and nowhere else. The model may say that it knows nothing certain.
 - Notes are in `translator_notes`, tied to the words. If these occur more than once in the passage, the number goes to the first place. If an edit removes them, the note is not exported and the editor says so.
 - **Export:** a raised number (`noteref`) and a page of notes at the end (`footnote`), which many reading apps show in a small window, with links back and a line in the contents. In English the number follows the punctuation. It never stands inside another link, a contents label or a page title.

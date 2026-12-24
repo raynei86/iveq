@@ -83,7 +83,7 @@ await run(async () => {
   // A note for readers: only when asked for, about marked words.
   const noted = page.locator(".pair").nth(3);
   await noted.click({ position: { x: 5, y: 5 } });
-  await noted.getByRole("button", { name: "Add note" }).click();
+  await noted.getByRole("button", { name: "Add footnote" }).click();
   await see("Mark the words in the translation");
   const words = await noted.locator(".target > p").evaluate((p) => {
     const range = document.createRange();
@@ -97,9 +97,9 @@ await run(async () => {
   await noted.getByRole("button", { name: "Draft with AI" }).click();
   await page.waitForFunction(() => document.querySelector(".note-form textarea")?.value.startsWith("A note about"));
   if (await page.locator(".reader-note").count()) throw new Error("a draft was saved by itself");
-  await noted.getByLabel("Note for readers").fill(`“${words}”是双关语。`);
+  await noted.getByLabel("Footnote for readers").fill(`“${words}”是双关语。`);
   await shot("note-form");
-  await noted.getByRole("button", { name: "Save note" }).click();
+  await noted.getByRole("button", { name: "Save footnote" }).click();
   await noted.locator(".reader-note").getByText("双关语").waitFor();
   await shot("note");
   await button("Your books").click();

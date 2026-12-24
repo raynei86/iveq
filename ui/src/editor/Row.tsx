@@ -63,6 +63,14 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
   const addNote = () => { setWords(inText()); setMode("note"); };
   // The titles and passages without a part have nothing to be translated with.
   const canRedo = part.id !== part.chapterId && (p.translatedText !== null || part.status === "qa_failed_deterministic");
+  // Selecting a passage hides the buttons of the one before, which moves the page. While
+  // the mouse is down that would mark other words than the person means, so it waits.
+  const pressed = useRef(false);
+  const press = (e: React.MouseEvent) => {
+    if (active || e.button !== 0) return;
+    pressed.current = true;
+    window.addEventListener("mouseup", () => { pressed.current = false; select(); }, { once: true });
+  };
   const point = () => {
     if (mode === "note" && inText()) setWords(inText());
     const text = mode === "ask" && !now.waiting && marked();
@@ -70,11 +78,11 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
   };
   const classes = ["pair", p.kind, active && "active", p.issues.some((i) => i.severity === "major") && part.status !== "approved" && "flagged"].filter(Boolean).join(" ");
   return (
-    <div id={p.id} className={classes} role="group" aria-label={tr("Passage {n}", { n: p.id.split("_p")[1]! })} tabIndex={active ? 0 : -1} onFocus={() => { if (!active) select(); }} onMouseUp={point}>
+    <div id={p.id} className={classes} role="group" aria-label={tr("Passage {n}", { n: p.id.split("_p")[1]! })} tabIndex={active ? 0 : -1} onFocus={() => { if (!active && !pressed.current) select(); }} onMouseDown={press} onMouseUp={point}>
       <p className="source" lang="und"><Marked text={p.sourceText} tokens={p.tokens} /></p>
       <div className="target" lang={lang}>
-        {mode === "edit" ? <Edit book={book} p={p} close={() => setMode("read")} approve={approve} /> : (
-          <p onClick={() => { if (window.getSelection()?.isCollapsed !== false) { select(); setMode("edit"); } }}>
+        {mode === "edit" ? <Edit book={book} p={p} close={() => setMode("read")} approve={approve} note={(w) => { setWords(w); setMode("note"); }} /> : (
+          <p onClick={() => { if (mode !== "note" && window.getSelection()?.isCollapsed !== false) { select(); setMode("edit"); } }}>
             {p.translatedText === null ? <span className="hint">{part.status === "qa_failed_deterministic" ? tr("Could not be translated") : tr("Not translated yet")}</span> : <Marked text={p.translatedText} tokens={p.tokens} />}
           </p>
         )}
@@ -89,8 +97,8 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
         {p.comments.map((c) => <Comment key={c.id} c={c} p={p} />)}
         {mode === "comment" && <AddComment p={p} close={() => setMode("read")} />}
         {mode === "note" && (words
-          ? <NoteForm key={words} p={p} words={words} start="" close={() => setMode("read")} submit={(body) => call("note_add", { paragraphId: p.id, words, body })} />
-          : <div className="row small"><span className="hint" role="status">{tr("Mark the words in the translation that the note is about.")}</span><button onClick={() => setMode("read")}>{tr("Cancel")}</button></div>)}
+          ? <NoteForm p={p} words={words} start="" close={() => setMode("read")} submit={(body) => call("note_add", { paragraphId: p.id, words, body })} />
+          : <div className="row small"><span className="hint" role="status">{tr("Mark the words in the translation that the footnote is about.")}</span><button onClick={() => setMode("read")}>{tr("Cancel")}</button></div>)}
         {mode === "ask" && <Ask book={book} p={p} close={() => setMode("read")} />}
         {mode === "redo" && canRedo && <RedoForm book={book} p={p} close={() => setMode("read")} />}
         {mode !== "redo" && <Redone book={book} p={p} done={() => { if (active) setMode("read"); }} />}
@@ -101,7 +109,7 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
             {part.id !== part.chapterId && <button onClick={() => setMode("comment")}>{tr("Comment")}</button>}
             {canRedo && <button onMouseDown={(e) => e.preventDefault()} onClick={() => setMode("redo")}>{tr("Translate again")}</button>}
             <button onMouseDown={(e) => e.preventDefault()} onClick={ask}>{tr("Ask AI")}</button>
-            {p.translatedText !== null && <button onMouseDown={(e) => e.preventDefault()} onClick={addNote}>{tr("Add note")}</button>}
+            {p.translatedText !== null && <button onMouseDown={(e) => e.preventDefault()} onClick={addNote}>{tr("Add footnote")}</button>}
             <button onMouseDown={(e) => e.preventDefault()} onClick={() => find()}>{tr("Find in the book")}</button>
             <button onMouseDown={(e) => e.preventDefault()} onClick={addTerm}>{tr("Add to glossary")}</button>
             <button onClick={bookmark}>{p.bookmarked ? tr("Remove bookmark") : tr("Bookmark")}</button>
@@ -113,8 +121,8 @@ export function Row({ book, part, p, active, mode, find, addTerm, bookmark, sele
   );
 }
 
-/** Without `approve`, the text can only be saved. */
-export function Edit({ book, p, close, approve }: { book: string; p: ParagraphView; close: () => void; approve?: () => Promise<void> }) {
+/** Without `approve`, the text can only be saved. `note` goes on to a footnote. */
+export function Edit({ book, p, close, approve, note }: { book: string; p: ParagraphView; close: () => void; approve?: () => Promise<void>; note?: (words: string | null) => void }) {
   const [start] = useState(() => drafts.get(book, p.id) ?? { text: p.translatedText ?? "", revision: p.revision });
   const [text, setText] = useState(start.text);
   const [issues, setIssues] = useState<TokenIssue[]>([]);
@@ -133,7 +141,7 @@ export function Edit({ book, p, close, approve }: { book: string; p: ParagraphVi
   // Buttons and warnings below the text must not end up outside the window.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, [issues.length, conflict]);
-  const save = (then?: () => Promise<void>) => act.run(async () => {
+  const save = (then?: () => Promise<void>, leave = close) => act.run(async () => {
     if (conflict) return;
     try {
       await call("paragraph_save", { paragraphId: p.id, text, expectedRevision: base });
@@ -146,8 +154,14 @@ export function Edit({ book, p, close, approve }: { book: string; p: ParagraphVi
     drafts.drop(book, p.id);
     await then?.();
     await refresh();
-    close();
+    leave();
   });
+  // A footnote belongs to words in the saved text, so changes are saved first.
+  const footnote = () => {
+    const m = markedIn(), words = m && !m.source ? m.text : null;
+    if (text === (p.translatedText ?? "")) note!(words);
+    else void save(undefined, () => note!(words));
+  };
   const discard = () => { drafts.drop(book, p.id); close(); };
   return (
     <div className="edit" ref={box}>
@@ -169,6 +183,7 @@ export function Edit({ book, p, close, approve }: { book: string; p: ParagraphVi
       <div className="row small">
         <button className="main" disabled={act.busy || conflict || issues.length > 0} onClick={() => void save()}>{tr("Save")}</button>
         {approve && <button disabled={act.busy || conflict || issues.length > 0} onClick={() => void save(approve)}>{tr("Save and approve part")}</button>}
+        {note && p.translatedText !== null && <button disabled={act.busy || conflict || issues.length > 0} onMouseDown={(e) => e.preventDefault()} onClick={footnote}>{tr("Add footnote")}</button>}
         <button className="quiet" onClick={discard}>{tr("Discard")}</button>
       </div>
     </div>
@@ -209,10 +224,10 @@ function ReaderNote({ n, p, active }: { n: TranslatorNote; p: ParagraphView; act
   if (editing) return <NoteForm p={p} words={n.words} start={n.body} close={() => setEditing(false)} submit={(body) => call("note_change", { id: n.id, body })} />;
   return (
     <div className="remark reader-note">
-      <p><strong>{tr("Note for readers")}{currentLang() === "en" ? "." : "："}</strong> <span lang={lang}><b>{n.words}</b> {n.body}</span></p>
+      <p><strong>{tr("Footnote for readers")}{currentLang() === "en" ? "." : "："}</strong> <span lang={lang}><b>{n.words}</b> {n.body}</span></p>
       {!n.placed && <p className="note">{tr("These words are no longer in the text, so the book will not have this note.")}</p>}
       <Problem>{act.error}</Problem>
-      {active && <div className="row small"><button onClick={() => setEditing(true)}>{tr("Edit note")}</button><button disabled={act.busy} onClick={() => void act.run(async () => { await call("note_remove", { id: n.id }); await refresh(); })}>{tr("Delete note")}</button></div>}
+      {active && <div className="row small"><button onClick={() => setEditing(true)}>{tr("Edit footnote")}</button><button disabled={act.busy} onClick={() => void act.run(async () => { await call("note_remove", { id: n.id }); await refresh(); })}>{tr("Delete footnote")}</button></div>}
     </div>
   );
 }
@@ -235,12 +250,12 @@ function NoteForm({ p, words, start, submit, close }: { p: ParagraphView; words:
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && body.trim()) { e.preventDefault(); e.stopPropagation(); void save(); }
     }}>
       <p className="hint">{rich("About “{text}”", { text: <span lang={lang}>{words}</span> })}</p>
-      <label>{tr("Note for readers")}<textarea autoFocus rows={3} maxLength={2000} required lang={lang} readOnly={draft.busy} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+      <label>{tr("Footnote for readers")}<textarea autoFocus rows={3} maxLength={2000} required lang={lang} readOnly={draft.busy} value={body} onChange={(e) => setBody(e.target.value)} /></label>
       {nothing && <p className="hint" role="status">{tr("The AI has nothing certain to say about these words.")}</p>}
       {body !== "" && body !== start && !nothing && <p className="hint">{tr("Check facts before you save. Readers cannot tell when a note is wrong.")}</p>}
       <Problem>{draft.error ?? act.error}</Problem>
       <div className="row small">
-        <button className="main" disabled={act.busy || draft.busy || !body.trim()}>{tr("Save note")}</button>
+        <button className="main" disabled={act.busy || draft.busy || !body.trim()}>{tr("Save footnote")}</button>
         {body === "" && <button type="button" disabled={draft.busy} onClick={() => void suggest()}>{draft.busy ? tr("Drafting…") : tr("Draft with AI")}</button>}
         <button type="button" onClick={close}>{tr("Cancel")}</button>
       </div>
