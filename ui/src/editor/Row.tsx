@@ -20,7 +20,7 @@ const REMARKS: Record<string, Key> = {
   all_paragraphs_present: "Not translated", tokens_valid: "Damaged formatting", no_source_script_leak: "Left in the original script", length_ratio_ok: "Unusual length", names_consistent: "Name written differently",
 };
 export type Mode = "ask" | "redo" | "read" | "edit" | "comment" | "note" | "history";
-export const refresh = () => Promise.all(["rows", "tree"].map((k) => client.invalidateQueries({ queryKey: [k] })));
+export const refresh = () => Promise.all(["rows", "tree", "chapter"].map((k) => client.invalidateQueries({ queryKey: [k] })));
 const labels = (t: TokenBadge[]) => Object.fromEntries(t.map((b) => [b.token, fromApp(b.label)]));
 
 /** Stored text with its formatting shown as badges. */

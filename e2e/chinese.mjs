@@ -112,6 +112,8 @@ await run(async () => {
   await button("Cancel").click();
   await page.locator(".book").click();
   await button("Reader").click();
+  await page.locator(".passage ruby rt", { hasText: "独行侠" }).waitFor();
+  await shot("reading-above");
   await button("Save as EPUB").click();
   // A Japanese book starts with corner brackets.
   if (!await page.getByRole("radio", { name: "「你好」" }).isChecked()) throw new Error("corner brackets are not the first choice");

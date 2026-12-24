@@ -386,6 +386,47 @@ fn finished(
     write(&map, &t).map(Some)
 }
 
+/// Where readings and the numbers of notes go in a stored text. The Reader view shows
+/// them in the same places as the saved book.
+pub struct Marks<'a> {
+    /// Never overlapping, in the order they were found.
+    pub readings: Vec<(Range<usize>, &'a str)>,
+    /// Position of the number, the words and the note, in the order of the text.
+    pub notes: Vec<(usize, &'a str, &'a str)>,
+}
+
+impl<'a> Marks<'a> {
+    pub fn find(
+        text: &str,
+        map: &TokenMap,
+        lang: TargetLang,
+        readings: &'a [(String, String)],
+        notes: &'a [(String, String)],
+    ) -> Self {
+        let mut above: Vec<(Range<usize>, &str)> = Vec::new();
+        for (words, reading) in readings.iter().filter(|_| lang == TargetLang::ZhHans) {
+            let apart = |r: &Range<usize>| above.iter().all(|(o, _)| r.end <= o.start || o.end <= r.start);
+            if let Some(at) = find_words(text, words).filter(apart) {
+                above.push((at, reading));
+            }
+        }
+        let mut notes: Vec<(usize, &str, &str)> = (notes.iter())
+            .filter_map(|(words, body)| {
+                let mut at = find_words(text, words)?.end;
+                if lang == TargetLang::En {
+                    // In English the number follows the punctuation.
+                    let signs = |c: &char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '…' | '"' | '”' | '’' | ')');
+                    at += text[at..].chars().take_while(signs).map(char::len_utf8).sum::<usize>();
+                }
+                at = above.iter().find(|(r, _)| r.start < at && at <= r.end).map_or(at, |(r, _)| r.end);
+                Some((after_link(text, map, at), words.as_str(), body.as_str()))
+            })
+            .collect();
+        notes.sort_by_key(|x| x.0);
+        Self { readings: above, notes }
+    }
+}
+
 /// Puts readings above their words and the numbers of notes behind theirs. One whose
 /// words are gone or taken is left out.
 fn with_marks(
@@ -400,31 +441,15 @@ fn with_marks(
     let mut id = || free.next().expect("numbers do not run out");
     // Position, order among those at the same position, and the marker.
     let mut marks: Vec<(usize, u8, String)> = Vec::new();
-    let mut above: Vec<Range<usize>> = Vec::new();
-    for (words, reading) in p.readings.iter().filter(|_| lang == TargetLang::ZhHans) {
-        let apart = |r: &Range<usize>| above.iter().all(|o| r.end <= o.start || o.end <= r.start);
-        let Some(at) = find_words(text, words).filter(apart) else { continue };
+    let places = Marks::find(text, &p.token_map, lang, &p.readings, if may_note { &p.notes } else { &[] });
+    for (at, reading) in places.readings {
         let id = id();
         marks.push((at.start, 2, format!("[[TAG_{id}]]")));
         marks.push((at.end, 0, format!("[[/TAG_{id}]]")));
-        above.push(at);
         let close = format!("<rp>（</rp><rt>{}</rt><rp>）</rp></ruby>", esc(reading));
         map.insert(id, TokenDef::Pair { open: "<ruby>".into(), close });
     }
-    let mut places: Vec<(usize, &str, &str)> = (p.notes.iter().filter(|_| may_note))
-        .filter_map(|(words, body)| {
-            let mut at = find_words(text, words)?.end;
-            if lang == TargetLang::En {
-                // In English the number follows the punctuation.
-                let signs = |c: &char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '…' | '"' | '”' | '’' | ')');
-                at += text[at..].chars().take_while(signs).map(char::len_utf8).sum::<usize>();
-            }
-            at = above.iter().find(|r| r.start < at && at <= r.end).map_or(at, |r| r.end);
-            Some((after_link(text, &p.token_map, at), words.as_str(), body.as_str()))
-        })
-        .collect();
-    places.sort_by_key(|x| x.0);
-    for (at, words, body) in places {
+    for (at, words, body) in places.notes {
         let id = id();
         marks.push((at, 1, format!("[[TAG_{id}/]]")));
         map.insert(id, TokenDef::Void { raw: notes.mark(words, body), label: "note".into() });

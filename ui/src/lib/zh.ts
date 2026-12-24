@@ -123,7 +123,7 @@ export const ZH = {
   "Saved to {path}": "已保存到 {path}", "Show in folder": "在文件夹中显示",
   "{n} part of this book is not translated yet.|{n} parts of this book are not translated yet.": "本书还有 {n} 个部分没有翻译。",
   "You can save an unfinished draft. Those parts stay in the original language.": "你可以先保存未完成的草稿，这些部分会保留原文。", "Save a draft": "保存草稿",
-  "Add footnote": "添加译注", "Footnote for readers": "给读者的译注", "Edit footnote": "编辑译注", "Delete footnote": "删除译注", "Save footnote": "保存译注", "Draft with AI": "让 AI 起草", "Drafting…": "正在起草…",
+  "Footnote {n}": "译注 {n}", "Add footnote": "添加译注", "Footnote for readers": "给读者的译注", "Edit footnote": "编辑译注", "Delete footnote": "删除译注", "Save footnote": "保存译注", "Draft with AI": "让 AI 起草", "Drafting…": "正在起草…",
   "Mark the words in the translation that the footnote is about.": "请在译文中选中译注所说的词语。", "The AI has nothing certain to say about these words.": "关于这些词语，AI 没有把握给出说明。",
   "Check facts before you save. Readers cannot tell when a note is wrong.": "保存前请核实内容。读者无法判断译注是否有误。", "These words are no longer in the text, so the book will not have this note.": "译文中已没有这些字，因此书里不会有这条译注。",
   "Quotation marks": "引号",

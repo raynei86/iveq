@@ -71,7 +71,17 @@ await run(async () => {
   await inRow(3, "Add footnote").click();
   await write(3, "Lanterns", "From the text field.");
 
+  // The Reader view shows them too, below the passage.
   await button("Reader").click();
+  await page.locator(".reader > nav ol button").first().click();
+  await row(4).waitFor();
+  const ref = page.getByRole("button", { name: "Footnote 3", exact: true });
+  await ref.click();
+  await row(4).getByRole("note").getByText("From dragging.").waitFor();
+  await shot("reader");
+  if (await page.getByRole("note").count() !== 1) throw new Error("more than one footnote is open");
+  await ref.click();
+  if (await page.getByRole("note").count()) throw new Error("the footnote did not close");
   await call("export_run", { options: { allowDraft: false, acceptAsReader: true, layoutOverride: true, chineseQuotes: null } });
   const unzip = (file) => execFileSync("unzip", ["-p", join(dir, "saved", "novel.epub"), file]).toString();
   const text = unzip("OEBPS/chapter0001.xhtml"), notes = unzip("OEBPS/iveq-notes.xhtml");

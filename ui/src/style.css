@@ -118,6 +118,11 @@ article { max-width: calc(var(--measure, 37rem) + 5rem); margin: 0 auto; padding
 .handle { position: absolute; right: .25rem; top: .4rem; padding: .05rem .5rem; opacity: 0; }
 .passage:hover .handle, .handle:focus-visible, .selected .handle { opacity: 1; }
 @media (hover: none) { .handle { opacity: .6; } }
+.ref { font-size: .7em; line-height: 0; }
+.ref button { padding: 0 .15em; border: 0; background: none; color: var(--indigo); font-weight: 600; line-height: 1.6; }
+.ref button:hover, .ref [aria-expanded=true] { background: var(--wash); }
+.foot { display: flex; gap: .75rem; justify-content: space-between; align-items: baseline; margin: .5rem 0; padding: .3rem 0 .3rem .9rem; border-left: 2px solid var(--indigo); font-size: calc(1rem * var(--size, 1)); }
+.foot span { white-space: pre-line; overflow-wrap: anywhere; }
 .unsure { display: inline-block; width: .55rem; height: .55rem; margin-right: .5rem; border-radius: 50%; background: var(--amber); translate: 0 -.1rem; }
 aside { padding: .75rem 0 .5rem; }
 blockquote { padding-left: .9rem; border-left: 2px solid var(--line); color: var(--soft); }

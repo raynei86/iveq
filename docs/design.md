@@ -777,7 +777,7 @@ Short explanations of wordplay, customs and references for the reader of the sav
 - "Draft with AI" asks the critic's model for a text (`draft.rs`). It goes into the empty field and nowhere else. The model may say that it knows nothing certain.
 - Notes are in `translator_notes`, tied to the words. If these occur more than once in the passage, the number goes to the first place. If an edit removes them, the note is not exported and the editor says so.
 - **Export:** a raised number (`noteref`) and a page of notes at the end (`footnote`), which many reading apps show in a small window, with links back and a line in the contents. In English the number follows the punctuation. It never stands inside another link, a contents label or a page title.
-- The in-app reader does not show notes yet.
+- **Reader view:** shows readings and numbers in the same places as the saved book (`export::Marks`). Pressing a number opens the note below the passage. Numbers start again in each chapter, while the saved book counts through all pages. Notes are added in the Editor view only.
 
 ---
 

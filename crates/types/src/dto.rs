@@ -112,7 +112,12 @@ dto! {
     ReaderChapter { id: String, title: String, paragraphs: Vec<ReaderParagraph>, previous_id: Option<String>, next_id: Option<String> }
     // `after` is the paragraph it follows; without one it comes before the text.
     ReaderPicture { file: String, after: Option<String>, width: u32, height: u32 }
-    ReaderParagraph { id: String, kind: ParagraphKind, text: Option<String>, source: String, uncertain: bool, locked: bool }
+    // `parts` is the same text cut where readings and footnotes stand; empty without any.
+    ReaderParagraph { id: String, kind: ParagraphKind, text: Option<String>, parts: Vec<ReaderPart>, source: String, uncertain: bool, locked: bool }
+    // `note` follows the text of its part.
+    ReaderPart { text: String, reading: Option<String>, note: Option<ReaderFootnote> }
+    // Numbered within the chapter. The saved book counts through all of its pages.
+    ReaderFootnote { number: u32, words: String, body: String }
     ReaderQuestion { id: u32, chapter_id: String, kind: QuestionKind, term: String, source_term: String, prompt: String, example: Option<String>, options: Vec<String>, best_guess: String, state: QuestionState, answer: Option<String> }
     UncertainPassage { paragraph_id: String, chapter_id: String, text: String, reason: String }
     // A name that appears in the passage a reader is unhappy with.

@@ -1,5 +1,5 @@
 import { type Key, joined, tr } from "../lib/i18n";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { NameChoice, NoteCategory, NoteOutcome, ReaderParagraph, RenamePreview } from "../bindings";
 import { call } from "../ipc/client";
 import { client } from "../lib/state";
@@ -15,13 +15,23 @@ const REASONS: { id: NoteCategory; text: Key }[] = [
 
 export function Passage({ p, selected, select }: { p: ReaderParagraph; selected: boolean; select: () => void }) {
   const Tag = p.kind === "heading" ? "h2" : "p";
+  const [open, setOpen] = useState<number | null>(null);
+  const note = p.parts.find((x) => x.note && x.note.number === open)?.note;
   return (
     <div id={p.id} className={`passage ${p.kind}${selected ? " selected" : ""}`}>
-      <Tag>{p.uncertain && <span className="unsure" title={tr("iveq is not sure about this passage")}><span className="sr">{tr("Uncertain: ")}</span></span>}{p.text}</Tag>
+      <Tag>{p.uncertain && <span className="unsure" title={tr("iveq is not sure about this passage")}><span className="sr">{tr("Uncertain: ")}</span></span>}{p.parts.length === 0 ? p.text : p.parts.map((x, i) => (
+        <Fragment key={i}>{x.reading ? <ruby>{x.text}<rp>（</rp><rt>{x.reading}</rt><rp>）</rp></ruby> : x.text}{x.note && <Ref n={x.note.number} open={open === x.note.number} toggle={() => setOpen((o) => (o === x.note!.number ? null : x.note!.number))} />}</Fragment>
+      ))}</Tag>
+      {note && <div className="foot" role="note"><span><b>{note.words}</b> {note.body}</span><button className="quiet" onClick={() => setOpen(null)}>{tr("Close")}</button></div>}
       <button className="handle" aria-expanded={selected} aria-label={tr("Original and corrections")} title={tr("Original and corrections")} onClick={select}>⋯</button>
       {selected && <Details p={p} close={select} />}
     </div>
   );
+}
+
+/** The number of a footnote. The note opens below the passage. */
+function Ref({ n, open, toggle }: { n: number; open: boolean; toggle: () => void }) {
+  return <sup className="ref"><button aria-expanded={open} aria-label={tr("Footnote {n}", { n })} onClick={toggle}>{n}</button></sup>;
 }
 
 function Details({ p, close }: { p: ReaderParagraph; close: () => void }) {

@@ -1,17 +1,88 @@
 //! Reading, "Something's off", questions and renaming.
 
 use crate::{App, Fail, Open, PendingRename, new_id};
+use iveq_ingest::export::Marks;
 use iveq_pipeline::{Engine, Outcome, rename};
-use iveq_store::repo::{self, NewQuestion, ParagraphRow};
+use iveq_store::{
+    Store, StoreError, annotations,
+    repo::{self, NewQuestion, ParagraphRow},
+};
 use iveq_types::*;
-use std::collections::BTreeSet;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Range,
+};
 use tokio_util::sync::CancellationToken;
 
-fn readable(p: &ParagraphRow, uncertain: bool) -> ReaderParagraph {
+/// A place in the text with its reading, or with the words and text of a note.
+type Cut<'a> = (Range<usize>, Option<&'a str>, Option<(&'a str, &'a str)>);
+
+/// Readings and notes of a chapter, by passage.
+struct Beside {
+    lang: TargetLang,
+    readings: BTreeMap<String, Vec<Reading>>,
+    notes: BTreeMap<String, Vec<TranslatorNote>>,
+    /// The number of the last footnote.
+    counted: u32,
+}
+
+impl Beside {
+    fn load(store: &Store, chapter: &str) -> Result<Self, StoreError> {
+        let some = Some(chapter);
+        store.read(|db| {
+            Ok(Self {
+                lang: repo::book(db)?.target_lang,
+                readings: annotations::readings(db, some)?,
+                notes: annotations::notes(db, some)?,
+                counted: 0,
+            })
+        })
+    }
+
+    /// The translation cut where something stands above or behind it.
+    fn parts(&mut self, p: &ParagraphRow) -> Vec<ReaderPart> {
+        let Some(text) = &p.translated else { return vec![] };
+        let pairs = |r: Reading| (r.words, r.reading);
+        let readings: Vec<_> = self.readings.remove(&p.id).unwrap_or_default().into_iter().map(pairs).collect();
+        let pairs = |n: TranslatorNote| (n.words, n.body);
+        let notes: Vec<_> = self.notes.remove(&p.id).unwrap_or_default().into_iter().map(pairs).collect();
+        let marks = Marks::find(text, &p.token_map, self.lang, &readings, &notes);
+        let mut cuts: Vec<Cut> = Vec::new();
+        cuts.extend(marks.readings.into_iter().map(|(at, reading)| (at, Some(reading), None)));
+        cuts.extend(marks.notes.into_iter().map(|(at, words, body)| (at..at, None, Some((words, body)))));
+        // A number at the end of words with a reading comes after them.
+        cuts.sort_by_key(|c| (c.0.start, c.0.end));
+        let (mut parts, mut done) = (Vec::new(), 0);
+        let part = |text: &str, reading: Option<&str>, note| ReaderPart {
+            text: plain_text(text),
+            reading: reading.map(Into::into),
+            note,
+        };
+        for (at, reading, note) in cuts {
+            if reading.is_some() && done < at.start {
+                parts.push(part(&text[done..at.start], None, None));
+                done = at.start;
+            }
+            let note = note.map(|(words, body)| {
+                self.counted += 1;
+                ReaderFootnote { number: self.counted, words: words.into(), body: body.into() }
+            });
+            parts.push(part(&text[done..at.end], reading, note));
+            done = at.end;
+        }
+        if !parts.is_empty() && done < text.len() {
+            parts.push(part(&text[done..], None, None));
+        }
+        parts
+    }
+}
+
+fn readable(p: &ParagraphRow, uncertain: bool, beside: &mut Beside) -> ReaderParagraph {
     ReaderParagraph {
         id: p.id.clone(),
         kind: p.kind,
         text: p.translated.as_deref().map(plain_text),
+        parts: beside.parts(p),
         source: plain_text(&p.source_text),
         uncertain,
         locked: p.human_edited,
@@ -29,12 +100,15 @@ fn prompt_for(kind: QuestionKind, term: &str, target: TargetLang) -> String {
 
 impl App {
     fn read_paragraph(&self, book: &Open, id: &str) -> Result<ReaderParagraph, Fail> {
+        let chapter = id.split('_').next().unwrap_or_default();
         let (p, uncertain) = book.store.read(|db| Ok((repo::find_paragraph(db, id)?, repo::uncertain(db)?)))?;
-        Ok(readable(&p, uncertain.iter().any(|u| u.0 == id)))
+        let mut beside = Beside::load(&book.store, chapter)?;
+        Ok(readable(&p, uncertain.iter().any(|u| u.0 == id), &mut beside))
     }
 
     pub(crate) fn reader_chapter(&self, id: String) -> Result<ReaderChapter, Fail> {
         let book = self.current()?;
+        let mut beside = Beside::load(&book.store, &id)?;
         let (rows, uncertain, chapters) = book
             .store
             .read(|db| Ok((repo::chapter_paragraphs(db, &id)?, repo::uncertain(db)?, repo::chapter_nodes(db)?)))?;
@@ -46,7 +120,7 @@ impl App {
         Ok(ReaderChapter {
             id,
             title,
-            paragraphs: rows.iter().map(|p| readable(p, uncertain.contains(&p.id))).collect(),
+            paragraphs: rows.iter().map(|p| readable(p, uncertain.contains(&p.id), &mut beside)).collect(),
             previous_id: at.checked_sub(1).map(|i| chapters[i].id.clone()),
             next_id: chapters.get(at + 1).map(|c| c.id.clone()),
         })
