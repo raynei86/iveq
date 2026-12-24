@@ -23,7 +23,7 @@ dto! {
     // the copy iveq kept before an upgrade, given when the book can be restored.
     ProjectCard { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, done_chunks: u32, total_chunks: u32, last_opened_at: Option<String>, reading: Option<String>, problem: Option<ShelfProblem>, backup_from: Option<String>, job: Option<JobView> }
     ProjectOverview { id: String, title: String, source_lang: SourceLang, target_lang: TargetLang, source_format: SourceFormat, view: ViewMode, chapters: Vec<ChapterNode>, open_questions: u32, pending_lore: u32, resumable_job: Option<JobView>, #[ts(type = "number")] spent_micros: i64, #[ts(type = "number | null")] spending_limit_micros: Option<i64>, failed_chunks: u32, stale_chunks: u32, whole_book: bool, wait_for_off_peak: bool, translate_through: Option<u32>, place: Option<String> }
-    ChapterNode { id: String, ordinal: u32, title: Option<String>, translated_title: Option<String>, chunks: Vec<ChunkNode> }
+    ChapterNode { id: String, ordinal: u32, title: Option<String>, translated_title: Option<String>, left_out: Option<LeftOut>, chunks: Vec<ChunkNode> }
     ChunkNode { id: String, ordinal: u32, status: ChunkStatus, critic_state: CriticState, open_issues: u32, stale: bool, clean: bool }
     IngestPreview { preview_id: String, title: String, format: SourceFormat, guessed_lang: Option<SourceLang>, encoding: String, chapters: Vec<DetectedChapter>, warnings: Vec<String> }
     DetectedChapter { title: Option<String>, paragraphs: u32, characters: u32, include: bool }
@@ -113,7 +113,7 @@ dto! {
     LocalSetup { model_id: String, step: LocalStep, done: f64, total: f64, novel_hours: Option<f64>, error: Option<AppError> }
 
     // Reader view
-    ReaderChapter { id: String, title: String, paragraphs: Vec<ReaderParagraph>, previous_id: Option<String>, next_id: Option<String> }
+    ReaderChapter { id: String, title: String, left_out: Option<LeftOut>, paragraphs: Vec<ReaderParagraph>, previous_id: Option<String>, next_id: Option<String> }
     // `after` is the paragraph it follows; without one it comes before the text.
     ReaderPicture { file: String, after: Option<String>, width: u32, height: u32 }
     // `parts` is the same text cut where readings and footnotes stand; empty without any.

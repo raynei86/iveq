@@ -120,6 +120,7 @@ impl App {
         Ok(ReaderChapter {
             id,
             title,
+            left_out: c.left_out,
             paragraphs: rows.iter().map(|p| readable(p, uncertain.contains(&p.id), &mut beside)).collect(),
             previous_id: at.checked_sub(1).map(|i| chapters[i].id.clone()),
             next_id: chapters.get(at + 1).map(|c| c.id.clone()),

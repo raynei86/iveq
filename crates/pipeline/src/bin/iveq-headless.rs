@@ -57,7 +57,12 @@ async fn main() -> Result<(), AnyError> {
                 safe.then(|| std::fs::read(folder.join(p)).ok())?
             })?,
         };
-        save_new(&store, "book", (lang, into), book, &[]).await?;
+        let left_out: Vec<u32> =
+            (0..).zip(&book.chapters).filter(|(_, c)| c.left_out.is_some()).map(|(n, _)| n).collect();
+        if !left_out.is_empty() {
+            println!("{} page(s) are not part of the story and stay in the original language", left_out.len());
+        }
+        save_new(&store, "book", (lang, into), book, &left_out).await?;
         let mut earlier = vec![];
         for path in option("--earlier").iter().flat_map(|o| o.split(',')) {
             let title = Path::new(path).file_stem().unwrap_or_default().to_string_lossy();

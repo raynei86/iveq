@@ -21,7 +21,7 @@ pub enum BookError {
     NotReady(usize),
 }
 
-/// `excluded` chapters keep their place and stay in the original language.
+/// `excluded` chapters keep their place and text, and stay in the original language.
 pub async fn save_new(
     store: &Store,
     id: &str,
@@ -38,11 +38,9 @@ pub async fn save_new(
         container: book.container,
         repaired: book.repaired,
         chapters: (book.chapters.into_iter().enumerate())
-            .map(|(n, mut c)| {
-                if excluded.contains(&(n as u32)) {
-                    c.paragraphs.clear();
-                }
-                stored(c)
+            .map(|(n, c)| {
+                let why = excluded.contains(&(n as u32)).then(|| c.left_out.unwrap_or(LeftOut::Chosen));
+                repo::NewChapter { left_out: why, ..stored(c) }
             })
             .collect(),
     };
@@ -50,7 +48,11 @@ pub async fn save_new(
 }
 
 fn stored(c: Chapter) -> repo::NewChapter {
-    repo::NewChapter { title: c.title, paragraphs: c.paragraphs.into_iter().map(stored_paragraph).collect() }
+    repo::NewChapter {
+        title: c.title,
+        paragraphs: c.paragraphs.into_iter().map(stored_paragraph).collect(),
+        left_out: None,
+    }
 }
 
 fn stored_paragraph(p: Paragraph) -> repo::NewParagraph {

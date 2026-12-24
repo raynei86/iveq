@@ -23,7 +23,8 @@ async fn book(issues: Vec<NewIssue>) -> (tempfile::TempDir, Store) {
         doc_path: "a".into(),
         span: 0..1,
     };
-    let chapter = |n: std::ops::Range<usize>| NewChapter { title: None, paragraphs: n.map(paragraph).collect() };
+    let chapter =
+        |n: std::ops::Range<usize>| NewChapter { title: None, paragraphs: n.map(paragraph).collect(), left_out: None };
     let b = NewBook {
         id: "b".into(),
         title: "t".into(),

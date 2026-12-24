@@ -344,7 +344,11 @@ async fn excluded_chapters_stay_in_the_original_language() {
     t.provider("good", 0).await;
     let id = t.import(&[1, 3]).await;
     let book = t.call("project_open", json!({"projectId": id})).await;
-    assert_eq!(book["chapters"].as_array().unwrap().len(), 2);
+    let left_out: Vec<_> = book["chapters"].as_array().unwrap().iter().map(|c| &c["leftOut"]).collect();
+    assert_eq!(left_out, [&Value::Null, &json!("chosen"), &Value::Null, &json!("chosen")]);
+    let page = t.call("reader_chapter", json!({"chapterId": "ch02"})).await;
+    assert_eq!((&page["leftOut"], &page["nextId"]), (&json!("chosen"), &json!("ch03")));
+    assert_eq!(page["paragraphs"][0]["source"], "第2章　雨の夜");
     t.start().await;
     t.until_stopped().await;
     t.call("job_resume", json!({})).await;
@@ -1209,6 +1213,82 @@ impl Test {
         self.call("export_run", json!({"options": options})).await;
         iveq_ingest::book::import_epub(std::fs::read(out).unwrap()).unwrap()
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_chapters_follow_a_left_out_last_page() {
+    let t = Test::new();
+    let page = |title: &str| {
+        let lines: String =
+            (0..15).map(|p| format!("<p>黒崎は{title}の門の下で{p}度目の雨やみを待っていた。</p>")).collect();
+        format!("<h1>{title}</h1>{lines}")
+    };
+    let end = "<h1>奥付</h1><p>2015年12月1日 発行</p><p>発行者 三坂泰二</p>";
+    let pick = |name: &str, chapters: &[&str]| {
+        let path = t.dir.path().join(name);
+        std::fs::write(&path, chapters.iter().map(|c| page(c)).collect::<String>() + end).unwrap();
+        *t.desk.open.lock().unwrap() = Some(path);
+    };
+    pick("novel.html", &["第1章", "第2章"]);
+    let preview = t.call("ingest_pick_file", json!({})).await;
+    let rules = json!({"headingPattern": null, "blankLineParagraphs": null, "excludedChapters": [2]});
+    let options = json!({"title": "Rain", "sourceLang": "ja", "targetLang": "en", "chapterRules": rules});
+    let id = t.call("ingest_commit", json!({"previewId": preview["previewId"], "options": options})).await;
+    let book = t.call("project_open", json!({"projectId": id})).await;
+    assert_eq!(book["chapters"][2]["leftOut"], "copyright");
+    pick("more.html", &["第1章", "第2章", "第3章"]);
+    let p = t.call("chapters_pick", json!({})).await;
+    assert_eq!((states(&p), &p["lastChapter"]), (vec!["same", "same", "new", "new"], &json!("第2章")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pictures_between_front_pages_open_the_story() {
+    use std::io::Write;
+    let t = Test::new();
+    let body = |b: &str| format!("<html><body>{b}</body></html>").into_bytes();
+    let story = "<p>黒崎は門の下で雨やみを静かに待っていた。</p>".repeat(20);
+    let pages = [
+        body("<p>雨の本</p><p>橘 公司</p>"),
+        body("<p><img src=\"a.png\"/></p>"),
+        body("<p>無断複製を禁じます。</p>"),
+        body("<p><img src=\"b.png\"/></p>"),
+        body(&story),
+    ];
+    let path = t.dir.path().join("novel.epub");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let mut put = |name: &str, bytes: &[u8]| {
+        z.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(bytes).unwrap();
+    };
+    let items: String =
+        (0..5).map(|i| format!(r#"<item id="p{i}" href="{i}.xhtml" media-type="application/xhtml+xml"/>"#)).collect();
+    let spine: String = (0..5).map(|i| format!(r#"<itemref idref="p{i}"/>"#)).collect();
+    put("mimetype", b"application/epub+zip");
+    put("META-INF/container.xml", br#"<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>"#);
+    put("book.opf", format!(r#"<package xmlns:dc="d"><metadata><dc:title>雨の本</dc:title><dc:creator>橘 公司</dc:creator></metadata><manifest>{items}</manifest><spine>{spine}</spine></package>"#).as_bytes());
+    pages.iter().enumerate().for_each(|(i, p)| put(&format!("{i}.xhtml"), p));
+    put("a.png", &png(800, 1200));
+    put("b.png", &png(640, 480));
+    z.finish().unwrap();
+    *t.desk.open.lock().unwrap() = Some(path);
+    let preview = t.call("ingest_pick_file", json!({})).await;
+    let rules = json!({"headingPattern": null, "blankLineParagraphs": null, "excludedChapters": [0, 1]});
+    let options = json!({"title": "雨の本", "sourceLang": "ja", "targetLang": "en", "chapterRules": rules});
+    let id = t.call("ingest_commit", json!({"previewId": preview["previewId"], "options": options})).await;
+    let book = t.call("project_open", json!({"projectId": id})).await;
+    let mut seen = vec![];
+    for c in book["chapters"].as_array().unwrap() {
+        let pictures = t.call("chapter_pictures", json!({"chapterId": c["id"]})).await;
+        seen.push(
+            pictures
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| (p["width"].as_u64().unwrap(), p["after"].is_null()))
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(seen, [vec![], vec![], vec![(800, true), (640, true)]]);
 }
 
 fn states(preview: &Value) -> Vec<&str> {

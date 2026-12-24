@@ -23,7 +23,9 @@ pub(crate) struct Placed {
 fn place(open: &Open) -> Result<Vec<Placed>, Fail> {
     let ((container, repaired), rows) =
         open.store.read(|db| Ok((repo::source_files(db)?, repo::paragraph_places(db)?)))?;
-    let Some(first) = rows.first().map(|r| r.chapter.clone()) else { return Ok(vec![]) };
+    // Few people open a copyright page, so pictures around it belong to the story.
+    let first = rows.iter().find(|r| !r.left_out).or(rows.first());
+    let Some(first) = first.map(|r| r.chapter.clone()) else { return Ok(vec![]) };
     let mut by_page: HashMap<String, Vec<repo::ParagraphPlace>> = HashMap::new();
     for r in rows {
         by_page.entry(r.doc_path.clone()).or_default().push(r);
@@ -43,7 +45,7 @@ fn place(open: &Open) -> Result<Vec<Placed>, Fail> {
             let in_text = before.is_some_and(|r| p.at < r.span.end);
             out.push(Placed { chapter, after, file: p.file, in_text });
         }
-        if let Some(r) = text.last() {
+        if let Some(r) = text.last().filter(|r| !r.left_out) {
             last = Some((r.chapter.clone(), r.id.clone()));
         }
     }

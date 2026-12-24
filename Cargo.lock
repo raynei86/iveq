@@ -2122,6 +2122,7 @@ dependencies = [
  "tokio-util",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
+ "zip",
 ]
 
 [[package]]

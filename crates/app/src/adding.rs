@@ -51,8 +51,12 @@ impl App {
         let Some(path) = self.s.host.pick_open(crate::Pick::Novel).await else { return Ok(None) };
         let (adding, preview) = blocking(move || {
             let file = read_book(&path, &TextRules::default())?;
-            let (info, chapters, rows) =
-                open.store.read(|db| Ok((repo::book(db)?, repo::chapter_nodes(db)?, repo::all_paragraphs(db)?)))?;
+            let (info, mut chapters, rows) =
+                open.store.read(|db| Ok((repo::book(db)?, repo::chapter_nodes(db)?, repo::every_paragraph(db)?)))?;
+            // New chapters come after the story, not after the page that closes the book.
+            while chapters.last().is_some_and(|c| c.left_out.is_some()) {
+                chapters.pop();
+            }
             let mut have = vec![Vec::new(); chapters.len()];
             let at: std::collections::HashMap<&str, usize> =
                 chapters.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)).collect();

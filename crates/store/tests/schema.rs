@@ -67,6 +67,7 @@ fn schema_accepts_every_enum_value() {
         assert!(db.execute(sql, ["nonsense"]).is_err(), "{sql} accepts anything");
     }
     all(&db, "UPDATE projects SET source_format=?1", SourceFormat::ALL, SourceFormat::as_str);
+    all(&db, "UPDATE chapters SET left_out=?1", LeftOut::ALL, LeftOut::as_str);
     all(&db, "UPDATE chunks SET status=?1", ChunkStatus::ALL, ChunkStatus::as_str);
     all(&db, "UPDATE chunks SET critic_state=?1", CriticState::ALL, CriticState::as_str);
     all(&db, "UPDATE chunks SET approved_via=?1", ApprovedVia::ALL, ApprovedVia::as_str);

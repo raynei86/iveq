@@ -41,6 +41,8 @@ pub struct NewBook {
 pub struct NewChapter {
     pub title: Option<String>,
     pub paragraphs: Vec<NewParagraph>,
+    /// Kept to read, but not translated.
+    pub left_out: Option<LeftOut>,
 }
 
 pub struct NewParagraph {
@@ -72,8 +74,15 @@ pub fn create_book(tx: &Transaction, b: &NewBook) -> Result<()> {
 
 fn insert_chapter(tx: &Transaction, book: &str, n: u32, c: &NewChapter) -> Result<()> {
     tx.execute(
-        "INSERT INTO chapters(id,project_id,ordinal,source_title,extract_state) VALUES(?1,?2,?3,?4,?5)",
-        params![chapter_id(n), book, n, c.title, if n == 0 { "skipped" } else { "pending" }],
+        "INSERT INTO chapters(id,project_id,ordinal,source_title,extract_state,left_out) VALUES(?1,?2,?3,?4,?5,?6)",
+        params![
+            chapter_id(n),
+            book,
+            n,
+            c.title,
+            if n == 0 { "skipped" } else { "pending" },
+            c.left_out.map(LeftOut::as_str)
+        ],
     )?;
     insert_paragraphs(tx, n, 1, &c.paragraphs)
 }
@@ -221,7 +230,9 @@ pub struct ChapterRow {
 /// Story chapters in reading order, then chapter 0, whose labels can often be
 /// filled from headings that are already translated.
 pub fn chapters_to_translate(db: &Connection) -> Result<Vec<ChapterRow>> {
-    let mut q = db.prepare("SELECT id,ordinal,source_title,extract_state FROM chapters ORDER BY ordinal=0, ordinal")?;
+    let mut q = db.prepare(
+        "SELECT id,ordinal,source_title,extract_state FROM chapters WHERE left_out IS NULL ORDER BY ordinal=0, ordinal",
+    )?;
     let rows = q.query_map([], |r| {
         Ok(ChapterRow {
             id: r.get(0)?,
@@ -275,7 +286,16 @@ pub fn chapter_paragraphs(db: &Connection, chapter: &str) -> Result<Vec<Paragrap
     Ok(q.query_map([chapter], paragraph)?.collect::<rusqlite::Result<_>>()?)
 }
 
+/// The text that is translated.
 pub fn all_paragraphs(db: &Connection) -> Result<Vec<ParagraphRow>> {
+    let mut q = db.prepare(&format!(
+        "{PARAGRAPH} WHERE chapter_id NOT IN (SELECT id FROM chapters WHERE left_out IS NOT NULL)"
+    ))?;
+    Ok(q.query_map([], paragraph)?.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The same with the pages that are left out.
+pub fn every_paragraph(db: &Connection) -> Result<Vec<ParagraphRow>> {
     let mut q = db.prepare(PARAGRAPH)?;
     Ok(q.query_map([], paragraph)?.collect::<rusqlite::Result<_>>()?)
 }
@@ -1011,11 +1031,12 @@ pub fn translate_through(db: &Connection) -> Result<Option<u32>> {
     if s.whole_book {
         return Ok(None);
     }
-    let place = s.place.max(1);
     let (through, last): (u32, u32) = db.query_row(
-        "SELECT coalesce((SELECT max(ordinal) FROM (SELECT ordinal FROM chapters WHERE ordinal>?1 ORDER BY ordinal LIMIT ?2)), ?1),
-           (SELECT max(ordinal) FROM chapters)",
-        params![place, CHAPTERS_AHEAD],
+        "WITH story AS (SELECT ordinal FROM chapters WHERE ordinal>0 AND left_out IS NULL),
+           here AS (SELECT max(?1, coalesce(min(ordinal),1)) AS place FROM story)
+         SELECT coalesce((SELECT max(ordinal) FROM (SELECT ordinal FROM story WHERE ordinal>place ORDER BY ordinal LIMIT ?2)), place),
+           coalesce((SELECT max(ordinal) FROM story), 0) FROM here",
+        params![s.place, CHAPTERS_AHEAD],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     Ok((through < last).then_some(through))
@@ -1049,17 +1070,18 @@ pub struct ParagraphPlace {
     pub id: String,
     pub doc_path: String,
     pub span: Range<usize>,
+    pub left_out: bool,
 }
 
 /// Where the text of the story sits in the book's pages, in reading order.
 pub fn paragraph_places(db: &Connection) -> Result<Vec<ParagraphPlace>> {
     let mut q = db.prepare(
-        "SELECT c.id,p.id,p.doc_path,p.byte_start,p.byte_end FROM paragraphs p JOIN chapters c ON c.id=p.chapter_id
+        "SELECT c.id,p.id,p.doc_path,p.byte_start,p.byte_end,c.left_out IS NOT NULL FROM paragraphs p JOIN chapters c ON c.id=p.chapter_id
          WHERE c.ordinal>0 ORDER BY c.ordinal,p.ordinal",
     )?;
     let rows = q.query_map([], |r| {
         let span = r.get::<_, i64>(3)? as usize..r.get::<_, i64>(4)? as usize;
-        Ok(ParagraphPlace { chapter: r.get(0)?, id: r.get(1)?, doc_path: r.get(2)?, span })
+        Ok(ParagraphPlace { chapter: r.get(0)?, id: r.get(1)?, doc_path: r.get(2)?, span, left_out: r.get(5)? })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
@@ -1084,7 +1106,14 @@ pub fn pending_ahead(db: &Connection) -> Result<bool> {
 /// past the translated ones does not count, because everything up to it would be
 /// translated. Returns whether they got further.
 pub fn read_to(tx: &Transaction, chapter: &str, jump: bool) -> Result<bool> {
-    let ordinal: u32 = tx.query_row("SELECT ordinal FROM chapters WHERE id=?1", [chapter], |r| r.get(0))?;
+    let (ordinal, left_out): (u32, bool) =
+        tx.query_row("SELECT ordinal,left_out IS NOT NULL FROM chapters WHERE id=?1", [chapter], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+    // Somebody may look at the last page of a book long before they get there.
+    if left_out {
+        return Ok(false);
+    }
     let mut s = settings(tx)?;
     let near = translate_through(tx)?.is_none_or(|t| ordinal <= t);
     if ordinal <= s.place.max(1) || !(jump || near || !chapter_pending(tx, chapter)?) {
@@ -1140,10 +1169,11 @@ pub fn chapter_tree(db: &Connection) -> Result<Vec<ChapterNode>> {
         node.clean = clean.contains(&node.id);
         chunks.entry(chapter).or_default().push(node);
     }
-    // Excluded chapters have no paragraphs and are not shown.
+    // Before version 8, chapters that a person excluded kept no text. They are not shown.
     let mut q = db.prepare(
         "SELECT id,ordinal,source_title,
-           (SELECT translated_text FROM paragraphs p WHERE p.chapter_id=c.id AND kind='heading' ORDER BY ordinal LIMIT 1)
+           (SELECT translated_text FROM paragraphs p WHERE p.chapter_id=c.id AND kind='heading' ORDER BY ordinal LIMIT 1),
+           left_out
          FROM chapters c WHERE EXISTS(SELECT 1 FROM paragraphs p WHERE p.chapter_id=c.id) ORDER BY ordinal",
     )?;
     let rows = q.query_map([], |r| {
@@ -1154,6 +1184,7 @@ pub fn chapter_tree(db: &Connection) -> Result<Vec<ChapterNode>> {
             ordinal: r.get(1)?,
             title: r.get(2)?,
             translated_title: r.get::<_, Option<String>>(3)?.map(|t| plain_text(&t)),
+            left_out: r.get::<_, Option<String>>(4)?.map(|l| parse(&l)).transpose()?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

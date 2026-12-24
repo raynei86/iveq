@@ -1,6 +1,6 @@
 //! The whole pipeline against a stand-in provider.
 
-use iveq_ingest::book::import_html;
+use iveq_ingest::{book::import_html, epub::Epub};
 use iveq_llm::client::{ChatReply, ChatRequest, LlmError};
 use iveq_pipeline::{
     Engine, Outcome, Settings, StageModel,
@@ -27,6 +27,16 @@ struct Book {
 type Hook = fn(&ChatRequest, usize) -> Option<Result<ChatReply, LlmError>>;
 
 async fn book(chapters: usize, paragraphs: usize, imperfect: bool, hook: Option<Hook>) -> Book {
+    book_without(&[], chapters, paragraphs, imperfect, hook).await
+}
+
+async fn book_without(
+    excluded: &[u32],
+    chapters: usize,
+    paragraphs: usize,
+    imperfect: bool,
+    hook: Option<Hook>,
+) -> Book {
     let mut html = String::from("<html><head><title>雨の本</title></head><body>");
     for c in 1..=chapters {
         html += &format!("<h1>第{c}章　雨の夜</h1>");
@@ -44,7 +54,7 @@ async fn book(chapters: usize, paragraphs: usize, imperfect: bool, hook: Option<
         "b",
         (SourceLang::Ja, TargetLang::En),
         import_html(html.into_bytes(), "b", &|_| None).unwrap(),
-        &[],
+        excluded,
     )
     .await
     .unwrap();
@@ -181,6 +191,47 @@ async fn pauses_once_for_questions_then_continues() {
     assert_eq!((l.status, l.pronouns.as_deref()), (LoreStatus::Approved, Some("she/her")));
     assert_eq!(b.run().await, DONE);
     assert_eq!(b.count("SELECT count(*) FROM jobs"), 1, "the paused job continues");
+}
+
+#[tokio::test]
+async fn left_out_pages_are_never_sent() {
+    let mut b = book_without(&[1, 4], 4, 20, false, None).await;
+    b.settings.pause_after_first_chapter = true;
+    // The first chapter that is translated is the one to ask about.
+    assert_eq!(b.run().await, Outcome::Paused(PauseReason::QuestionsAfterChapterOne, None));
+    assert_eq!(b.count("SELECT count(*) FROM chapters WHERE extract_state='done'"), 1);
+    assert_eq!(b.run().await, DONE);
+    let sent = b.mock.seen.lock().unwrap().iter().map(|r| r.user.clone()).collect::<String>();
+    assert!(sent.contains("第2") && sent.contains("第3"));
+    assert!(!sent.contains("第1の門") && !sent.contains("第4の門"));
+    let of = |c: &str| b.paragraphs().iter().filter(|p| p.id.starts_with(c)).count();
+    assert_eq!((of("ch01"), of("ch02"), of("ch04")), (0, 22, 0));
+    assert_eq!(b.count("SELECT count(*) FROM chunks WHERE chapter_id IN ('ch01','ch04')"), 0);
+
+    // The pages are still there to read, and stay as they are in the saved book.
+    let all = b.store.read(repo::every_paragraph).unwrap();
+    let page = |c: &str| all.iter().find(|p| p.id.starts_with(c)).unwrap().doc_path.clone();
+    let before = b.store.read(repo::source_files).unwrap().0;
+    let after = export_book(&b.store, ExportMode::AcceptAsReader, false, None).await.unwrap();
+    let read = |book: &[u8], page: &str| Epub::open(book.to_vec()).unwrap().read(page).unwrap().unwrap();
+    for c in ["ch01", "ch04"] {
+        assert!(read(&before, &page(c)) == read(&after, &page(c)), "{c} changed");
+    }
+    assert!(read(&before, &page("ch02")) != read(&after, &page("ch02")));
+}
+
+#[tokio::test]
+async fn reading_a_left_out_page_translates_nothing_more() {
+    let b = book_without(&[1, 8], 8, 2, false, None).await;
+    let through = || b.store.read(repo::translate_through).unwrap();
+    assert_eq!(through(), Some(4), "the first chapter of the story and two more");
+    for jump in [false, true] {
+        assert!(!b.store.write(move |tx| repo::read_to(tx, "ch08", jump)).await.unwrap());
+        assert_eq!(through(), Some(4));
+    }
+    // The last chapter of the story ends the translation, not the page after it.
+    assert!(b.store.write(|tx| repo::read_to(tx, "ch05", true)).await.unwrap());
+    assert_eq!(through(), None);
 }
 
 #[tokio::test]
