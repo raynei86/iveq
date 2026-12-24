@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 const packages = {
   "windows-x86_64-nsis": "iveq_1.2.3_x64-setup.exe",
@@ -13,8 +13,12 @@ const packages = {
   "darwin-aarch64-app": "iveq_1.2.3_aarch64.app.tar.gz",
 };
 
+const made = [];
+after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
 function release(change = (f) => f) {
   const dir = mkdtempSync(join(tmpdir(), "iveq-release-"));
+  made.push(dir);
   for (const name of Object.values(packages)) {
     writeFileSync(join(dir, name), "package");
     writeFileSync(join(dir, `${name}.sig`), `signature of ${name}\n`);

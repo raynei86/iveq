@@ -34,6 +34,7 @@ Not included: silent or background updates, a beta channel, operating system cod
 - `tauri-plugin-updater`, called from Rust only, so the page gets no new permissions. `crates/app` reaches it through `Host`, because `crates/*` do not depend on Tauri.
 - The existing daily check stays as it is. The updater reads `latest.json` from the latest release only when the button is pressed.
 - Before installing, everything is saved and closed as on quitting. On Windows the installer ends the app itself, so this happens first.
+- An `.rpm` is installed by iveq with `dnf` or `zypper`, not by the plugin. Found in testing: RPM 6 refuses a package without an RPM signature when `rpm` installs it.
 - `latest.json` has its own entry for each package (`linux-x86_64-deb`, `linux-x86_64-rpm`, and so on).
 
 ## Signing and releasing
