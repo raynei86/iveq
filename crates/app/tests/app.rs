@@ -1312,7 +1312,7 @@ async fn new_chapters_follow_a_left_out_last_page() {
     assert_eq!(book["chapters"][2]["leftOut"], "copyright");
     pick("more.html", &["第1章", "第2章", "第3章"]);
     let p = t.call("chapters_pick", json!({})).await;
-    assert_eq!((states(&p), &p["lastChapter"]), (vec!["same", "same", "new", "new"], &json!("第2章")));
+    assert_eq!((states(&p), &p["lastChapter"]), (vec!["same", "same", "new", "same"], &json!("第2章")));
 }
 
 #[tokio::test(flavor = "multi_thread")]

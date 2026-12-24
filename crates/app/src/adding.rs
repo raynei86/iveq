@@ -53,10 +53,6 @@ impl App {
             let file = read_book(&path, &TextRules::default())?;
             let (info, mut chapters, rows) =
                 open.store.read(|db| Ok((repo::book(db)?, repo::chapter_nodes(db)?, repo::every_paragraph(db)?)))?;
-            // New chapters come after the story, not after the page that closes the book.
-            while chapters.last().is_some_and(|c| c.left_out.is_some()) {
-                chapters.pop();
-            }
             let mut have = vec![Vec::new(); chapters.len()];
             let at: std::collections::HashMap<&str, usize> =
                 chapters.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)).collect();
@@ -65,7 +61,18 @@ impl App {
                     have[*i].push(plain_text(&p.source_text));
                 }
             }
-            let known = compare(&have, &file.chapters[1..].iter().map(plain).collect::<Vec<_>>());
+            // New chapters come after the story, not after the pages that close the book.
+            let story = chapters.iter().rposition(|c| c.left_out.is_none()).map_or(0, |i| i + 1);
+            let texts: Vec<_> = file.chapters[1..].iter().map(plain).collect();
+            let mut known = compare(&have[..story], &texts);
+            let squeeze = |c: &[String]| c.concat().split_whitespace().collect::<String>();
+            let closing: Vec<String> = have[story..].iter().map(|c| squeeze(c)).collect();
+            for (k, text) in known.iter_mut().zip(&texts).filter(|(k, _)| matches!(k, Known::New | Known::Unplaced)) {
+                if let Some(i) = closing.iter().position(|c| *c == squeeze(text)) {
+                    *k = Known::Same(story + i);
+                }
+            }
+            chapters.truncate(story);
             let mut warnings = file.warnings.clone();
             if let Some(l) = file.guessed_lang.filter(|l| *l != info.source_lang) {
                 let (new, old) = (language(l), language(info.source_lang));
