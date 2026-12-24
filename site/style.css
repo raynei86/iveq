@@ -52,7 +52,7 @@ h1 { font-size: clamp(2.3rem, 5.5vw, 3.8rem); max-width: 12em; }
 article, section { padding-top: 6.5rem; }
 article > p + p, section > p + p { margin-top: 1.1rem; }
 blockquote { margin-block: 2.8rem; text-align: center; }
-.source { font: 1rem/2 var(--ja); color: var(--soft); }
+.source { font: 1rem/2 var(--ja); color: var(--soft); text-wrap: balance; }
 .proof { margin-top: .6rem; font-size: clamp(1.6rem, 4.5vw, 2.2rem); line-height: 1.6; text-wrap: balance; }
 rt { font: .45em var(--ui); color: var(--soft); }
 .source rt { font: .6em var(--ja); }
