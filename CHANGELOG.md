@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Approve a part where you finish reading it.** In the Editor view, the "Approve" button is now also at the end of each part.
+
 ## 0.8.2 - 2026-12-23
 
 Safer books, and a few words translated again.

@@ -1,4 +1,4 @@
-import { tr } from "../lib/i18n";
+import { joined, tr } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import type { ChapterNode, ChunkView } from "../bindings";
 import { call } from "../ipc/client";
@@ -100,6 +100,8 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, onPart, 
     if (run) { e.preventDefault(); run(); }
   };
 
+  const approval = (k: ChunkView) => canApprove(k) && <button className={k.status === "approved" ? "" : "main"} disabled={act.busy || retrying.includes(k.id)} onClick={() => void act.run(() => approve(k))}>{k.status === "approved" ? tr("Take back approval") : tr("Approve")}</button>;
+
   if (q.error) return <Problem>{explain(q.error)}</Problem>;
   if (!parts) return null;
   return (
@@ -114,7 +116,7 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, onPart, 
             {k.criticState === "error" && k.status === "translated" && <span className="note">{tr("The meaning was not checked")}</span>}
             <span className="grow" />
             {(canApprove(k) || k.status === "qa_failed_deterministic") && <button disabled={retrying.length > 0} onClick={() => retry([k.id])}>{tr("Translate again")}</button>}
-            {canApprove(k) && <button className={k.status === "approved" ? "" : "main"} disabled={act.busy || retrying.includes(k.id)} onClick={() => void act.run(() => approve(k))}>{k.status === "approved" ? tr("Take back approval") : tr("Approve")}</button>}
+            {approval(k)}
           </header>
           {k.paragraphs.map((p) => (
             <Row key={p.id} book={book} part={k} p={p} active={p.id === current} mode={p.id === current ? mode : "read"}
@@ -125,6 +127,8 @@ export function Chapter({ book, chapter, target, visit, tree, retrying, onPart, 
               setMode={(m) => { setMode(m); if (m === "read") requestAnimationFrame(() => document.getElementById(p.id)?.focus({ preventScroll: true })); }}
               approve={async () => { if (k.status !== "approved") await approve({ ...k, status: "translated" }); }} />
           ))}
+          {/* Again at the end, where the person is after reading the part. */}
+          {canApprove(k) && <div className="part-end"><span className="hint">{joined([tr("Part {n}", { n: i + 1 }), k.status === "approved" && tr(STATUS[k.status])])}</span>{approval(k)}</div>}
         </section>
       ))}
       <footer className="turn"><button onClick={() => turn(-1)}>{tr("Previous chapter")}</button><button onClick={next}>{tr("Next problem")}</button><button onClick={() => turn(1)}>{tr("Next chapter")}</button></footer>

@@ -396,6 +396,14 @@ await run(async () => {
   const left = (await parts()).filter((k) => k.status !== "approved");
   if (left.length) throw new Error(`not approved: ${JSON.stringify(left)}`);
   await see("Every part is approved.");
+
+  // The same button is at the end of a part, where reading it ends.
+  const end = page.locator(".part-end").last();
+  await end.getByRole("button", { name: "Take back approval" }).click();
+  await see(/^\d+ of \d+ parts approved/);
+  await shot("approve-at-the-end");
+  await end.getByRole("button", { name: "Approve", exact: true }).click();
+  await see("Every part is approved.");
   await press("Save as EPUB");
   await press("Save the book");
   await see("Saved to");

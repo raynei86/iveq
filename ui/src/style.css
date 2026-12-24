@@ -164,6 +164,7 @@ mark { background: var(--wash); color: inherit; padding: 0 .15em; border-radius:
 .workspace { max-width: 84rem; margin: 0 auto; padding: 0 1.25rem 5rem; }
 .part > header { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; padding: 1.5rem 0 .6rem; border-bottom: 1px solid var(--line); }
 .part > header h2 { font-size: 1.05rem; }
+.part-end { display: flex; justify-content: flex-end; align-items: center; gap: .9rem; padding: .8rem 0 1.2rem; }
 .state { font-size: .875rem; color: var(--soft); }
 .approved .state { color: var(--green); }
 .qa_flagged_llm .state, .qa_failed_deterministic .state { color: var(--amber); }
