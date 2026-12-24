@@ -15,7 +15,10 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-22.04, macos-latest]
     runs-on: ${{ matrix.os }}
-    env: { RUSTUP_TOOLCHAIN: 1.95.0 }
+    env:
+      RUSTUP_TOOLCHAIN: 1.95.0
+      # Debug information makes the caches so large that GitHub throws some away.
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -46,9 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
-  # What people download. Each package is started once, as they would get it.
+  # What people download. The Linux and Mac ones are started once, as people would get them.
+  # Built beside the tests to save time: release only if the whole run has passed.
   packages:
-    needs: test
     strategy:
       fail-fast: false
       matrix:
