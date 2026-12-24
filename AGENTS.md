@@ -4,12 +4,16 @@ Setup and everyday commands are in [README.md](README.md).
 
 ## Commits
 
-[Conventional Commits](https://www.conventionalcommits.org) with a scope: `feat(ingest): split line-break paragraphs`. Scopes match the code: `types`, `ingest`, `store`, `llm`, `pipeline`, `local`, `app` (crates/app and src-tauri), `ui`, `ci`, `docs`, `repo`. One logical change per commit, with tests in the same commit.
+[Conventional Commits](https://www.conventionalcommits.org) with a scope: `feat(ingest): split line-break paragraphs`. Scopes match the code: `types`, `ingest`, `store`, `llm`, `pipeline`, `local`, `app` (crates/app and src-tauri), `ui`, `site`, `ci`, `docs`, `repo`. One logical change per commit, with tests in the same commit.
 
 ## Checking the UI
 
 - `pnpm test:e2e` runs the journeys in `e2e`, a few at once (`IVEQ_JOBS=1` for one at a time). They drive the real UI and app core in Chromium with a stand-in provider, from an empty shelf to an EPUB, in both views and for a book that continues a series. A new journey needs a port of its own.
 - `IVEQ_SELFTEST=1` makes the desktop app check its own window, print the result and exit. `IVEQ_DATA` chooses another data folder.
+
+## The website
+
+`site` is the landing page at https://raynei86.github.io/iveq/, in English and Chinese; keep the two pages saying the same. `node site/build.mjs` puts it together in `target/site`. The workflow in `.github/workflows/pages.yml` publishes it when `site` or the pictures change on `master`, and after each release to update the download links.
 
 ## Checking exported books
 

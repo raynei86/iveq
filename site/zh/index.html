@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iveq：用中文读日文、韩文小说</title>
+<meta name="description" content="免费的桌面软件，用 AI 模型翻译整本小说，并保存为 EPUB。">
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="../style.css">
+<script src="../main.js" defer></script>
+</head>
+<body>
+<header class="cover">
+  <div class="wrap">
+    <nav>
+      <a class="name" href="./"><img src="../icon.png" width="32" height="32" alt="">iveq</a>
+      <a href="../" lang="en" hreflang="en">English</a>
+      <a href="https://github.com/raynei86/iveq">GitHub</a>
+    </nav>
+    <div class="hero">
+      <h1>用自己的语言，读日文、中文和韩文小说。</h1>
+      <p>iveq 是一款桌面软件，用 AI 模型翻译整本小说，让各章的译名保持一致，译好后可保存为 EPUB。</p>
+      <div class="actions">
+        <a class="button" id="main-download" href="#download" data-windows="下载 Windows 版" data-mac="下载 Mac 版（试验版）" data-linux="下载 Linux 版" data-phone="仅支持电脑">下载 iveq</a>
+        <small>免费开源，支持 Windows、Linux 和 Mac。</small>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <figure class="sample">
+    <div class="spread">
+      <div class="original" lang="ja">
+        <div class="vertical">
+        <p>自分は透き徹るほど深く見えるこの黒眼の色沢を眺めて、これでも死ぬのかと思った。それで、ねんごろに枕の傍へ口を付けて、死ぬんじゃなかろうね、大丈夫だろうね、とまた聞き返した。すると女は黒い眼を眠そうに睜たまま、やっぱり静かな声で、でも、死ぬんですもの、仕方がないわと云った。</p>
+        <p class="chosen">じゃ、私の顔が見えるかいと一心に聞くと、見えるかいって、そら、そこに、写ってるじゃありませんかと、にこりと笑って見せた。自分は黙って、顔を枕から離した。腕組をしながら、どうしても死ぬのかなと思った。</p>
+        <p>しばらくして、女がまたこう云った。</p>
+        </div>
+      </div>
+      <div class="translation">
+      <button type="button" aria-pressed="false"><span lang="zh-Hans">我望着这黑眼珠里清澈见底的光泽，心想，这样也要死吗？于是凑近枕边，柔声再问：“不会死吧？不要紧吧？”女人睡意朦胧地睁着黑眼睛，依旧用平静的声音说：“可是，要死的呀，没办法的。”</span><span class="under" lang="ja">自分は透き徹るほど深く見えるこの黒眼の色沢を眺めて、これでも死ぬのかと思った。それで、ねんごろに枕の傍へ口を付けて、死ぬんじゃなかろうね、大丈夫だろうね、とまた聞き返した。すると女は黒い眼を眠そうに睜たまま、やっぱり静かな声で、でも、死ぬんですもの、仕方がないわと云った。</span></button>
+      <button type="button" aria-pressed="true"><span lang="zh-Hans">那我问你，你看得见我的脸吗？我全神贯注地问。看得见吗？她说着，笑吟吟地——你看，不是映在那里吗？我默默地把脸从枕边移开。抱着胳膊，心想，她当真要死吗？</span><span class="under" lang="ja">じゃ、私の顔が見えるかいと一心に聞くと、見えるかいって、そら、そこに、写ってるじゃありませんかと、にこりと笑って見せた。自分は黙って、顔を枕から離した。腕組をしながら、どうしても死ぬのかなと思った。</span></button>
+      <button type="button" aria-pressed="false"><span lang="zh-Hans">过了一会儿，女人又这样说道。</span><span class="under" lang="ja">しばらくして、女がまたこう云った。</span></button>
+      </div>
+    </div>
+    <figcaption>点一段译文，就能对照原文。节选自夏目漱石《梦十夜》（公版作品，原文来自<a href="https://www.aozora.gr.jp/cards/000148/card799.html">青空文库</a>）。由 iveq 使用 DeepSeek 翻译，未经修改。</figcaption>
+  </figure>
+
+  <section>
+    <h2>为读完一整本书而做</h2>
+    <p>打开 EPUB、TXT 或 HTML 文件即可开始阅读，iveq 会提前译好后面的章节。日文、韩文和中文可以译成英文，日文和韩文也可以译成简体中文。不支持带 DRM 保护的书。</p>
+    <div class="shot">
+      <div class="words"><h3>译名只需确认一次</h3><p>第一章译完后，iveq 会问你几个人名和术语怎么译，之后就自己译下去。续读系列作品时，添加前几卷的中文版，iveq 会沿用其中的译名、文风和剧情信息。</p></div>
+      <img src="../images/zh-questions.png" width="2200" height="1520" loading="lazy" alt="询问人名和术语译法的问题列表">
+    </div>
+    <div class="shot">
+      <div class="words"><h3>不满意的地方可以改</h3><p>编辑模式中原文和译文左右对照，可能有误之处会附上说明和修改建议。你还可以就某一段向 AI 提问、整理术语表、添加译注。</p></div>
+      <img src="../images/zh-editor.png" width="2200" height="1520" loading="lazy" alt="编辑模式：原文和译文左右对照，正在修改其中一段">
+    </div>
+  </section>
+
+  <section>
+    <h2>翻译过程</h2>
+    <ol class="steps">
+      <li>把书分成章节和小段，并保护好原有格式。</li>
+      <li>按顺序逐段翻译，同时参考术语表、前情摘要和上文。</li>
+      <li>检查有没有漏译、格式损坏和译名错误；再让 AI 对照原文复查一遍（可以关闭）。能改的直接改好，拿不准的标出来给你看。</li>
+      <li>译文放回原书，插图和链接都在原处。</li>
+    </ol>
+    <p>译文仍会有错，也不是每处错误都能查出来。目前的测试主要是用 DeepSeek 翻译日文小说。已知问题见<a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">更新日志</a>（英文）。</p>
+  </section>
+
+  <section>
+    <h2>选择 AI 模型</h2>
+    <p>iveq 本身免费，但翻译需要 AI 模型。第一次翻译时，从下面两种里选一种。</p>
+    <div class="scroll"><table>
+      <thead><tr><th>模型在哪里运行</th><th>费用</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><th>在线服务：OpenCode、DeepSeek，或其他兼容 OpenAI API 的服务</th><td>按服务商的价格付费</td><td>需要自己的 API 密钥。比大多数电脑本地运行更快、译得更好。</td></tr>
+        <tr><th>本地（你的电脑上）</th><td>免费</td><td>iveq 会按你的硬件推荐 Gemma 4 模型，并自动下载、运行。也可以用自己的 .gguf 文件或 Ollama。</td></tr>
+      </tbody>
+    </table></div>
+    <p>费用参考：一部 29.3 万字的日文作品，用 DeepSeek 翻译需一到两个小时，非高峰时段花费 1.22 美元，高峰时段 2.79 美元（<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">详情</a>，英文）。</p>
+  </section>
+
+  <section id="download">
+    <h2>下载</h2>
+    <ul class="downloads">
+      <li><strong>Windows</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="exe">安装程序（.exe）</a></span></li>
+      <li><strong>Linux (x86-64)</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="rpm">.rpm（Fedora、openSUSE）</a><br><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="deb">.deb（Debian、Ubuntu）</a><br><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="appimage">.AppImage（其他发行版）</a></span></li>
+      <li><strong>Mac（试验版）</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="dmg">.dmg（Apple 芯片，macOS 13 或更高版本）</a><br>测试远少于 Windows 和 Linux 版，还没有人用它译完过一整本书。</span></li>
+    </ul>
+    <p>也可以查看<a href="https://github.com/raynei86/iveq/releases/latest">最新版本的全部文件</a>。Intel 芯片的 Mac 需要<a href="https://github.com/raynei86/iveq#build-from-source">从源码构建</a>。</p>
+    <h3 style="margin-top:2rem">第一次打开时</h3>
+    <p>iveq 没有购买开发者签名证书，系统可能会弹出警告。</p>
+    <details><summary>Windows 提示发布者未知</summary><p>点“更多信息”，再点“仍要运行”。</p></details>
+    <details><summary>Mac 不让打开 iveq</summary><p>打开“系统设置”→“隐私与安全性”，找到关于 iveq 的提示，点“仍要打开”。更新后可能需要再操作一次。</p></details>
+    <details><summary>AppImage 打不开</summary><p>在文件属性中允许执行，或运行 chmod +x。</p></details>
+  </section>
+
+  <section>
+    <h2>书留在你自己手里</h2>
+    <p>书保存在你的电脑上。使用在线服务时，待翻译的文字只会发给该服务。iveq 每天向 GitHub 查询一次有没有新版本，查询不包含你或书的任何信息。API 密钥保存在系统的密码管理器中，也可以选择只保留到关闭 iveq 为止。</p>
+  </section>
+
+  <footer><a href="https://github.com/raynei86/iveq">源代码</a>、<a href="https://github.com/raynei86/iveq/issues">反馈问题</a>、<a href="https://github.com/raynei86/iveq/blob/master/LICENSE">MIT 许可证</a>。请尊重所译书籍的版权。</footer>
+</main>
+</body>
+</html>

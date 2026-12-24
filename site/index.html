@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iveq: read Japanese, Chinese and Korean novels in your own language</title>
+<meta name="description" content="A free desktop app that translates whole novels with an AI model and saves them as EPUBs.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+<header class="cover">
+  <div class="wrap">
+    <nav>
+      <a class="name" href="./"><img src="icon.png" width="32" height="32" alt="">iveq</a>
+      <a href="zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+      <a href="https://github.com/raynei86/iveq">GitHub</a>
+    </nav>
+    <div class="hero">
+      <h1>Read Japanese, Chinese and Korean novels in your own language.</h1>
+      <p>iveq is a desktop app that translates a whole novel with an AI model, keeps names the same from chapter to chapter, and saves it as an EPUB.</p>
+      <div class="actions">
+        <a class="button" id="main-download" href="#download" data-windows="Download for Windows" data-mac="Download for Mac (experimental)" data-linux="Download for Linux" data-phone="For computers only">Download iveq</a>
+        <small>Free and open source. Windows, Linux and Mac.</small>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <figure class="sample">
+    <div class="spread">
+      <div class="original" lang="ja">
+        <div class="vertical">
+        <p>自分は透き徹るほど深く見えるこの黒眼の色沢を眺めて、これでも死ぬのかと思った。それで、ねんごろに枕の傍へ口を付けて、死ぬんじゃなかろうね、大丈夫だろうね、とまた聞き返した。すると女は黒い眼を眠そうに睜たまま、やっぱり静かな声で、でも、死ぬんですもの、仕方がないわと云った。</p>
+        <p class="chosen">じゃ、私の顔が見えるかいと一心に聞くと、見えるかいって、そら、そこに、写ってるじゃありませんかと、にこりと笑って見せた。自分は黙って、顔を枕から離した。腕組をしながら、どうしても死ぬのかなと思った。</p>
+        <p>しばらくして、女がまたこう云った。</p>
+        </div>
+      </div>
+      <div class="translation">
+      <button type="button" aria-pressed="false"><span lang="en">Gazing at that sheen in her black eyes, which seemed to go down immensely deep, I wondered whether she could really die. So I leaned close to the pillow and asked again affectionately, "You're not going to die, are you? You'll be all right, won't you?" At that, keeping her black eyes open sleepily, she replied in the same quiet voice, "But I am going to die. There's nothing I can do about it."</span><span class="under" lang="ja">自分は透き徹るほど深く見えるこの黒眼の色沢を眺めて、これでも死ぬのかと思った。それで、ねんごろに枕の傍へ口を付けて、死ぬんじゃなかろうね、大丈夫だろうね、とまた聞き返した。すると女は黒い眼を眠そうに睜たまま、やっぱり静かな声で、でも、死ぬんですもの、仕方がないわと云った。</span></button>
+      <button type="button" aria-pressed="true"><span lang="en">When I asked intently, "Then can you see my face?" she smiled and said, "Can I see it? Why, it's right there, reflected, isn't it?" I said nothing and drew my face back from the pillow. With my arms still folded, I wondered whether she really was going to die.</span><span class="under" lang="ja">じゃ、私の顔が見えるかいと一心に聞くと、見えるかいって、そら、そこに、写ってるじゃありませんかと、にこりと笑って見せた。自分は黙って、顔を枕から離した。腕組をしながら、どうしても死ぬのかなと思った。</span></button>
+      <button type="button" aria-pressed="false"><span lang="en">After a while, she spoke again.</span><span class="under" lang="ja">しばらくして、女がまたこう云った。</span></button>
+      </div>
+    </div>
+    <figcaption>Choose a passage to see its original. From Natsume Sōseki's <i>Ten Nights of Dreams</i> (public domain, text from <a href="https://www.aozora.gr.jp/cards/000148/card799.html">Aozora Bunko</a>), translated by iveq with DeepSeek and not edited.</figcaption>
+  </figure>
+
+  <section>
+    <h2>Made for reading a whole book</h2>
+    <p>Open an EPUB, TXT or HTML file and start reading while iveq translates the chapters ahead of you. Japanese, Korean and Chinese go into English; Japanese and Korean also go into Simplified Chinese. DRM-protected books are not supported.</p>
+    <div class="shot">
+      <div class="words"><h3>It asks about names once</h3><p>After the first chapter, iveq asks how a few names and terms should be written, then carries on by itself. For a series, add the earlier volumes and it picks up their names, voice and story.</p></div>
+      <img src="images/questions.png" width="2200" height="1520" loading="lazy" alt="A list of questions about how names and terms should be written in English">
+    </div>
+    <div class="shot">
+      <div class="words"><h3>Fix what you don't like</h3><p>The Editor puts original and translation side by side, explains likely mistakes and suggests corrections. You can also ask the AI about a passage, keep a glossary and add translator's notes.</p></div>
+      <img src="images/editor.png" width="2480" height="1714" loading="lazy" alt="The Editor view, with a mistake explained and a correction suggested">
+    </div>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li>Your book is split into chapters and parts, and its formatting is protected.</li>
+      <li>Each part is translated in order, with the glossary, a summary of the story so far and the text just before it.</li>
+      <li>iveq looks for missing text, broken formatting and wrong names. A second AI pass, which you can turn off, compares the translation with the original. It fixes what it can and shows you the rest.</li>
+      <li>The translation goes back into the original book, so pictures and links stay in place.</li>
+    </ol>
+    <p>Translations still contain mistakes, and not all of them are caught. Most testing so far was on Japanese novels with DeepSeek. Known limits are listed in the <a href="https://github.com/raynei86/iveq/blob/master/CHANGELOG.md">changelog</a>.</p>
+  </section>
+
+  <section>
+    <h2>Choose an AI model</h2>
+    <p>iveq is free, but it needs a model to translate with. You choose one of these when you translate your first book.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Where the model runs</th><th>What it costs</th><th>Good to know</th></tr></thead>
+      <tbody>
+        <tr><th>An online service: OpenCode, DeepSeek, or any that works like the OpenAI API</th><td>You pay the service</td><td>Needs your own API key. Better and faster than most computers can manage.</td></tr>
+        <tr><th>Your own computer</th><td>Free</td><td>iveq recommends a Gemma 4 model for your hardware, then downloads and runs it. You can also use your own .gguf file or Ollama.</td></tr>
+      </tbody>
+    </table></div>
+    <p>As a guide, a Japanese text of 293,000 characters took one to two hours with DeepSeek and cost $1.22 off-peak and $2.79 at peak prices (<a href="https://github.com/raynei86/iveq/blob/master/docs/spikes/full-novel.md">details</a>).</p>
+  </section>
+
+  <section id="download">
+    <h2>Download</h2>
+    <ul class="downloads">
+      <li><strong>Windows</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="exe">Installer (.exe)</a></span></li>
+      <li><strong>Linux (x86-64)</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="rpm">.rpm for Fedora and openSUSE</a><br><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="deb">.deb for Debian and Ubuntu</a><br><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="appimage">.AppImage for other systems</a></span></li>
+      <li><strong>Mac, experimental</strong><span><a href="https://github.com/raynei86/iveq/releases/latest" data-asset="dmg">.dmg for Apple silicon, macOS 13 or later</a><br>Much less tested than the Windows and Linux versions. Nobody has used it for a whole book yet.</span></li>
+    </ul>
+    <p>See <a href="https://github.com/raynei86/iveq/releases/latest">all files of the latest version</a>. For an Intel Mac, you can <a href="https://github.com/raynei86/iveq#build-from-source">build iveq from source</a>.</p>
+    <h3 style="margin-top:2rem">The first time you open it</h3>
+    <p>iveq is not signed with a paid developer certificate, so your system may warn you.</p>
+    <details><summary>Windows says the publisher is unknown</summary><p>Choose "More info", then "Run anyway".</p></details>
+    <details><summary>The Mac refuses to open iveq</summary><p>Go to System Settings, then Privacy &amp; Security, scroll to the message about iveq and choose "Open Anyway". You may have to do this again after an update.</p></details>
+    <details><summary>The AppImage does not start</summary><p>Allow it to run in the file's properties, or with chmod +x.</p></details>
+  </section>
+
+  <section>
+    <h2>Your books stay with you</h2>
+    <p>Books are kept on your computer. With an online service, the text being translated is sent to that service and nowhere else. iveq asks GitHub once a day whether there is a newer version, which sends nothing about you or your books. API keys are kept in your system's password store, or only until you close iveq if you prefer.</p>
+  </section>
+
+  <footer><a href="https://github.com/raynei86/iveq">Source code</a>, <a href="https://github.com/raynei86/iveq/issues">report a problem</a>, <a href="https://github.com/raynei86/iveq/blob/master/LICENSE">MIT license</a>. Please respect the copyright of the books you translate.</footer>
+</main>
+</body>
+</html>
