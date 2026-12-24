@@ -156,6 +156,8 @@ CREATE TABLE chapters (
   source_title TEXT,
   extract_state TEXT NOT NULL DEFAULT 'pending'
     CHECK (extract_state IN ('pending','running','done','failed','skipped')),
+  left_out TEXT CHECK (left_out IN           -- why it is not translated (3.22); NULL for the story
+    ('title_page','contents','copyright','credits','author','chosen')),
   UNIQUE (project_id, ordinal)
 ) STRICT;
 
@@ -681,7 +683,7 @@ For a volume whose earlier ones exist only in translation, in English or Simplif
 
 For web novels that grow. The file usually holds only the new chapters, but the whole novel again works too.
 
-- **Comparing** (`ingest/compare.rs`) goes by paragraphs, ignoring spaces. A chapter that shares half of its longer paragraphs with one in the book is the same chapter, changed. New chapters are those after the known ones. A new chapter between known ones is reported and left out.
+- **Comparing** (`ingest/compare.rs`) goes by paragraphs, ignoring spaces. A chapter that shares half of its longer paragraphs with one in the book is the same chapter, changed. New chapters are those after the known ones. A new chapter between known ones is reported and left out. Pages that are not part of the story (3.22) start unticked, and unticked chapters are not added. Those at the end of the book do not count as its last chapter.
 - **A changed chapter keeps the book's version.** The person sees the original text of both, side by side.
 - **Merging** (`ingest/append.rs`) puts the new pages and pictures into a folder of their own (`iveq-added-N`) in the stored book file. Existing pages keep their exact bytes. The package file and contents lists grow, so the stored positions of their labels move by the same amount.
 - **Saved in one transaction:** book file, chapters, moved positions and new contents labels. The labels get a chunk of their own if the contents were already divided.
@@ -736,6 +738,16 @@ Doing a whole part over is too much when one sentence or phrase is wrong. In the
 - The translator's model does the work, one request at a time, together with "Translate again" for parts.
 - Not yet measured with a real model.
 
+### 3.22 Pages that are not part of the story
+Title pages, contents, copyright notices, credits and author bios were translated like chapters. In one real book, four such pages with about 440 characters took 4 minutes and 35,000 output tokens before the prologue began, and the copyright page used up the stop for questions about names.
+
+- **Recognised without a model** when a file is read (`ingest/pages.rs`), by the name or first line of a page, by its wording (legal notices, `role: name` lines, the book's own title and author), and by matching the contents list. Front and back pages are treated the same.
+- **When in doubt, a page is translated.** A page over 1,500 characters, or one with a line of dialogue, is never left out, unless it opens with a name such as 目次, where quotation marks hold titles. Blurbs, afterwords and chapter title pages are kept. If every page of a file matches, all are kept.
+- **Measured** on 37 Japanese and Chinese books: 121 pages were left out, none of them story. About 15 notices or credits were missed, which costs a short request each. The start marker in the file did not help: 10 of 28 books have one, always on a page without text. Taking the first long page would lose prologues of 200 to 450 characters.
+- **It only sets the ticks.** The person can change any of them before adding the book. `chapters.left_out` keeps the reason, `chosen` if the person unticked a page. The text is kept too, but translation, cost, progress and export pass over it. Books from older versions do not change.
+- **Reading one** shows the original and "Translate this page", in both views. It never makes the translation run further ahead. Illustrations between such pages are shown at the start of the first chapter of the story.
+- **Translating one later:** the page stays marked as left out until its text is there, because a run that starts or stops meanwhile puts back whatever is half done. If it fails or is stopped before any text arrived, nothing changes, so it cannot hold up an export. A page that iveq recognised brings no names and no summary. One that the person left out does, on the next run. The button appears once the translation of the book has begun.
+
 ## 4. UI and UX
 
 ### 4.1 Screens
@@ -744,7 +756,7 @@ Doing a whole part over is too much when one sentence or phrase is wrong. In the
   - The first time a card comes into view, a small JPEG is made and kept beside the book as `ID.cover`; an empty file means there is no cover. So listing the shelf reads no pictures, and books from older versions need no migration.
   - Covers are made one at a time. Pictures over 40 megapixels are never unpacked.
 - **Setup wizard:** provider (OpenCode first) → key, with a link to where it is created → Test Connection → sample cost.
-- **Import preview:** detected chapters, language, encoding, warnings.
+- **Import preview:** detected chapters, language, encoding, warnings. Pages that are not part of the story are unticked, with the reason (3.22). A chapter without a title shows its first words.
 - **Book setup:** term scan, lorebook import. There is no choice of tone: models take it from the original, and the presets hardly changed the text (`docs/spikes/tone.md`).
 - **Reader view (default):** the English text laid out like a book, with chapter navigation, a "Something's off" button on each paragraph, tap to see the original, a Questions inbox and an uncertain passages list. No chunks, tokens or status badges.
 - **Repeated lines:** a passage says when a quotation in it, or all of it if it has none, is also in 1 to 7 others. Lines under 4 characters are left out, those under 6 must be a whole quotation twice, and lines in more than 8 passages count as common phrases. "Translated differently" appears only if the line can be told apart in both translations (equally many quotations in original and translation). It is a hint and never counts as something to check, because a difference can be intended. The search runs once per opened book, over the original.

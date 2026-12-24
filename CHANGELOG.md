@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+iveq now starts with the story.
+
+- **Title pages, contents, copyright notices, credits and author bios are no longer translated** unless you want them. When you add a book they are unticked, with the reason beside them, and you can change that. If iveq is not sure, it translates the page.
+- A page that was left out stays in the list of chapters and opens in the original language. **Translate this page** translates it after all.
+- iveq asks about names after the first chapter of the story, not after a copyright page.
+- Chapters without a title show their first words when you add a book.
+- Books that are already on your shelf do not change. After this version has opened a book, older versions of iveq can no longer open it.
+
 ## 0.9.3 - 2026-12-24
 
 iveq can now update itself. People on 0.9.2 or older download this version by hand, once.

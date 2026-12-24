@@ -27,6 +27,7 @@ It opens EPUB, TXT and HTML files; you can also drop them on the window. DRM-pro
 
 **For reading**
 
+- Starts with the story: title pages, copyright notices and credits are left out unless you want them.
 - Translates two chapters ahead of you as you read, or the whole book at once.
 - Asks a few questions about names after the first chapter, then carries on by itself.
 - Shows the original of any passage, and translates it again if something seems off.
