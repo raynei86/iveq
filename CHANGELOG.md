@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- iveq no longer asks which pronoun to use for “I”. In a first-person story, the narrator's word for themselves could end up in the glossary as a character. A glossary that already has such an entry keeps it until you remove it.
+
 ## 0.9.2 - 2026-12-24
 
 Use your OpenCode Go subscription, and clearer messages about OpenCode.
