@@ -54,6 +54,8 @@ article > p + p, section > p + p { margin-top: 1.1rem; }
 blockquote { margin-block: 2.8rem; text-align: center; }
 .source { font: 1rem/2 var(--ja); color: var(--soft); }
 .proof { margin-top: .6rem; font-size: clamp(1.6rem, 4.5vw, 2.2rem); line-height: 1.6; text-wrap: balance; }
+rt { font: .45em var(--ui); color: var(--soft); }
+.source rt { font: .6em var(--ja); }
 del { color: var(--mark); text-decoration-thickness: 2px; }
 ins { text-decoration: none; border-bottom: 2px solid var(--mark); margin-left: .2em; }
 blockquote + p { margin-top: 0; }
