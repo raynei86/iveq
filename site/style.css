@@ -34,10 +34,10 @@ img { display: block; max-width: 100%; height: auto; }
 .cover { background: var(--cover); color: var(--on-cover); }
 .cover nav a { color: inherit; }
 .cover :focus-visible { outline-color: var(--on-cover); }
-nav, .front, .obi .wrap { width: min(58rem, 100% - 3rem); }
+.cover .wrap { width: min(58rem, 100% - 3rem); }
 nav { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.2rem; font: .95rem var(--ui); }
 nav .name { display: flex; align-items: center; gap: .6rem; margin-right: auto; font: 1.4rem var(--book); text-decoration: none; }
-nav img { border-radius: 7px; box-shadow: 0 0 0 1px #ffffff40; }
+nav img { border-radius: 7px; box-shadow: 0 0 0 1px #ffffff40; translate: 0 -2px; }
 .front { display: flex; justify-content: space-between; align-items: center; gap: 3rem; min-height: 27rem; padding-block: 3rem; }
 h1 { font-size: clamp(2.3rem, 5.5vw, 3.8rem); max-width: 12em; }
 .front div p { margin-top: 1.6rem; max-width: 27em; color: var(--on-cover-soft); }
